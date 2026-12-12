@@ -42,7 +42,7 @@ type
     property Renderer: TDarkRenderer read FRenderer write SetRenderer default drDefault;
     property NativeControls: TNativeControls read FNativeControls write SetNativeControls
       default DefaultNativeControls;
-    property VisualOptions: TDarkOptions read FVisualOptions write SetVisualOptions default [];
+    property VisualOptions: TDarkOptions read FVisualOptions write SetVisualOptions default WindowsOptions;
     property Corners: TDarkCorners read FCorners write SetCorners default dcSystem;
     property BorderColor: TColor index 0 read GetColor write SetColor default clDefault;
     property CaptionColor: TColor index 1 read GetColor write SetColor default clDefault;
@@ -69,6 +69,7 @@ var
 begin
   inherited Create(AOwner);
   FNativeControls := DefaultNativeControls;
+  FVisualOptions := WindowsOptions;
   for I := Low(FColors) to High(FColors) do FColors[I] := clDefault;
 end;
 

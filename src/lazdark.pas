@@ -30,13 +30,13 @@ const
   PreferWin32 = [];
   PreferNative = [Low(TNativeControl)..High(TNativeControl)];
   DefaultNativeControls = [ncButtons, ncInputs, ncHeaders, ncTabs, ncStatusBar, ncScrollBars];
-  WindowsOptions: TDarkOptions = [];
+  WindowsOptions = [doTabAccent];
   ClassicOptions: TDarkOptions = [doTabAccent, doEditAccent, doRoundedTools,
     doFlatBevels, doOriginalColors];
 
 procedure Initialize(Mode: TDarkMode = dmSystem;
   NativeControls: TNativeControls = DefaultNativeControls;
-  Options: TDarkOptions = []);
+  Options: TDarkOptions = WindowsOptions);
 procedure SetMode(Mode: TDarkMode);
 procedure SetVisualOptions(Options: TDarkOptions);
 function GetVisualOptions: TDarkOptions;
@@ -72,7 +72,8 @@ type
 var
   Requested: TDarkMode;
   Preferences: TNativeControls = DefaultNativeControls;
-  RequestedOptions, ActiveOptions: TDarkOptions;
+  RequestedOptions: TDarkOptions = WindowsOptions;
+  ActiveOptions: TDarkOptions = WindowsOptions;
   Started, Updating, Pending, OwnsInterface: Boolean;
 
 function GetMode: TDarkMode;

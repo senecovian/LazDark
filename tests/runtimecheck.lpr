@@ -118,6 +118,7 @@ var
   Options: TDarkOptions;
 begin
   NativeBefore := NativeStyles;
+  Check(GetVisualOptions = [doTabAccent], 'Expected the selected tab stripe by default');
   Tab := MainWindow.Pages.Handle;
   Image := TBitmap.Create;
   try
@@ -127,7 +128,7 @@ begin
     begin
       case Index of
         0: Options := ClassicOptions;
-        1: Options := [doTabAccent];
+        1: Options := [];
         else Options := WindowsOptions;
       end;
       LazDark.SetVisualOptions(Options);
@@ -254,7 +255,7 @@ begin
         Edit.Parent := MainWindow.Options;
         Edit.HandleNeeded;
         if Odd(I) then LazDark.SetVisualOptions(ClassicOptions)
-        else LazDark.SetVisualOptions(WindowsOptions);
+        else LazDark.SetVisualOptions([]);
         CheckMode(dmLight);
         RecreateWnd(Edit);
         CheckMode(dmDark);
@@ -270,6 +271,7 @@ begin
         User := GetGuiResources(GetCurrentProcess, 1);
       end;
     end;
+    LazDark.SetVisualOptions(WindowsOptions);
     Check(MainWindow.TaskName.Handle = EditHandle, 'Edit was recreated');
     Check(Secondary.Handle = FormHandle, 'Secondary form was recreated');
     { Another foreground application can temporarily own keyboard focus.

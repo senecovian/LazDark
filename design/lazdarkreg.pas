@@ -51,7 +51,7 @@ var
   RendererCommands: array[TIDERenderer] of TIDEMenuCommand;
   IDEMode: TDarkMode = dmSystem;
   IDERenderer: TIDERenderer = drDefault;
-  IDEVisualOptions: TDarkOptions = [];
+  IDEVisualOptions: TDarkOptions = WindowsOptions;
 
 function SettingsFile: string;
 begin
@@ -77,7 +77,7 @@ begin
       if SameText(Value, RendererNames[R]) then IDERenderer := R;
     IDEVisualOptions := [];
     for Option in TDarkOption do
-      if Config.ReadBool('VisualOptions', OptionKeys[Option], False) then
+      if Config.ReadBool('VisualOptions', OptionKeys[Option], Option in WindowsOptions) then
         Include(IDEVisualOptions, Option);
   finally
     Config.Free;

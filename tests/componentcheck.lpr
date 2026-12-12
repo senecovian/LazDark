@@ -59,7 +59,7 @@ begin
   C.VisualOptions := ClassicOptions;
   Check(GetVisualOptions = ClassicOptions, 'Classic preset ignored');
   C.VisualOptions := WindowsOptions;
-  Check(GetVisualOptions = [], 'Windows preset ignored');
+  Check(GetVisualOptions = [doTabAccent], 'Windows preset ignored');
   Window.HandleNeeded;
   Designer := TDesignProbe.Create(nil);
   try

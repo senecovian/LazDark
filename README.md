@@ -32,7 +32,7 @@ The optional [LazDarkDsgn package](design/lazdarkdsgn.lpk) adds a component pale
 | `Mode` | `dmSystem` follows Windows by default. Choose `dmDark` or `dmLight` to force a mode. |
 | `Renderer` | `drDefault`, `drNative` and `drWin32` match the three [build profiles](#choose-the-renderer-before-building). Choose `drCustom` to use the next property. |
 | `NativeControls` | Expand the set and select individual control families for native preference with `drCustom`. |
-| `VisualOptions` | Expand to select accents, bevels, toolbar highlights and colors individually. The empty set uses Windows styling. |
+| `VisualOptions` | Expand to select accents, bevels, toolbar highlights and colors individually. Only the selected tab accent is enabled by default. |
 | `Corners` | Windows 11 frame preference, initially `dcSystem`. |
 | `BorderColor`, `CaptionColor`, `TitleTextColor` | Optional Windows 11 frame colors. Leave `clDefault` to keep the system defaults. |
 
@@ -83,7 +83,7 @@ In the [showcase project](examples/showcase/showcase.lpi), select a Lazarus buil
 
 | Build mode | Argument to `Initialize` | Behavior in dark mode |
 | --- | --- | --- |
-| Default | `DefaultNativeControls` | Prefers modern Windows styles including horizontal tabs and tool buttons where available. Uses LazDark for spin arrows. |
+| Default | `DefaultNativeControls` | Prefers modern Windows styles where available. Uses LazDark for spin arrows and accented tabs. |
 | Native | `PreferNative` | Requests modern dark Windows styles for all supported control families. Each unsupported family falls back to the Win32 path. |
 | Win32 | `PreferWin32` | Uses LazDark's Win32 compatibility rendering, combining older Windows dark styles with custom drawing. |
 
@@ -107,7 +107,7 @@ For an application, expand **TLazDark → VisualOptions** in the Object Inspecto
 
 | Option | Effect when enabled |
 | --- | --- |
-| `doTabAccent` | Draw a cyan stripe along the selected tab. |
+| `doTabAccent` | Draw a cyan line along the outer edge of the selected tab. Enabled by default. |
 | `doEditAccent` | Underline focused editable text fields with a client edge. |
 | `doRoundedTools` | Round toolbar hover and pressed backgrounds. |
 | `doFlatBevels` | Use uniform bands instead of directional highlights and shadows. |
@@ -117,7 +117,9 @@ For an application, expand **TLazDark → VisualOptions** in the Object Inspecto
 LazDark.Initialize(dmSystem, DefaultNativeControls, [doTabAccent, doRoundedTools]);
 ```
 
-`LazDark.SetVisualOptions(ClassicOptions)` enables all five choices. `LazDark.SetVisualOptions(WindowsOptions)` clears them. `GetVisualOptions` returns the active set. Explicit accents and rounded highlights take precedence over native rendering for those control parts. Other control families keep their renderer preferences.
+To hide the line, clear **Accent stripe on the selected tab** in the LazDark options or turn off **VisualOptions → doTabAccent** on the component. In code, use `LazDark.SetVisualOptions(GetVisualOptions - [doTabAccent])`. Existing IDE settings retain your saved choice.
+
+`LazDark.SetVisualOptions(ClassicOptions)` enables all five choices. `LazDark.SetVisualOptions(WindowsOptions)` enables only the tab line. Accents and rounded highlights take precedence over native rendering for those control parts. Other control families keep their renderer preferences.
 
 ## Change appearance
 
