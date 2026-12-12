@@ -24,8 +24,6 @@ To remove the gray line under the main menu, check **Hide line below the menu ba
 
 ![LazDark settings in Lazarus](docs/lazdark-options.png)
 
-[View the Component Palette in dark mode](docs/component-palette.png)
-
 ### Add dark mode to an application
 
 With the IDE package installed, drop one **TLazDark** from the **LazDark** palette onto the main form or the first auto-created data module. Accept the **LazDarkRuntime** dependency if prompted. Keep `Interfaces` first in the program's LCL units.
