@@ -7,7 +7,7 @@ unit MainForm;
 interface
 
 uses Classes, SysUtils, Forms, Controls, Graphics, StdCtrls, ComCtrls, ExtCtrls,
-  Spin, CheckLst, Grids, Menus, Dialogs, Buttons, DateTimePicker;
+  Spin, CheckLst, Grids, Menus, Dialogs, Buttons;
 
 type
   TMainWindow = class(TForm)
@@ -22,7 +22,7 @@ type
     Priority: TComboBox;
     Remind, Unavailable: TCheckBox;
     Personal, Shared: TRadioButton;
-    Due: TDateTimePicker;
+    DuePanel: TPanel;
     Count: TSpinEdit;
     Effort: TFloatSpinEdit;
     Notes: TMemo;
@@ -70,7 +70,7 @@ var
 
 implementation
 
-uses LazDark, DetailForm;
+uses LazDark, DetailForm, DateTimePicker;
 
 {$R *.lfm}
 
@@ -81,6 +81,7 @@ var
   I: Integer;
   Root: TTreeNode;
   Row: TListItem;
+  Due: TDateTimePicker;
 begin
   Root := Browser.Items.Add(nil, 'All projects');
   for I := 0 to High(Stages) do Browser.Items.AddChild(Root, Stages[I]);
@@ -99,6 +100,10 @@ begin
     Table.Cells[2, I] := IntToStr(I mod 8 + 1);
     Items.Items.Add('Milestone ' + IntToStr(I));
   end;
+  { Keep the form editable without installing DateTimeCtrlsDsgn in the IDE. }
+  Due := TDateTimePicker.Create(DuePanel);
+  Due.Parent := DuePanel;
+  Due.Align := alClient;
   Due.Date := Date;
   Steps.Checked[0] := True;
   Appearance.ItemIndex := Ord(LazDark.GetMode);

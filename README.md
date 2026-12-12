@@ -35,7 +35,7 @@ Set **Mode**, **Renderer** and **VisualOptions** in the Object Inspector. These 
 ### Use Pascal without rebuilding the IDE
 
 1. Compile [lazdarkruntime.lpk](lazdarkruntime.lpk) and add **LazDarkRuntime** to the project's required packages in Project Inspector.
-2. In the project's `.lpr` file, replace `Interfaces` with `LazDark`. Keep it first among the LCL units.
+2. In the project's `.lpr` file, put `LazDark` immediately after `Interfaces`. Keep this order so Lazarus initializes the Win32 widgetset first.
 3. Call `LazDark.Initialize` before `Application.Initialize`.
 
 ```pascal
@@ -44,7 +44,7 @@ program MyApplication;
 {$mode objfpc}{$H+}
 
 uses
-  LazDark, Forms, MainForm;
+  Interfaces, LazDark, Forms, MainForm;
 
 {$R *.res}
 
@@ -110,7 +110,9 @@ LazDark.SetVisualOptions(LazDark.GetVisualOptions - [doTabAccent]);
 
 ## Build the showcase
 
-Run from the repository root with `lazbuild` on your PATH. The showcase uses the bundled DateTimeCtrls package. To open its form in the designer, install **DateTimeCtrlsDsgn** if Lazarus reports a missing `TDateTimePicker`.
+Compile [LazDarkRuntime](lazdarkruntime.lpk), open [showcase.lpi](examples/showcase/showcase.lpi) in Lazarus and press **F9** to build and run. **Build** alone only compiles the project. The showcase creates its date picker at runtime using the bundled DateTimeCtrls package.
+
+From the repository root with `lazbuild` on your PATH, run
 
 ```powershell
 lazbuild --ws=win32 lazdarkruntime.lpk

@@ -41,6 +41,41 @@ end;
 
 type
   TTestToolButton = class(TToolButton);
+  TDesignToolbar = class(TToolBar)
+  public
+    procedure EnableDesign;
+  end;
+
+procedure TDesignToolbar.EnableDesign;
+begin
+  SetDesigning(True);
+end;
+
+procedure CheckDesignerToolbar;
+var
+  Bar: TDesignToolbar;
+  Image: TBitmap;
+  DC: HDC;
+begin
+  Bar := TDesignToolbar.Create(nil);
+  Image := TBitmap.Create;
+  try
+    Bar.EnableDesign;
+    Bar.Align := alNone;
+    Bar.SetBounds(0, 0, 160, 32);
+    Bar.Parent := MainWindow;
+    Image.SetSize(Bar.ClientWidth, Bar.ClientHeight);
+    DC := Image.Canvas.Handle;
+    StyleDesigner := True;
+    SendMessage(Bar.Handle, WM_PAINT, WPARAM(DC), 0);
+    Check(GetPixel(DC, 0, 10) = $525252, 'Designer toolbar left edge');
+    Check(GetPixel(DC, 40, Bar.ClientHeight - 1) = $525252, 'Designer toolbar bottom edge');
+  finally
+    StyleDesigner := False;
+    Image.Free;
+    Bar.Free;
+  end;
+end;
 
 procedure CheckToolbar;
 var
@@ -107,12 +142,12 @@ begin
     Item.Parent := Box;
     Item.Ink := clBlack;
     Check(ArrowPixel = 0, 'Runtime polygon changed');
-    StyleMenuDesigner := True;
+    StyleDesigner := True;
     Check(ArrowPixel = $E0E0E0, 'Designer arrow lacks contrast');
     Item.Ink := clWhite;
     Check(ArrowPixel = $FFFFFF, 'Selected arrow changed');
   finally
-    StyleMenuDesigner := False;
+    StyleDesigner := False;
     Image.Free;
     Box.Free;
   end;
@@ -172,6 +207,7 @@ var
 begin
   NativeBefore := NativeStyles;
   Check(GetVisualOptions = [doTabAccent], 'Expected the selected tab stripe by default');
+  MainWindow.Pages.ActivePage := MainWindow.Overview;
   Tab := MainWindow.Pages.Handle;
   Image := TBitmap.Create;
   try
@@ -661,6 +697,7 @@ begin
   MainWindow.Show;
   try
     CheckDockDrawing;
+    CheckDesignerToolbar;
     CheckDesignerArrow;
     CheckVisualOptions;
     CheckViewDefaults;

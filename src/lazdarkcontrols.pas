@@ -12,10 +12,10 @@ type
   TAppearanceEvent = procedure;
 
 var
-  StyleMenuDesigner: Boolean;
+  StyleDesigner: Boolean;
 
 threadvar
-  PaintingMenuItem: TCustomControl;
+  PaintingDesignerControl: TCustomControl;
 
 procedure ObserveApplication(Wnd: HWND; Changed: TAppearanceEvent);
 procedure StopObserving;
@@ -299,29 +299,34 @@ begin
   if View.IsEnabled then Draw^.clrText := ViewText else Draw^.clrText := DisabledText;
 end;
 
+function DesignerPaintTarget(Control: TWinControl): Boolean;
+begin
+  if Control is TToolBar then Exit(csDesigning in Control.ComponentState);
+  Result := Control.ClassNameIs('TShadowItem') and (Control is TCustomControl) and
+    Assigned(Control.Parent) and Control.Parent.ClassNameIs('TShadowBox');
+end;
+
 function ControlProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
 var
   Child: TWinControl;
-  PreviousItem: TCustomControl;
+  PreviousControl: TCustomControl;
   Standalone, Border, Scrolling, Edit, CustomView: Boolean;
 begin
   Scrolling := False;
   if Msg = WM_NCDESTROY then DetachControl(Wnd)
   else if DarkActive then
   begin
-    { TShadowItem paints into a buffered canvas, so WindowFromDC cannot
-      reliably identify the menu designer during Canvas.Polygon. }
-    if StyleMenuDesigner and ((Msg = WM_PAINT) or (Msg = WM_PRINTCLIENT)) and
-      TWinControl(Data).ClassNameIs('TShadowItem') and (TWinControl(Data) is TCustomControl) and
-      Assigned(TWinControl(Data).Parent) and TWinControl(Data).Parent.ClassNameIs('TShadowBox') then
+    { WindowFromDC cannot identify a control painting into a buffered canvas. }
+    if StyleDesigner and ((Msg = WM_PAINT) or (Msg = WM_PRINTCLIENT)) and
+      DesignerPaintTarget(TWinControl(Data)) then
     begin
-      PreviousItem := PaintingMenuItem;
-      PaintingMenuItem := TCustomControl(Data);
+      PreviousControl := PaintingDesignerControl;
+      PaintingDesignerControl := TCustomControl(Data);
       try
         Result := NextSubclass(Wnd, Msg, W, L);
       finally
-        PaintingMenuItem := PreviousItem;
+        PaintingDesignerControl := PreviousControl;
       end;
       Exit;
     end;

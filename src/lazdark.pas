@@ -49,7 +49,7 @@ procedure SetDarkFrame(Corners: TDarkCorners; Border: TColor = clDefault;
 
 implementation
 
-uses Windows, SysUtils, Classes, LCLType, Themes, Forms, Controls, Win32Int, Win32Def,
+uses Windows, SysUtils, Classes, LCLType, Themes, Forms, Controls, ComCtrls, Win32Int, Win32Def,
   LazVersion, LCLResCache, LazDarkNative, LazDarkTheme, LazDarkControls, LazDarkEdges;
 
 {$if laz_major < 4}
@@ -66,6 +66,7 @@ type
     function GetSysColorBrush(NIndex: Integer): HBRUSH; override;
     function DeleteObject(GDIObject: HGDIOBJ): Boolean; override;
     function Polygon(DC: HDC; Points: PPoint; NumPts: Integer; Winding: Boolean): Boolean; override;
+    function FrameRect(DC: HDC; const ARect: TRect; hBr: HBRUSH): Integer; override;
     function DrawEdge(DC: HDC; var Rect: TRect; Edge, GrfFlags: Cardinal): Boolean; override;
     function SetProp(Handle: HWND; Str: PChar; Data: Pointer): Boolean; override;
     function RemoveProp(Handle: HWND; Str: PChar): THandle; override;
@@ -259,18 +260,44 @@ begin
   Result := inherited;
 end;
 
+function DesignerCanvas(DC: HDC): TCanvas;
+begin
+  Result := nil;
+  if not DarkActive or (PaintingDesignerControl = nil) then Exit;
+  Result := PaintingDesignerControl.Canvas;
+  if not Result.HandleAllocated or (Result.Handle <> DC) then Result := nil;
+end;
+
+function TDarkWidgetSet.FrameRect(DC: HDC; const ARect: TRect; hBr: HBRUSH): Integer;
+var
+  Canvas: TCanvas;
+begin
+  { TToolBar.Paint sets a red pen in the designer, but FrameRect actually
+    uses the default white brush. Replace only the full design outline. }
+  if PaintingDesignerControl is TToolBar then
+  begin
+    Canvas := DesignerCanvas(DC);
+    if Assigned(Canvas) and (Canvas.Pen.Color = clRed) and
+      EqualRect(ARect, PaintingDesignerControl.ClientRect) then
+      hBr := DarkBrush(COLOR_BTNSHADOW);
+  end;
+  Result := inherited FrameRect(DC, ARect, hBr);
+end;
+
 function TDarkWidgetSet.Polygon(DC: HDC; Points: PPoint; NumPts: Integer; Winding: Boolean): Boolean;
 var
   Saved: Integer;
+  Canvas: TCanvas;
 begin
   { MenuEditor.DrawChevron hardcodes a closed black triangle for unselected
     submenus. Keep its DPI-scaled path and the selected item's own colors. }
-  if (PaintingMenuItem <> nil) and DarkActive and (NumPts = 4) and (Points <> nil) and
+  if (PaintingDesignerControl = nil) or (PaintingDesignerControl is TToolBar) then Exit(inherited);
+  Canvas := DesignerCanvas(DC);
+  if Assigned(Canvas) and (NumPts = 4) and (Points <> nil) and
     (Points[0].X = Points[2].X) and (Points[1].X > Points[0].X) and
     (Points[0].Y < Points[1].Y) and (Points[1].Y < Points[2].Y) and
     (Points[3].X = Points[0].X) and (Points[3].Y = Points[0].Y) and
-    PaintingMenuItem.Canvas.HandleAllocated and (PaintingMenuItem.Canvas.Handle = DC) and
-    (PaintingMenuItem.Canvas.Pen.Color = clBlack) and (PaintingMenuItem.Canvas.Brush.Color = clBlack) then
+    (Canvas.Pen.Color = clBlack) and (Canvas.Brush.Color = clBlack) then
   begin
     Saved := SaveDC(DC);
     if Saved <> 0 then

@@ -138,27 +138,14 @@ object MainWindow: TMainWindow
           TabOrder = 2
           Text = 'Normal'
         end
-        object Due: TDateTimePicker
+        object DuePanel: TPanel
           Left = 172
           Height = 23
           Top = 90
-          Width = 83
-          CenturyFrom = 1941
-          MaxDate = 2958465
-          MinDate = -53780
+          Width = 148
+          BevelOuter = bvNone
+          Caption = 'Due date'
           TabOrder = 3
-          TrailingSeparator = False
-          TextForNullDate = 'NULL'
-          LeadingZeros = True
-          Kind = dtkDate
-          TimeFormat = tf24
-          TimeDisplay = tdHMS
-          DateMode = dmComboBox
-          Date = 46368
-          Time = 0.783003587959684
-          UseDefaultSeparators = True
-          HideDateTimeParts = []
-          MonthNames = 'Long'
         end
         object Count: TSpinEdit
           Left = 14

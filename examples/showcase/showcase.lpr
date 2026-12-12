@@ -5,7 +5,7 @@ program Showcase;
 {$mode objfpc}{$H+}
 
 uses
-  LazDark, Forms, MainForm;
+  Interfaces, LazDark, Forms, MainForm, DetailForm;
 
 {$R *.res}
 
