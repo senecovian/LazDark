@@ -703,6 +703,47 @@ begin
   end;
 end;
 
+procedure CheckTaskRadios(Panel: HWND; Selected: Integer);
+var
+  Sink, Radio: HWND;
+  Bitmap: TBitmap;
+  R: TRect;
+  Count, X, Y, Size: Integer;
+  DC: HDC;
+  Ink: Boolean;
+begin
+  Count := 0;
+  Sink := 0;
+  Bitmap := TBitmap.Create;
+  try
+    repeat
+      Sink := FindWindowExW(Panel, Sink, 'CtrlNotifySink', nil);
+      if Sink = 0 then Break;
+      Radio := FindWindowExW(Sink, 0, 'Button', nil);
+      if (Radio = 0) or not (GetWindowLong(Radio, GWL_STYLE) and $F in
+        [BS_RADIOBUTTON, BS_AUTORADIOBUTTON]) then Continue;
+      Check((SendMessage(Radio, BM_GETCHECK, 0, 0) = BST_CHECKED) = (Count = Selected),
+        'Incorrect task radio selection');
+      GetClientRect(Radio, R);
+      Bitmap.SetSize(R.Width, R.Height);
+      DC := Bitmap.Canvas.Handle;
+      SendMessage(Radio, WM_PRINTCLIENT, WPARAM(DC), PRF_CLIENT or PRF_ERASEBKGND);
+      Size := MulDiv(13, Win32Int.GetDpiForWindow(Radio), 96);
+      if Count <> Selected then
+        Check(GetGValue(GetPixel(DC, Size div 2, Size div 2)) < 128, 'Light task radio fill');
+      Ink := False;
+      for Y := 0 to R.Height - 1 do
+        for X := 2 * Size to R.Width - 1 do
+          if GetGValue(GetPixel(DC, X, Y)) > 160 then Ink := True;
+      Check(Ink, 'Missing task radio caption');
+      Inc(Count);
+    until False;
+    Check(Count = 2, 'Expected two task radio buttons');
+  finally
+    Bitmap.Free;
+  end;
+end;
+
 procedure TDialogCheck.OnTimer(Sender: TObject; TickCount: Cardinal; var Reset: Boolean);
 var
   Wnd, Panel: HWND;
@@ -714,9 +755,13 @@ begin
     Panel := FindWindowExW(Wnd, 0, 'DirectUIHWND', nil);
     Check(Panel <> 0, 'No native task panel');
     CheckDialogPixels(Panel);
+    CheckTaskRadios(Panel, 0);
+    SendMessage(Wnd, TDM_CLICK_RADIO_BUTTON, TaskDialogFirstRadioButtonIndex + 1, 0);
+    CheckTaskRadios(Panel, 1);
     CheckMode(dmLight);
     CheckMode(dmDark);
     CheckDialogPixels(Panel);
+    CheckTaskRadios(Panel, 1);
   except
     on E: Exception do Failure := E.Message;
   end;
@@ -732,13 +777,20 @@ begin
   Probe := TDialogCheck.Create;
   try
     Dialog.Flags := Dialog.Flags + [tfCallbackTimer];
+    with Dialog.RadioButtons.Add do
+    begin
+      Caption := 'First choice';
+      Default := True;
+    end;
+    Dialog.RadioButtons.Add.Caption := 'Second choice';
     Dialog.OnTimer := @Probe.OnTimer;
     Dialog.Execute;
     Check(Probe.Ran, 'No task dialog timer callback');
     Check(Probe.Failure = '', Probe.Failure);
-    WriteLn('PASS  Task icon and text before and after a live theme switch');
+    WriteLn('PASS  Task icon, text and radio selection across theme changes');
   finally
     Dialog.OnTimer := nil;
+    Dialog.RadioButtons.Clear;
     Dialog.Flags := Dialog.Flags - [tfCallbackTimer];
     Probe.Free;
   end;

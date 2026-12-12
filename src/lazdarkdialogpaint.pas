@@ -8,15 +8,18 @@ interface
 
 uses Windows;
 
+type
+  TTaskPart = (tpPanel, tpCommand, tpRadio);
+
 function CanStyleTask(Wnd: HWND): Boolean;
 
 function DrawFontChoice(Wnd: HWND; W: WPARAM; L: LPARAM; out Value: LRESULT): Boolean;
-procedure StyleTaskPart(Wnd: HWND; Button: Boolean);
+procedure StyleTaskPart(Wnd: HWND; Part: TTaskPart);
 procedure StyleTaskSink(Wnd: HWND);
 
 implementation
 
-uses Types, SysUtils, Variants, CommCtrl, Themes, UxTheme, Win32Int, LazDarkNative, LazDarkTheme;
+uses Types, SysUtils, Variants, Themes, UxTheme, Win32Int, LazDarkNative, LazDarkTheme;
 
 { FPC 3.2.2 has no OleAcc unit. These are the standard IAccessible methods
   through accLocation, in COM order. No providers are retained after paint. }
@@ -320,7 +323,12 @@ begin
   SetLength(Text, GetWindowTextW(Wnd, PWideChar(Text), Length(Text)));
   UI := SendMessage(Wnd, WM_QUERYUISTATE, 0, 0);
   if Center then Flags := DT_CENTER or DT_VCENTER or DT_SINGLELINE
-  else Flags := DT_WORDBREAK;
+  else
+  begin
+    Flags := DT_WORDBREAK;
+    if GetWindowLong(Wnd, GWL_EXSTYLE) and WS_EX_RTLREADING <> 0 then
+      Flags := Flags or DT_RTLREADING or DT_RIGHT;
+  end;
   if UI and UISF_HIDEACCEL <> 0 then Flags := Flags or DT_HIDEPREFIX;
   if IsWindowEnabled(Wnd) then SetTextColor(DC, Foreground)
   else SetTextColor(DC, DisabledText);
@@ -362,43 +370,76 @@ begin
   end;
 end;
 
-{ Keep Windows' radio glyph and hit testing. The themed button ignores
-  the notification DC's text color, so paint just the caption after it. }
-procedure DrawRadioText(Wnd: HWND; DC: HDC; R: TRect);
+{ Task dialogs can reset the child button theme. Paint the entire row in
+  one pass, leaving selection, focus and keyboard navigation to Windows. }
+procedure DrawTaskRadio(Wnd: HWND; DC: HDC; R: TRect);
 var
-  Saved: Integer;
-  Dpi: UINT;
+  Saved, Gap: Integer;
+  Dpi, State: UINT;
   Theme: HTHEME;
   Back: COLORREF;
+  Part: TThemedButton;
+  Details: TThemedElementDetails;
+  Size: TSize;
+  Glyph: TRect;
+  Metrics: TTextMetricW;
 begin
   Dpi := Win32Int.GetDpiForWindow(Wnd);
-  Theme := OpenThemeData(0, 'DarkMode_Explorer::TaskDialog');
-  if Theme = 0 then Exit;
+  if SendMessage(Wnd, BM_GETCHECK, 0, 0) = BST_CHECKED then Part := tbRadioButtonCheckedNormal
+  else Part := tbRadioButtonUncheckedNormal;
+  State := SendMessage(Wnd, BM_GETSTATE, 0, 0);
+  if not IsWindowEnabled(Wnd) then Inc(Part, 3)
+  else if State and BST_PUSHED <> 0 then Inc(Part, 2)
+  else if State and $200 <> 0 then Inc(Part);
+  Details := ThemeServices.GetElementDetails(Part);
+  Size := ThemeServices.GetDetailSizeForPPI(Details, Dpi);
+  if (Size.cx <= 0) or (Size.cy <= 0) then
+  begin
+    Size.cx := Win32Int.GetSystemMetricsForDpi(SM_CXMENUCHECK, Dpi);
+    Size.cy := Size.cx;
+  end;
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
   try
-    Saved := SaveDC(DC);
-    if Saved = 0 then Exit;
+    Theme := OpenThemeData(0, 'DarkMode_Explorer::TaskDialog');
+    Back := FieldColor;
+    if Theme <> 0 then
     try
-      Inc(R.Left, Win32Int.GetSystemMetricsForDpi(SM_CXMENUCHECK, Dpi));
       if GetThemeColor(Theme, TDLG_PRIMARYPANEL, 0, TMT_FILLCOLOR, Back) <> S_OK then
-        Back := Surface;
-      SetBkColor(DC, Back);
-      ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @R, nil, 0, nil);
-      Inc(R.Left, 2 * Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Dpi));
-      DrawButtonCaption(Wnd, DC, R, False);
+        Back := FieldColor;
     finally
-      RestoreDC(DC, Saved);
+      CloseThemeData(Theme);
     end;
+    SetBkColor(DC, Back);
+    ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @R, nil, 0, nil);
+    Gap := 2 * Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Dpi);
+    Glyph := R;
+    if GetWindowLong(Wnd, GWL_STYLE) and BS_LEFTTEXT <> 0 then
+    begin
+      Glyph.Left := R.Right - Size.cx;
+      R.Right := Glyph.Left - Gap;
+    end
+    else
+    begin
+      Glyph.Right := R.Left + Size.cx;
+      R.Left := Glyph.Right + Gap;
+    end;
+    { Align with the first line of a wrapped caption. }
+    SelectObject(DC, HFONT(SendMessage(Wnd, WM_GETFONT, 0, 0)));
+    if GetTextMetricsW(DC, @Metrics) and (Metrics.tmHeight > Size.cy) then
+      Inc(Glyph.Top, (Metrics.tmHeight - Size.cy) div 2);
+    Glyph.Bottom := Glyph.Top + Size.cy;
+    ThemeServices.DrawElement(DC, Details, Glyph);
+    DrawButtonCaption(Wnd, DC, R, False);
   finally
-    CloseThemeData(Theme);
+    RestoreDC(DC, Saved);
   end;
 end;
 
 function SinkProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
-var
-  Draw: PNMCustomDraw;
 begin
-  if DarkActive and (Data <> 0) and (Msg = WM_CTLCOLORSTATIC) then
+  if DarkActive and (Msg = WM_CTLCOLORSTATIC) then
   begin
     SetTextColor(HDC(W), Foreground);
     SetBkMode(HDC(W), TRANSPARENT);
@@ -406,27 +447,12 @@ begin
   end;
   if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkDialogPaint.SinkProc, ID);
   Result := NextSubclass(Wnd, Msg, W, L);
-  if not DarkActive or (Data <> 0) or (Msg <> WM_NOTIFY) or (L = 0) then Exit;
-  Draw := PNMCustomDraw(L);
-  if LongInt(Draw^.hdr.code) <> NM_CUSTOMDRAW then Exit;
-  case Draw^.dwDrawStage of
-    CDDS_PREPAINT: Result := Result or CDRF_NOTIFYPOSTPAINT;
-    CDDS_POSTPAINT: DrawRadioText(Draw^.hdr.hwndFrom, Draw^.hdc, Draw^.rc);
-  end;
 end;
 
 procedure StyleTaskSink(Wnd: HWND);
-var
-  Button: HWND;
 begin
   if not DarkActive then UninstallSubclass(Wnd, @SinkProc, 1)
-  else if FindWindowExW(Wnd, 0, 'SysLink', nil) <> 0 then InstallSubclass(Wnd, @SinkProc, 1, 1)
-  else
-  begin
-    Button := FindWindowExW(Wnd, 0, 'Button', nil);
-    if (Button <> 0) and (GetWindowLong(Button, GWL_STYLE) and $F in
-      [BS_RADIOBUTTON, BS_AUTORADIOBUTTON]) then InstallSubclass(Wnd, @SinkProc, 1, 0);
-  end;
+  else if FindWindowExW(Wnd, 0, 'SysLink', nil) <> 0 then InstallSubclass(Wnd, @SinkProc, 1, 0);
 end;
 
 function TaskProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
@@ -441,13 +467,14 @@ begin
   if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkDialogPaint.TaskProc, ID)
   else if DarkActive and ((Msg = WM_PAINT) or (Msg = WM_PRINTCLIENT)) then
   begin
-    if (Data = 0) and not ReadTaskLabels(Wnd, Labels) then
+    if (TTaskPart(Data) = tpPanel) and not ReadTaskLabels(Wnd, Labels) then
       Exit(NextSubclass(Wnd, Msg, W, L));
     OwnDC := (Msg = WM_PAINT) and (W = 0);
     if OwnDC then DC := BeginPaint(Wnd, @PS) else DC := HDC(W);
     try
       GetClientRect(Wnd, R);
-      if Data <> 0 then DrawCommand(Wnd, DC, R)
+      if TTaskPart(Data) = tpRadio then DrawTaskRadio(Wnd, DC, R)
+      else if TTaskPart(Data) = tpCommand then DrawCommand(Wnd, DC, R)
       else
       begin
         NextSubclass(Wnd, WM_PRINTCLIENT, WPARAM(DC), PRF_CLIENT or PRF_ERASEBKGND);
@@ -459,11 +486,16 @@ begin
     end;
   end;
   Result := NextSubclass(Wnd, Msg, W, L);
+  if DarkActive and (TTaskPart(Data) = tpRadio) then
+    case Msg of
+      BM_SETCHECK, BM_SETSTATE, WM_ENABLE, WM_SETFOCUS, WM_KILLFOCUS, WM_UPDATEUISTATE:
+        InvalidateRect(Wnd, nil, False);
+    end;
 end;
 
-procedure StyleTaskPart(Wnd: HWND; Button: Boolean);
+procedure StyleTaskPart(Wnd: HWND; Part: TTaskPart);
 begin
-  if DarkActive then InstallSubclass(Wnd, @TaskProc, 1, Ord(Button))
+  if DarkActive then InstallSubclass(Wnd, @TaskProc, 1, Ord(Part))
   else UninstallSubclass(Wnd, @TaskProc, 1);
 end;
 

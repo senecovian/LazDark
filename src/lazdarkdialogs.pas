@@ -91,8 +91,13 @@ begin
   begin
     ButtonType := GetWindowLong(Wnd, GWL_STYLE) and BS_TYPEMASK;
     if ButtonType = BS_OWNERDRAW then Exit;
+    if (TDialogKind(Param) = dkTask) and (ButtonType in [BS_RADIOBUTTON, BS_AUTORADIOBUTTON]) then
+    begin
+      StyleTaskPart(Wnd, tpRadio);
+      Exit;
+    end;
     if (TDialogKind(Param) = dkTask) and (ButtonType in [BS_PUSHBUTTON, BS_DEFPUSHBUTTON]) then
-      StyleTaskPart(Wnd, True);
+      StyleTaskPart(Wnd, tpCommand);
     if ButtonType in [BS_CHECKBOX..BS_GROUPBOX, BS_AUTORADIOBUTTON] then
     begin
       StyleIndicator(Wnd, DarkActive);
@@ -107,7 +112,7 @@ begin
   else if (TDialogKind(Param) = dkTask) and (lstrcmpiW(Name, 'DirectUIHWND') = 0) then
   begin
     StyleWindow(Wnd, wsExplorer, DarkActive);
-    StyleTaskPart(Wnd, False);
+    StyleTaskPart(Wnd, tpPanel);
     Exit;
   end
   else Exit;
