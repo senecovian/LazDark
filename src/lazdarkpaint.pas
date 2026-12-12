@@ -1,0 +1,600 @@
+{ Copyright (c) 2026 Senecovian <senecovian@gmail.com> }
+{ LGPL-2.1-or-later with the linking exception in LICENSE }
+unit LazDarkPaint;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses Windows, Controls;
+
+function HandleDarkMessage(Wnd: HWND; Control: TWinControl; Msg: UINT;
+  W: WPARAM; L: LPARAM; out Value: LRESULT): Boolean;
+procedure StyleIndicator(Wnd: HWND; Enable: Boolean);
+procedure StyleUpDown(Wnd: HWND; Enable: Boolean);
+
+implementation
+
+uses Classes, Forms, ComCtrls, CommCtrl, Graphics, Themes, Win32Int, Win32WSComCtrls,
+  LazUTF8, LazDarkTheme, LazDarkMenus, LazDarkNative, LazDark;
+
+{ Classic BUTTON paints an embossed white shadow even when the parent
+  supplies a dark background. Replace just the disabled label. }
+procedure DrawDisabledLabel(Wnd: HWND; DC: HDC; Style: UINT; Bounds: TRect;
+  const Glyph: TRect; Pad: Integer);
+var
+  Caption: UnicodeString;
+  Flags: UINT;
+  Measured: TRect;
+begin
+  if Style and (BS_BITMAP or BS_ICON or BS_PUSHLIKE) <> 0 then Exit;
+  SetLength(Caption, GetWindowTextLengthW(Wnd) + 1);
+  SetLength(Caption, GetWindowTextW(Wnd, PWideChar(Caption), Length(Caption)));
+  if Caption = '' then Exit;
+  if Style and BS_LEFTTEXT <> 0 then Bounds.Right := Glyph.Left
+  else Bounds.Left := Glyph.Right;
+  ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @Bounds, nil, 0, nil);
+  if Style and BS_LEFTTEXT <> 0 then Dec(Bounds.Right, 2 * Pad)
+  else Inc(Bounds.Left, 2 * Pad);
+  Flags := DT_SINGLELINE;
+  if Style and BS_MULTILINE <> 0 then Flags := DT_WORDBREAK;
+  case Style and BS_CENTER of
+    BS_RIGHT: Flags := Flags or DT_RIGHT;
+    BS_CENTER: Flags := Flags or DT_CENTER;
+  end;
+  if GetWindowLong(Wnd, GWL_EXSTYLE) and WS_EX_RTLREADING <> 0 then
+    Flags := Flags or DT_RTLREADING;
+  if SendMessage(Wnd, WM_QUERYUISTATE, 0, 0) and UISF_HIDEACCEL <> 0 then
+    Flags := Flags or DT_HIDEPREFIX;
+  Measured := Bounds;
+  DrawTextW(DC, PWideChar(Caption), Length(Caption), Measured, Flags or DT_CALCRECT);
+  case Style and BS_VCENTER of
+    BS_TOP: ;
+    BS_BOTTOM: Bounds.Top := Bounds.Bottom - Measured.Height;
+    else Inc(Bounds.Top, (Bounds.Height - Measured.Height) div 2);
+  end;
+  SetTextColor(DC, DisabledText);
+  DrawTextW(DC, PWideChar(Caption), Length(Caption), Bounds, Flags);
+end;
+
+procedure DrawIndicator(Wnd: HWND; DC: HDC);
+var
+  Control: TWinControl;
+  Part: TThemedButton;
+  Bounds, R: TRect;
+  Style, ButtonType, Check, State, Flags, Dpi: UINT;
+  Size: TSize;
+  Caption: UnicodeString;
+  Pad, Saved: Integer;
+  Back: COLORREF;
+begin
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    Control := FindControl(Wnd);
+    Back := Surface;
+    if Control <> nil then Back := Control.GetRGBColorResolvingParent;
+    SelectObject(DC, HFONT(SendMessage(Wnd, WM_GETFONT, 0, 0)));
+    SetBkColor(DC, Back);
+    GetClientRect(Wnd, Bounds);
+    Style := GetWindowLong(Wnd, GWL_STYLE);
+    ButtonType := Style and $F;
+    Dpi := Win32Int.GetDpiForWindow(Wnd);
+    Pad := Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Dpi);
+    if ButtonType = BS_GROUPBOX then
+    begin
+      { Leave the interior to the LCL, including any graphic children. }
+      SetLength(Caption, GetWindowTextLengthW(Wnd) + 1);
+      SetLength(Caption, GetWindowTextW(Wnd, PWideChar(Caption), Length(Caption)));
+      Flags := DT_SINGLELINE;
+      if SendMessage(Wnd, WM_QUERYUISTATE, 0, 0) and UISF_HIDEACCEL <> 0 then
+        Flags := Flags or DT_HIDEPREFIX;
+      R := Bounds;
+      DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags or DT_CALCRECT);
+      Bounds.Top := R.Height div 2;
+      if R.Width > 0 then
+      begin
+        if Style and BS_CENTER = BS_RIGHT then
+          Windows.OffsetRect(R, Bounds.Right - R.Width - 4 * Pad, 0)
+        else Windows.OffsetRect(R, 4 * Pad, 0);
+        InflateRect(R, Pad, 0);
+        ExcludeClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
+      end;
+      Windows.FrameRect(DC, Bounds, DarkBrush(COLOR_BTNSHADOW));
+      InflateRect(Bounds, -1, -1);
+      Windows.FrameRect(DC, Bounds, DarkBrush(COLOR_BTNFACE));
+      Exit;
+    end;
+
+    Check := SendMessage(Wnd, BM_GETCHECK, 0, 0);
+    State := SendMessage(Wnd, BM_GETSTATE, 0, 0);
+    if ButtonType in [BS_RADIOBUTTON, BS_AUTORADIOBUTTON] then
+    begin
+      if Check = BST_CHECKED then Part := tbRadioButtonCheckedNormal
+      else Part := tbRadioButtonUncheckedNormal;
+    end
+    else case Check of
+      BST_CHECKED: Part := tbCheckBoxCheckedNormal;
+      BST_INDETERMINATE: Part := tbCheckBoxMixedNormal;
+      else Part := tbCheckBoxUncheckedNormal;
+    end;
+    if not IsWindowEnabled(Wnd) then Inc(Part, 3)
+    else if State and BST_PUSHED <> 0 then Inc(Part, 2)
+    else if State and $200 <> 0 then Inc(Part);
+    Size := ThemeServices.GetDetailSizeForPPI(ThemeServices.GetElementDetails(Part), Dpi);
+    if (Size.cx <= 0) or (Size.cy <= 0) then Exit;
+    R := Bounds;
+    if Style and BS_LEFTTEXT <> 0 then R.Left := R.Right - Size.cx
+    else R.Right := R.Left + Size.cx;
+    case Style and BS_VCENTER of
+      BS_TOP: R.Top := Bounds.Top;
+      BS_BOTTOM: R.Top := R.Bottom - Size.cy;
+      else R.Top := (Bounds.Height - Size.cy) div 2;
+    end;
+    R.Bottom := R.Top + Size.cy;
+    ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @R, nil, 0, nil);
+    ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(Part), R);
+    if not IsWindowEnabled(Wnd) then DrawDisabledLabel(Wnd, DC, Style, Bounds, R, Pad);
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
+function IndicatorProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
+  ID, Data: PtrUInt): LRESULT; stdcall;
+var
+  DC: HDC;
+begin
+  if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkPaint.IndicatorProc, ID);
+  Result := NextSubclass(Wnd, Msg, W, L);
+  if not DarkActive or (wsIndicator in NativeStyles) then Exit;
+  case Msg of
+    WM_PRINTCLIENT: DrawIndicator(Wnd, HDC(W));
+    WM_PAINT, WM_ENABLE, BM_SETCHECK, BM_SETSTATE, WM_SETFOCUS, WM_KILLFOCUS:
+      begin
+        DC := GetDC(Wnd);
+        if DC <> 0 then
+        try
+          DrawIndicator(Wnd, DC);
+        finally
+          ReleaseDC(Wnd, DC);
+        end;
+      end;
+  end;
+end;
+
+procedure StyleIndicator(Wnd: HWND; Enable: Boolean);
+begin
+  if Enable and not (wsIndicator in NativeStyles) then InstallSubclass(Wnd, @IndicatorProc, 1, 0)
+  else UninstallSubclass(Wnd, @IndicatorProc, 1);
+end;
+
+{ Both the spin edit's buddy and overflow tabs use msctls_updown32.
+  Keep native capture, repeat timing, direction and range notifications. }
+function UpDownProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
+  ID, Data: PtrUInt): LRESULT; stdcall;
+var
+  DC: HDC;
+  PS: TPaintStruct;
+  Mouse: TPoint;
+  First, Second: TRect;
+  Track: Windows.TTrackMouseEvent;
+  OwnDC: Boolean;
+
+  procedure DrawHalf(const R: TRect; Part: TThemedSpin);
+  begin
+    if not IsWindowEnabled(Wnd) then Inc(Part, 3)
+    else if PtInRect(R, Mouse) then
+    begin
+      if GetCapture = Wnd then Inc(Part, 2) else Inc(Part);
+    end;
+    ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(Part), R);
+  end;
+
+begin
+  if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkPaint.UpDownProc, ID)
+  else if DarkActive then
+    case Msg of
+      WM_PAINT, WM_PRINTCLIENT:
+        begin
+          OwnDC := (Msg = WM_PAINT) and (W = 0);
+          if OwnDC then DC := BeginPaint(Wnd, @PS) else DC := HDC(W);
+          try
+            GetCursorPos(Mouse);
+            ScreenToClient(Wnd, Mouse);
+            GetClientRect(Wnd, First);
+            Second := First;
+            if GetWindowLong(Wnd, GWL_STYLE) and UDS_HORZ <> 0 then
+            begin
+              First.Right := First.Right div 2;
+              Second.Left := First.Right;
+              DrawHalf(First, tsDownHorzNormal);
+              DrawHalf(Second, tsUpHorzNormal);
+            end
+            else
+            begin
+              First.Bottom := First.Bottom div 2;
+              Second.Top := First.Bottom;
+              DrawHalf(First, tsUpNormal);
+              DrawHalf(Second, tsDownNormal);
+            end;
+          finally
+            if OwnDC then EndPaint(Wnd, @PS);
+          end;
+          Exit(0);
+        end;
+      WM_MOUSEMOVE, WM_MOUSELEAVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_CAPTURECHANGED, WM_ENABLE:
+        begin
+          if Msg = WM_MOUSEMOVE then
+          begin
+            Track := Default(Windows.TTrackMouseEvent);
+            Track.cbSize := SizeOf(Track);
+            Track.dwFlags := TME_LEAVE;
+            Track.hwndTrack := Wnd;
+            Windows.TrackMouseEvent(Track);
+          end;
+          InvalidateRect(Wnd, nil, False);
+        end;
+    end;
+  Result := NextSubclass(Wnd, Msg, W, L);
+end;
+
+procedure StyleUpDown(Wnd: HWND; Enable: Boolean);
+begin
+  if Wnd = 0 then Exit;
+  if Enable and not (wsUpDown in NativeStyles) then InstallSubclass(Wnd, @UpDownProc, 1, 0)
+  else UninstallSubclass(Wnd, @UpDownProc, 1);
+  StyleWindow(Wnd, wsUpDown, Enable);
+end;
+
+function TextColor(Control: TWinControl): COLORREF;
+begin
+  if not Control.IsEnabled then Exit(DisabledText);
+  if Control.Font.Color = clDefault then Exit(Foreground);
+  Result := ColorToRGB(Control.Font.Color);
+end;
+
+procedure DrawVerticalLabel(DC: HDC; R: TRect; Text: PWideChar; Flags: UINT; Right: Boolean);
+var
+  Transform: TXForm;
+  Saved: Integer;
+begin
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    Transform := Default(TXForm);
+    if Right then
+    begin
+      Transform.eM12 := 1;
+      Transform.eM21 := -1;
+      Transform.eDx := R.Right;
+      Transform.eDy := R.Top;
+    end
+    else
+    begin
+      Transform.eM12 := -1;
+      Transform.eM21 := 1;
+      Transform.eDx := R.Left;
+      Transform.eDy := R.Bottom;
+    end;
+    if (SetGraphicsMode(DC, GM_ADVANCED) <> 0) and SetWorldTransform(DC, Transform) then
+      R := Rect(0, 0, R.Height, R.Width);
+    DrawTextW(DC, Text, -1, R, Flags);
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
+procedure DrawTabs(Wnd: HWND; Tabs: TCustomTabControl; DC: HDC);
+var
+  R, Pane, Bounds, Stripe, Visible, Scroller: TRect;
+  Overflow: HWND;
+  Hot: Boolean;
+  I, Selected, Focused, Pad, Fill, X, Y, TextWidth: Integer;
+  Measured: TRect;
+  Item: TTCItemW;
+  Text: array of WideChar;
+  Images: HIMAGELIST;
+  Cursor: TPoint;
+  Flags: UINT;
+begin
+  GetClientRect(Wnd, Bounds);
+  Windows.FillRect(DC, Bounds, DarkBrush(COLOR_BTNFACE));
+  if not Tabs.ShowTabs then Exit;
+  Pad := Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Win32Int.GetDpiForWindow(Wnd));
+  Pane := Bounds;
+  SendMessage(Wnd, TCM_ADJUSTRECT, 0, LPARAM(@Pane));
+  InflateRect(Pane, Pad, Pad);
+  Windows.FrameRect(DC, Pane, DarkBrush(COLOR_BTNSHADOW));
+  { A partially visible tab can extend underneath the native scroll buttons.
+    Limit its text and image to the portion the user can actually see. }
+  Visible := Bounds;
+  Overflow := FindWindowExW(Wnd, 0, 'msctls_updown32', nil);
+  if (Overflow <> 0) and IsWindowVisible(Overflow) and GetWindowRect(Overflow, Scroller) then
+  begin
+    MapWindowPoints(0, Wnd, Scroller, 2);
+    if Scroller.Left > Bounds.Width div 2 then Visible.Right := Scroller.Left
+    else Visible.Left := Scroller.Right;
+  end;
+  Selected := SendMessage(Wnd, TCM_GETCURSEL, 0, 0);
+  Focused := -1;
+  Flags := DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_CENTER;
+  if SendMessage(Wnd, WM_QUERYUISTATE, 0, 0) and UISF_HIDEACCEL <> 0 then
+    Flags := Flags or DT_HIDEPREFIX;
+  if (GetFocus = Wnd) and (SendMessage(Wnd, WM_QUERYUISTATE, 0, 0) and UISF_HIDEFOCUS = 0) then
+    Focused := SendMessage(Wnd, TCM_GETCURFOCUS, 0, 0);
+  GetCursorPos(Cursor);
+  ScreenToClient(Wnd, Cursor);
+  Images := HIMAGELIST(SendMessage(Wnd, TCM_GETIMAGELIST, 0, 0));
+  SetLength(Text, 128);
+  Item := Default(TTCItemW);
+  Item.mask := TCIF_TEXT or TCIF_IMAGE;
+  for I := 0 to SendMessage(Wnd, TCM_GETITEMCOUNT, 0, 0) - 1 do
+  begin
+    if (SendMessage(Wnd, TCM_GETITEMRECT, I, LPARAM(@R)) = 0) or not RectVisible(DC, R) then Continue;
+    repeat
+      Item.pszText := @Text[0];
+      Item.cchTextMax := Length(Text);
+      if SendMessageW(Wnd, TCM_GETITEMW, I, LPARAM(@Item)) = 0 then
+      begin
+        Item.pszText := nil;
+        Break;
+      end;
+      if (Item.pszText = nil) or (lstrlenW(Item.pszText) < Item.cchTextMax - 1) then Break;
+      SetLength(Text, 2 * Length(Text));
+    until False;
+    if Item.pszText = nil then Continue;
+    Hot := Tabs.IsEnabled and PtInRect(R, Cursor);
+    if I = Selected then Fill := COLOR_BTNFACE
+    else if Hot then Fill := COLOR_MENUHILIGHT
+    else Fill := COLOR_WINDOW;
+    if (I <> Selected) and not Hot and Tabs.IsEnabled and (Tabs.Font.Color = clDefault) then
+      SetTextColor(DC, ItemText)
+    else SetTextColor(DC, TextColor(Tabs));
+    Windows.FillRect(DC, R, DarkBrush(Fill));
+    Windows.FrameRect(DC, R, DarkBrush(COLOR_BTNSHADOW));
+    if (doTabAccent in GetVisualOptions) and (I = Selected) and Tabs.IsEnabled then
+    begin
+      Stripe := R;
+      InflateRect(Stripe, -1, -1);
+      case Tabs.TabPosition of
+        tpTop: Stripe.Bottom := Stripe.Top + Pad;
+        tpBottom: Stripe.Top := Stripe.Bottom - Pad;
+        tpLeft: Stripe.Right := Stripe.Left + Pad;
+        tpRight: Stripe.Left := Stripe.Right - Pad;
+      end;
+      Windows.FillRect(DC, Stripe, DarkBrush(COLOR_HOTLIGHT));
+    end;
+    if not IntersectRect(R, R, Visible) then Continue;
+    InflateRect(R, -Pad, -Pad);
+    if IsRectEmpty(R) then Continue;
+    if I = Focused then DrawFocusRect(DC, R);
+    if Tabs.TabPosition in [tpLeft, tpRight] then
+    begin
+      if (Images <> 0) and (Item.iImage >= 0) and ImageList_GetIconSize(Images, X, Y) then
+      begin
+        ImageList_Draw(Images, Item.iImage, DC, R.Left + (R.Width - X) div 2,
+          R.Top, ILD_TRANSPARENT);
+        Inc(R.Top, Y + Pad);
+      end;
+      DrawVerticalLabel(DC, R, Item.pszText, Flags, Tabs.TabPosition = tpRight);
+      Continue;
+    end;
+    if (Images <> 0) and (Item.iImage >= 0) and ImageList_GetIconSize(Images, X, Y) and
+      (R.Width >= X) then
+    begin
+      Measured := Rect(0, 0, 0, 0);
+      DrawTextW(DC, Item.pszText, -1, Measured, DT_CALCRECT or DT_SINGLELINE);
+      TextWidth := Measured.Width;
+      if TextWidth + X + Pad < R.Width then Inc(R.Left, (R.Width - TextWidth - X - Pad) div 2);
+      ImageList_Draw(Images, Item.iImage, DC, R.Left, R.Top + (R.Height - Y) div 2, ILD_TRANSPARENT);
+      Inc(R.Left, X + Pad);
+      if TextWidth < R.Width then R.Right := R.Left + TextWidth;
+    end;
+    DrawTextW(DC, Item.pszText, -1, R, Flags);
+  end;
+end;
+
+procedure DrawStatus(Wnd: HWND; Bar: TStatusBar; DC: HDC);
+const
+  AlignFlags: array[TAlignment] of UINT = (DT_LEFT, DT_RIGHT, DT_CENTER);
+var
+  Bounds, R: TRect;
+  I, Index, Pad: Integer;
+  Flags: UINT;
+  Text: UnicodeString;
+  Panel: TStatusPanel;
+begin
+  GetClientRect(Wnd, Bounds);
+  Windows.FillRect(DC, Bounds, DarkBrush(COLOR_BTNFACE));
+  Pad := Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Win32Int.GetDpiForWindow(Wnd));
+  if GetWindowLong(Wnd, GWL_STYLE) and SBARS_SIZEGRIP <> 0 then
+  begin
+    R := Bounds;
+    R.Left := R.Right - R.Height;
+    ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(tsGripper), R);
+    Bounds.Right := R.Left;
+  end;
+  Flags := DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS;
+  if Bar.UseRightToLeftReading then Flags := Flags or DT_RTLREADING;
+  if Bar.SimplePanel then
+  begin
+    Text := UTF8ToUTF16(Bar.SimpleText);
+    Inc(Bounds.Left, Pad);
+    DrawTextW(DC, PWideChar(Text), Length(Text), Bounds, Flags);
+    Exit;
+  end;
+  for I := 0 to Bar.Panels.Count - 1 do
+  begin
+    if SendMessage(Wnd, SB_GETRECT, I, LPARAM(@R)) = 0 then Continue;
+    if Bar.UseRightToLeftAlignment then Index := Bar.Panels.Count - 1 - I else Index := I;
+    Panel := Bar.Panels[Index];
+    if Panel.Bevel <> pbNone then
+      Windows.FillRect(DC, Rect(R.Right - 1, R.Top, R.Right, R.Bottom), DarkBrush(COLOR_BTNSHADOW));
+    if R.Right > Bounds.Right then R.Right := Bounds.Right;
+    InflateRect(R, -Pad, 0);
+    Text := UTF8ToUTF16(Panel.Text);
+    if R.Right > R.Left then
+      DrawTextW(DC, PWideChar(Text), Length(Text), R, Flags or AlignFlags[Panel.Alignment]);
+  end;
+end;
+
+type
+  TTabAccess = class(TCustomTabControl);
+
+function PaintCommonControl(Wnd: HWND; Control: TWinControl; Msg: UINT; W: WPARAM): Boolean;
+var
+  DC: HDC;
+  PS: TPaintStruct;
+  Saved, I: Integer;
+  OwnDC: Boolean;
+begin
+  Result := False;
+  if Control is TStatusBar then
+  begin
+    { Keep the complete native paint cycle for owner-drawn panels. }
+    if not TStatusBar(Control).SimplePanel then
+      for I := 0 to TStatusBar(Control).Panels.Count - 1 do
+        if TStatusBar(Control).Panels[I].Style = psOwnerDraw then Exit;
+    TWin32WSStatusBar.DoUpdate(TStatusBar(Control));
+  end
+  else if not (Control is TCustomTabControl) or (Control is TTabControl) or
+    TTabAccess(Control).OwnerDraw or
+    (GetWindowLong(Wnd, GWL_STYLE) and TCS_OWNERDRAWFIXED <> 0) then Exit;
+
+  OwnDC := (Msg = WM_PAINT) and (W = 0);
+  if OwnDC then DC := BeginPaint(Wnd, @PS) else DC := HDC(W);
+  try
+    if DC = 0 then Exit;
+    Saved := SaveDC(DC);
+    if Saved = 0 then Exit;
+    try
+      SelectObject(DC, Control.Font.Handle);
+      SetBkMode(DC, TRANSPARENT);
+      SetTextColor(DC, TextColor(Control));
+      if Control is TStatusBar then DrawStatus(Wnd, TStatusBar(Control), DC)
+      else DrawTabs(Wnd, TCustomTabControl(Control), DC);
+      Result := True;
+    finally
+      RestoreDC(DC, Saved);
+    end;
+  finally
+    if OwnDC then EndPaint(Wnd, @PS);
+  end;
+end;
+
+type
+  TListViewAccess = class(TCustomListView);
+
+function DrawListCheck(View: TListViewAccess; Draw: PNMCustomDraw;
+  out Value: LRESULT): Boolean;
+var
+  Wnd: HWND;
+  Item, Icon: TRect;
+  Images: HIMAGELIST;
+  Width, Height, Index, State: Integer;
+  OldBack: COLORREF;
+  Part: TThemedButton;
+begin
+  Result := False;
+  if not View.Checkboxes or View.OwnerDraw or Assigned(View.StateImages) or
+    View.IsCustomDrawn(dtControl, cdPrePaint) then Exit;
+  Wnd := Draw^.hdr.hwndFrom;
+  case Draw^.dwDrawStage of
+    CDDS_PREPAINT: Value := CDRF_NOTIFYITEMDRAW;
+    CDDS_ITEMPREPAINT: Value := CDRF_NOTIFYPOSTPAINT;
+    CDDS_ITEMPOSTPAINT:
+      begin
+        if Draw^.dwItemSpec > High(Integer) then Exit;
+        Index := Draw^.dwItemSpec;
+        State := SendMessage(Wnd, LVM_GETITEMSTATE, Index, LVIS_STATEIMAGEMASK) shr 12;
+        if not (State in [1, 2]) then Exit;
+        Images := HIMAGELIST(SendMessage(Wnd, LVM_GETIMAGELIST, LVSIL_STATE, 0));
+        if (Images = 0) or not ImageList_GetIconSize(Images, Width, Height) then Exit;
+        Icon.Left := LVIR_ICON;
+        Item.Left := LVIR_BOUNDS;
+        if (SendMessage(Wnd, LVM_GETITEMRECT, Index, LPARAM(@Icon)) = 0) or
+          (SendMessage(Wnd, LVM_GETITEMRECT, Index, LPARAM(@Item)) = 0) then Exit;
+        if Icon.Left - Item.Left < Width then Exit;
+        Inc(Item.Left, (Icon.Left - Item.Left - Width) div 2);
+        Item.Top := Icon.Top + (Icon.Height - Height) div 2;
+        Item.Right := Item.Left + Width;
+        Item.Bottom := Item.Top + Height;
+        if State = 2 then Part := tbCheckBoxCheckedNormal
+        else Part := tbCheckBoxUncheckedNormal;
+        if not View.IsEnabled then Inc(Part, 3)
+        else if Draw^.uItemState and CDIS_HOT <> 0 then Inc(Part);
+        OldBack := SetBkColor(Draw^.hdc, COLORREF(SendMessage(Wnd, LVM_GETBKCOLOR, 0, 0)));
+        ExtTextOutW(Draw^.hdc, 0, 0, ETO_OPAQUE, @Item, nil, 0, nil);
+        SetBkColor(Draw^.hdc, OldBack);
+        ThemeServices.DrawElement(Draw^.hdc, ThemeServices.GetElementDetails(Part), Item);
+        Value := CDRF_DODEFAULT;
+      end;
+    else Exit;
+  end;
+  Result := True;
+end;
+
+function CustomDraw(Wnd: HWND; Control: TWinControl; Draw: PNMCustomDraw;
+  out Value: LRESULT): Boolean;
+var
+  Source: TWinControl;
+begin
+  Result := False;
+  if (Draw = nil) or (LongInt(Draw^.hdr.code) <> NM_CUSTOMDRAW) then Exit;
+  Source := FindControl(Draw^.hdr.hwndFrom);
+  if Source is TCustomListView then
+    Exit(DrawListCheck(TListViewAccess(Source), Draw, Value));
+  if (Control is TCustomListView) and
+    (Draw^.hdr.hwndFrom = HWND(SendMessage(Wnd, LVM_GETHEADER, 0, 0))) then
+  begin
+    case Draw^.dwDrawStage of
+      CDDS_PREPAINT: Value := CDRF_NOTIFYITEMDRAW;
+      CDDS_ITEMPREPAINT:
+        begin
+          if not Control.IsEnabled then SetTextColor(Draw^.hdc, DisabledText)
+          else SetTextColor(Draw^.hdc, ItemText);
+          Value := CDRF_NEWFONT;
+        end;
+      else Exit;
+    end;
+    Result := True;
+  end
+  else if (Draw^.dwDrawStage = CDDS_ITEMPREPAINT) and
+    (Draw^.dwItemSpec = TBCD_CHANNEL) and
+    (Source is TCustomTrackBar) then
+  begin
+    { Let Windows draw a nonempty selection range and its markers. }
+    if SendMessage(Draw^.hdr.hwndFrom, TBM_GETSELSTART, 0, 0) <>
+       SendMessage(Draw^.hdr.hwndFrom, TBM_GETSELEND, 0, 0) then Exit;
+    Windows.FillRect(Draw^.hdc, Draw^.rc, DarkBrush(COLOR_BTNSHADOW));
+    Value := CDRF_SKIPDEFAULT;
+    Result := True;
+  end;
+end;
+
+function HandleDarkMessage(Wnd: HWND; Control: TWinControl; Msg: UINT;
+  W: WPARAM; L: LPARAM; out Value: LRESULT): Boolean;
+begin
+  Result := False;
+  case Msg of
+    WM_PAINT, WM_PRINTCLIENT:
+      if ((Control is TCustomTabControl) and (not (wsTab in NativeStyles) or
+        (TCustomTabControl(Control).TabPosition in [tpLeft, tpRight]))) or
+        ((Control is TStatusBar) and not (wsStatus in NativeStyles)) then
+      begin
+        Value := 0;
+        Result := PaintCommonControl(Wnd, Control, Msg, W);
+      end;
+    WM_NOTIFY: Result := CustomDraw(Wnd, Control, PNMCustomDraw(L), Value);
+    WM_DRAWITEM:
+      if (W = 0) and (Control is TCustomForm) and
+        PaintMenuItem(Wnd, TCustomForm(Control).Menu, L) then
+      begin
+        Value := 1;
+        Result := True;
+      end;
+  end;
+end;
+
+end.

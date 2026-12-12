@@ -1,0 +1,273 @@
+{ Copyright (c) 2026 Senecovian <senecovian@gmail.com> }
+{ LGPL-2.1-or-later with the linking exception in LICENSE }
+unit LazDarkReg;
+
+{$mode objfpc}{$H+}
+
+interface
+
+procedure Register;
+
+implementation
+
+uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
+  IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent;
+
+{$R *.lfm}
+
+type
+  TIDERenderer = drDefault..drWin32;
+
+  TLazDarkOptionsFrame = class(TAbstractIDEOptionsEditor)
+    AppearanceLabel, RendererLabel, SchemeLabel: TLabel;
+    AppearanceBox, RendererBox: TComboBox;
+    ColorsButton, WindowsButton, ClassicButton: TButton;
+    OptionsLabel: TLabel;
+    TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
+    procedure ChoosePreset(Sender: TObject);
+    procedure OpenColors(Sender: TObject);
+    procedure SelectionChanged(Sender: TObject);
+  private
+    FDialog: TAbstractOptionsEditorDialog;
+    FChecks: array[TDarkOption] of TCheckBox;
+    FReading: Boolean;
+    procedure DisplayOptions(Options: TDarkOptions);
+  public
+    function GetTitle: string; override;
+    procedure Setup(ADialog: TAbstractOptionsEditorDialog); override;
+    procedure ReadSettings(AOptions: TAbstractIDEOptions); override;
+    procedure WriteSettings(AOptions: TAbstractIDEOptions); override;
+    class function SupportedOptionsClass: TAbstractIDEOptionsClass; override;
+  end;
+
+const
+  ModeNames: array[TDarkMode] of string = ('System', 'Light', 'Dark');
+  RendererNames: array[TIDERenderer] of string = ('Default', 'Native', 'Win32');
+  OptionKeys: array[TDarkOption] of string = ('TabAccent', 'EditAccent',
+    'RoundedTools', 'FlatBevels', 'OriginalColors');
+
+var
+  ModeCommands: array[TDarkMode] of TIDEMenuCommand;
+  RendererCommands: array[TIDERenderer] of TIDEMenuCommand;
+  IDEMode: TDarkMode = dmSystem;
+  IDERenderer: TIDERenderer = drDefault;
+  IDEVisualOptions: TDarkOptions = [];
+
+function SettingsFile: string;
+begin
+  Result := IncludeTrailingPathDelimiter(LazarusIDE.GetPrimaryConfigPath) + 'lazdark.ini';
+end;
+
+procedure ReadSettings;
+var
+  Config: TMemIniFile;
+  M: TDarkMode;
+  R: TIDERenderer;
+  Value: string;
+  Option: TDarkOption;
+begin
+  if not FileExists(SettingsFile) then Exit;
+  Config := TMemIniFile.Create(SettingsFile);
+  try
+    Value := Config.ReadString('IDE', 'Mode', '');
+    for M in TDarkMode do
+      if SameText(Value, ModeNames[M]) then IDEMode := M;
+    Value := Config.ReadString('IDE', 'Renderer', '');
+    for R := Low(TIDERenderer) to High(TIDERenderer) do
+      if SameText(Value, RendererNames[R]) then IDERenderer := R;
+    IDEVisualOptions := [];
+    for Option in TDarkOption do
+      if Config.ReadBool('VisualOptions', OptionKeys[Option], False) then
+        Include(IDEVisualOptions, Option);
+  finally
+    Config.Free;
+  end;
+end;
+
+procedure SaveSettings;
+var
+  Config: TMemIniFile;
+  Option: TDarkOption;
+begin
+  Config := TMemIniFile.Create(SettingsFile);
+  try
+    Config.WriteString('IDE', 'Mode', ModeNames[IDEMode]);
+    Config.WriteString('IDE', 'Renderer', RendererNames[IDERenderer]);
+    for Option in TDarkOption do
+      Config.WriteBool('VisualOptions', OptionKeys[Option], Option in IDEVisualOptions);
+    Config.UpdateFile;
+  finally
+    Config.Free;
+  end;
+end;
+
+procedure ApplySettings;
+var
+  M: TDarkMode;
+  R: TIDERenderer;
+begin
+  LazDark.Initialize(IDEMode, RendererControls(IDERenderer, DefaultNativeControls),
+    IDEVisualOptions);
+  for M in TDarkMode do ModeCommands[M].Checked := M = IDEMode;
+  for R := Low(TIDERenderer) to High(TIDERenderer) do
+    RendererCommands[R].Checked := R = IDERenderer;
+end;
+
+procedure ChangeSettings(Mode: TDarkMode; Renderer: TIDERenderer; Options: TDarkOptions);
+begin
+  if (Mode = IDEMode) and (Renderer = IDERenderer) and (Options = IDEVisualOptions) then Exit;
+  IDEVisualOptions := Options;
+  IDEMode := Mode;
+  IDERenderer := Renderer;
+  ApplySettings;
+  try
+    SaveSettings;
+  except
+    on E: Exception do DebugLn('LazDark could not save IDE settings. ', E.Message);
+  end;
+end;
+
+procedure ChooseSetting(Sender: TObject);
+var
+  M: TDarkMode;
+  R: TIDERenderer;
+begin
+  for M in TDarkMode do
+    if Sender = ModeCommands[M] then ChangeSettings(M, IDERenderer, IDEVisualOptions);
+  for R := Low(TIDERenderer) to High(TIDERenderer) do
+    if Sender = RendererCommands[R] then ChangeSettings(IDEMode, R, IDEVisualOptions);
+end;
+
+function TLazDarkOptionsFrame.GetTitle: string;
+begin
+  Result := 'LazDark';
+end;
+
+class function TLazDarkOptionsFrame.SupportedOptionsClass: TAbstractIDEOptionsClass;
+begin
+  Result := IDEEditorGroups.GetByIndex(GroupEnvironment)^.GroupClass;
+end;
+
+procedure TLazDarkOptionsFrame.Setup(ADialog: TAbstractOptionsEditorDialog);
+var
+  M: TDarkMode;
+  R: TIDERenderer;
+begin
+  FDialog := ADialog;
+  FChecks[doTabAccent] := TabAccent;
+  FChecks[doEditAccent] := EditAccent;
+  FChecks[doRoundedTools] := RoundedTools;
+  FChecks[doFlatBevels] := FlatBevels;
+  FChecks[doOriginalColors] := OriginalColors;
+  AppearanceBox.Clear;
+  RendererBox.Clear;
+  for M in TDarkMode do AppearanceBox.Items.Add(ModeNames[M]);
+  for R := Low(TIDERenderer) to High(TIDERenderer) do RendererBox.Items.Add(RendererNames[R]);
+end;
+
+procedure TLazDarkOptionsFrame.ReadSettings(AOptions: TAbstractIDEOptions);
+begin
+  { A caller may open the Environment group alone. Only offer navigation
+    when this dialog actually contains the editor pages. }
+  ColorsButton.Visible := FDialog.FindEditor(GroupEditor, EdtOptionsColors) <> nil;
+  AppearanceBox.ItemIndex := Ord(IDEMode) - Ord(Low(TDarkMode));
+  RendererBox.ItemIndex := Ord(IDERenderer) - Ord(Low(TIDERenderer));
+  DisplayOptions(IDEVisualOptions);
+end;
+
+procedure TLazDarkOptionsFrame.DisplayOptions(Options: TDarkOptions);
+var
+  Option: TDarkOption;
+begin
+  FReading := True;
+  try
+    for Option in TDarkOption do FChecks[Option].Checked := Option in Options;
+  finally
+    FReading := False;
+  end;
+end;
+
+procedure TLazDarkOptionsFrame.ChoosePreset(Sender: TObject);
+begin
+  if Sender = ClassicButton then DisplayOptions(ClassicOptions)
+  else DisplayOptions(WindowsOptions);
+  DoOnChange;
+end;
+
+procedure TLazDarkOptionsFrame.SelectionChanged(Sender: TObject);
+begin
+  if not FReading then DoOnChange;
+end;
+
+procedure TLazDarkOptionsFrame.WriteSettings(AOptions: TAbstractIDEOptions);
+var
+  Option: TDarkOption;
+  Options: TDarkOptions;
+begin
+  if (AppearanceBox.ItemIndex < 0) or (RendererBox.ItemIndex < 0) then Exit;
+  Options := [];
+  for Option in TDarkOption do
+    if FChecks[Option].Checked then Include(Options, Option);
+  ChangeSettings(TDarkMode(AppearanceBox.ItemIndex + Ord(Low(TDarkMode))),
+    TIDERenderer(RendererBox.ItemIndex + Ord(Low(TIDERenderer))), Options);
+end;
+
+procedure TLazDarkOptionsFrame.OpenColors(Sender: TObject);
+begin
+  FDialog.ResetFilter;
+  FDialog.OpenEditor(GroupEditor, EdtOptionsColors);
+end;
+
+{ Editor schemes include per-language syntax, gutter and markup colors.
+  Let the IDE manage those together and preserve existing custom schemes. }
+procedure EditorColors(Sender: TObject);
+var
+  Group: PIDEOptionsGroupRec;
+  I: Integer;
+begin
+  Group := IDEEditorGroups.GetByIndex(GroupEditor);
+  if Group = nil then Exit;
+  for I := 0 to Group^.Items.Count - 1 do
+    if Group^.Items[I]^.Index = EdtOptionsColors then
+    begin
+      LazarusIDE.DoOpenIDEOptions(Group^.Items[I]^.EditorClass);
+      Exit;
+    end;
+end;
+
+function Choice(Parent: TIDEMenuSection; const Name, Caption: string): TIDEMenuCommand;
+begin
+  Result := RegisterIDEMenuCommand(Parent, Name, Caption, nil, @ChooseSetting);
+  Result.RadioItem := True;
+  Result.GroupIndex := 1;
+end;
+
+procedure Register;
+var
+  Root, Renderers: TIDEMenuSection;
+  M: TDarkMode;
+  R: TIDERenderer;
+begin
+  RegisterComponents('LazDark', [TLazDark]);
+  if (LazarusIDE = nil) or (itmSecondaryTools = nil) or not LazDark.IsSupported then Exit;
+  RegisterIDEOptionsEditor(GroupEnvironment, TLazDarkOptionsFrame, 1000);
+  Root := RegisterIDESubMenu(itmSecondaryTools, 'LazDarkIDE', 'LazDark');
+  for M in TDarkMode do
+    ModeCommands[M] := Choice(Root, 'LazDarkMode' + ModeNames[M], ModeNames[M]);
+  Renderers := RegisterIDESubMenu(Root, 'LazDarkRenderer', 'Renderer');
+  for R := Low(TIDERenderer) to High(TIDERenderer) do
+    RendererCommands[R] := Choice(Renderers, 'LazDarkRenderer' + RendererNames[R],
+      RendererNames[R]);
+  RegisterIDEMenuCommand(Root, 'LazDarkEditorColors', 'Editor colors...', nil, @EditorColors);
+  try
+    ReadSettings;
+  except
+    on E: Exception do DebugLn('LazDark could not read IDE settings. ', E.Message);
+  end;
+  ApplySettings;
+end;
+
+initialization
+  {$I tlazdark.lrs}
+
+end.

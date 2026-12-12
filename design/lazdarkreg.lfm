@@ -1,0 +1,167 @@
+object LazDarkOptionsFrame: TLazDarkOptionsFrame
+  Height = 430
+  Width = 480
+  ClientHeight = 430
+  ClientWidth = 480
+  TabOrder = 0
+  object AppearanceLabel: TLabel
+    Left = 12
+    Top = 12
+    Caption = 'IDE &appearance'
+    FocusControl = AppearanceBox
+  end
+  object AppearanceBox: TComboBox
+    AnchorSideLeft.Control = AppearanceLabel
+    AnchorSideTop.Control = AppearanceLabel
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 31
+    Width = 220
+    BorderSpacing.Top = 4
+    Style = csDropDownList
+    TabOrder = 0
+    OnChange = SelectionChanged
+  end
+  object RendererLabel: TLabel
+    AnchorSideLeft.Control = AppearanceBox
+    AnchorSideTop.Control = AppearanceBox
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 70
+    BorderSpacing.Top = 16
+    Caption = 'Control &renderer'
+    FocusControl = RendererBox
+  end
+  object RendererBox: TComboBox
+    AnchorSideLeft.Control = RendererLabel
+    AnchorSideTop.Control = RendererLabel
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 89
+    Width = 220
+    BorderSpacing.Top = 4
+    Style = csDropDownList
+    TabOrder = 1
+    OnChange = SelectionChanged
+  end
+  object OptionsLabel: TLabel
+    AnchorSideLeft.Control = RendererBox
+    AnchorSideTop.Control = RendererBox
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 128
+    BorderSpacing.Top = 16
+    Caption = 'Dark mode details'
+  end
+  object WindowsButton: TButton
+    AnchorSideLeft.Control = OptionsLabel
+    AnchorSideTop.Control = OptionsLabel
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 150
+    BorderSpacing.Top = 6
+    AutoSize = True
+    Caption = 'Windows defaults'
+    OnClick = ChoosePreset
+    TabOrder = 2
+  end
+  object ClassicButton: TButton
+    AnchorSideLeft.Control = WindowsButton
+    AnchorSideLeft.Side = asrBottom
+    AnchorSideTop.Control = WindowsButton
+    Left = 150
+    Top = 150
+    BorderSpacing.Left = 8
+    AutoSize = True
+    Caption = 'LazDark classic'
+    OnClick = ChoosePreset
+    TabOrder = 3
+  end
+  object TabAccent: TCheckBox
+    AnchorSideLeft.Control = OptionsLabel
+    AnchorSideTop.Control = WindowsButton
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 192
+    AutoSize = True
+    BorderSpacing.Top = 8
+    Caption = 'Accent stripe on the selected tab'
+    OnChange = SelectionChanged
+    TabOrder = 4
+  end
+  object EditAccent: TCheckBox
+    AnchorSideLeft.Control = OptionsLabel
+    AnchorSideTop.Control = TabAccent
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 216
+    AutoSize = True
+    BorderSpacing.Top = 4
+    Caption = 'Accent underline on focused text fields'
+    OnChange = SelectionChanged
+    TabOrder = 5
+  end
+  object RoundedTools: TCheckBox
+    AnchorSideLeft.Control = OptionsLabel
+    AnchorSideTop.Control = EditAccent
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 240
+    AutoSize = True
+    BorderSpacing.Top = 4
+    Caption = 'Rounded toolbar highlights'
+    OnChange = SelectionChanged
+    TabOrder = 6
+  end
+  object FlatBevels: TCheckBox
+    AnchorSideLeft.Control = OptionsLabel
+    AnchorSideTop.Control = RoundedTools
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 264
+    AutoSize = True
+    BorderSpacing.Top = 4
+    Caption = 'Flat borders on beveled controls'
+    OnChange = SelectionChanged
+    TabOrder = 7
+  end
+  object OriginalColors: TCheckBox
+    AnchorSideLeft.Control = OptionsLabel
+    AnchorSideTop.Control = FlatBevels
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 288
+    AutoSize = True
+    BorderSpacing.Top = 4
+    Caption = 'Original LazDark colors'
+    OnChange = SelectionChanged
+    TabOrder = 8
+  end
+  object SchemeLabel: TLabel
+    AnchorSideLeft.Control = RendererBox
+    AnchorSideTop.Control = OriginalColors
+    AnchorSideTop.Side = asrBottom
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    Anchors = [akTop, akLeft, akRight]
+    Left = 12
+    Top = 328
+    Width = 456
+    BorderSpacing.Top = 16
+    BorderSpacing.Right = 12
+    Caption = 'The source editor uses its own color scheme. For a matching dark editor, select LazDark for ObjectPascal in Editor colors.'
+    WordWrap = True
+  end
+  object ColorsButton: TButton
+    AnchorSideLeft.Control = SchemeLabel
+    AnchorSideTop.Control = SchemeLabel
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 370
+    BorderSpacing.Top = 8
+    AutoSize = True
+    Caption = 'Editor &colors...'
+    OnClick = OpenColors
+    TabOrder = 9
+  end
+end

@@ -1,0 +1,384 @@
+{ Copyright (c) 2026 Senecovian <senecovian@gmail.com> }
+{ LGPL-2.1-or-later with the linking exception in LICENSE }
+unit LazDarkControls;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses Windows, Classes, Controls;
+
+type
+  TAppearanceEvent = procedure;
+
+procedure ObserveApplication(Wnd: HWND; Changed: TAppearanceEvent);
+procedure StopObserving;
+procedure AttachControl(Wnd: HWND; Control: TWinControl);
+procedure DetachControl(Wnd: HWND);
+procedure RefreshWindows;
+
+implementation
+
+uses Forms, StdCtrls, ComCtrls, Spin, Graphics, Win32Proc, CommCtrl,
+  LazDarkNative, LazDarkTheme, LazDarkPaint, LazDarkMenus, LazDarkDialogs,
+  LazDarkEdges, Grids, GraphUtil;
+
+const
+  ApplicationID = 1;
+  ControlID = 2;
+  ScrollTheme = 'LazDark.ScrollTheme';
+
+var
+  AppWindow: HWND;
+  AppearanceChanged: TAppearanceEvent;
+
+function ApplicationProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
+  ID, Data: PtrUInt): LRESULT; stdcall;
+begin
+  if Msg = WM_NCDESTROY then StopObserving
+  else if DarkActive and (Msg = WM_DRAWITEM) and (W = 0) and
+    PaintMenuItem(Wnd, nil, L) then Exit(1);
+  Result := NextSubclass(Wnd, Msg, W, L);
+  if Assigned(AppearanceChanged) and
+    ((Msg = WM_SETTINGCHANGE) or (Msg = WM_THEMECHANGED) or
+     (Msg = WM_SYSCOLORCHANGE)) then AppearanceChanged();
+end;
+
+procedure ObserveApplication(Wnd: HWND; Changed: TAppearanceEvent);
+begin
+  if (Wnd <> 0) and InstallSubclass(Wnd, @ApplicationProc, ApplicationID, 0) then
+  begin
+    AppWindow := Wnd;
+    AppearanceChanged := Changed;
+    WatchPopups(DarkActive);
+  end;
+end;
+
+procedure StopObserving;
+begin
+  WatchPopups(False);
+  if AppWindow <> 0 then UninstallSubclass(AppWindow, @ApplicationProc, ApplicationID);
+  AppWindow := 0;
+  AppearanceChanged := nil;
+end;
+
+type
+  TGridAccess = class(TCustomGrid);
+  TTreeAccess = class(TCustomTreeView);
+  TListAccess = class(TCustomListView);
+
+function ApplicationDrawsView(Control: TWinControl): Boolean;
+begin
+  if Control is TCustomTreeView then
+    with TTreeAccess(Control) do
+      Exit(Assigned(OnCustomDraw) or Assigned(OnCustomDrawItem) or
+        Assigned(OnAdvancedCustomDraw) or Assigned(OnAdvancedCustomDrawItem));
+  if Control is TCustomListView then
+    with TListAccess(Control) do Exit(OwnerDraw or IsCustomDrawn(dtControl, cdPrePaint));
+  Result := (Control is TCustomGrid) and not TGridAccess(Control).DefaultDrawing;
+end;
+
+{ LCL paints the tree, blank list area and grid rules itself. Remember
+  exactly which defaults we replaced, including across handle recreation. }
+procedure ViewDefaults(Wnd: HWND; Control: TWinControl; Enable: Boolean);
+const
+  PropertyName = 'LazDark.ViewDefaults';
+  WindowBack = 1;
+  DefaultBack = 2;
+  Lines = 4;
+  Expand = 8;
+  GridLines = 16;
+var
+  Changed: THandle;
+  Tree: TCustomTreeView;
+  Grid: TGridAccess;
+begin
+  { The form designer must never stream temporary palette values to an LFM. }
+  if csDesigning in Control.ComponentState then Exit;
+  Tree := nil;
+  Grid := nil;
+  if Control is TCustomTreeView then Tree := TCustomTreeView(Control)
+  else if Control is TCustomGrid then Grid := TGridAccess(Control)
+  else if not (Control is TCustomListView) then Exit;
+
+  if Enable then
+  begin
+    if (GetPropW(Wnd, PropertyName) <> 0) or ApplicationDrawsView(Control) then Exit;
+    Changed := 0;
+    if Grid <> nil then
+    begin
+      if Grid.GridLineColor = clSilver then Changed := GridLines;
+    end
+    else
+    begin
+      if Control.IsParentColor then Exit;
+      if Control.Color = clWindow then Changed := WindowBack
+      else if Control.Color = clDefault then Changed := DefaultBack;
+      if Tree <> nil then
+      begin
+        if Tree.TreeLineColor = clWindowFrame then Changed := Changed or Lines;
+        if Tree.ExpandSignColor = clWindowFrame then Changed := Changed or Expand;
+      end;
+    end;
+    if (Changed = 0) or not SetPropW(Wnd, PropertyName, Changed) then Exit;
+    if Changed and GridLines <> 0 then Grid.GridLineColor := clBtnShadow;
+    if Changed and Lines <> 0 then Tree.TreeLineColor := clGrayText;
+    if Changed and Expand <> 0 then Tree.ExpandSignColor := clGrayText;
+    if Changed and (WindowBack or DefaultBack) <> 0 then Control.Color := ViewBackground;
+  end
+  else
+  begin
+    Changed := RemovePropW(Wnd, PropertyName);
+    if (Changed = 0) or (csDestroying in Control.ComponentState) then Exit;
+    if (Changed and GridLines <> 0) and (Grid.GridLineColor = clBtnShadow) then
+      Grid.GridLineColor := clSilver;
+    if (Changed and Lines <> 0) and (Tree.TreeLineColor = clGrayText) then
+      Tree.TreeLineColor := clWindowFrame;
+    if (Changed and Expand <> 0) and (Tree.ExpandSignColor = clGrayText) then
+      Tree.ExpandSignColor := clWindowFrame;
+    if Control.Color = ViewBackground then
+    begin
+      if Changed and WindowBack <> 0 then Control.Color := clWindow
+      else if Changed and DefaultBack <> 0 then Control.Color := clDefault;
+    end;
+  end;
+end;
+
+procedure ListColors(Wnd: HWND; Control: TWinControl);
+var
+  Back, Text: TColor;
+begin
+  Back := Control.Color;
+  if Back = clDefault then Back := Control.GetDefaultColor(dctBrush);
+  Text := Control.Font.Color;
+  if Text = clDefault then Text := Control.GetDefaultColor(dctFont);
+  if DarkActive and (Control.Font.Color = clDefault) and not ApplicationDrawsView(Control) then
+    Text := ViewText;
+  SendMessage(Wnd, LVM_SETBKCOLOR, 0, ColorToRGB(Back));
+  SendMessage(Wnd, LVM_SETTEXTBKCOLOR, 0, ColorToRGB(Back));
+  SendMessage(Wnd, LVM_SETTEXTCOLOR, 0, ColorToRGB(Text));
+end;
+
+function IsIndicator(Control: TWinControl): Boolean;
+begin
+  Result := ((Control is TCustomCheckBox) and not (Control is TToggleBox)) or
+    (Control is TCustomGroupBox);
+end;
+
+{ SynEdit and the Object Inspector may add scrollbars after handle creation.
+  Leave unrelated custom controls alone. Record ownership before SetWindowTheme
+  sends WM_THEMECHANGED, which can trigger another nonclient paint. }
+procedure StyleCustomScrollBars(Wnd: HWND);
+begin
+  if GetPropW(Wnd, ScrollTheme) = 0 then
+    if SetPropW(Wnd, ScrollTheme, 1) then StyleWindow(Wnd, wsExplorer, True);
+end;
+
+procedure ApplyControl(Wnd: HWND; Control: TWinControl);
+var
+  Combo: TComboBoxInfo;
+  Info: PWin32WindowInfo;
+  Child: HWND;
+begin
+  if csDestroying in Control.ComponentState then Exit;
+  if not DarkActive then RemovePropW(Wnd, 'LazDark.HotBorder');
+  ViewDefaults(Wnd, Control, DarkActive);
+  if Control is TCustomForm then
+  begin
+    SetCaptionDark(Wnd, DarkActive);
+    if GetMenu(Wnd) <> 0 then DrawMenuBar(Wnd);
+  end
+  else if Control is TCustomComboBox then
+  begin
+    StyleWindow(Wnd, wsCombo, DarkActive);
+    Combo := Default(TComboBoxInfo);
+    Combo.cbSize := SizeOf(Combo);
+    if GetComboBoxInfo(Wnd, @Combo) then
+    begin
+      StyleWindow(Combo.hwndList, wsListBox, DarkActive);
+      if Combo.hwndItem <> Wnd then StyleWindow(Combo.hwndItem, wsEdit, DarkActive);
+    end;
+  end
+  else if (Control is TCustomMemo) and not (wsEdit in NativeStyles) then
+    StyleWindow(Wnd, wsExplorer, DarkActive)
+  else if Control is TCustomEdit then
+  begin
+    StyleWindow(Wnd, wsEdit, DarkActive);
+    if Control is TCustomFloatSpinEdit then
+    begin
+      Info := GetWin32WindowInfo(Wnd);
+      if Info <> nil then StyleUpDown(Info^.UpDown, DarkActive);
+    end;
+  end
+  else if Control is TCustomListBox then StyleWindow(Wnd, wsListBox, DarkActive)
+  else if Control is TCustomTreeView then StyleWindow(Wnd, wsExplorer, DarkActive)
+  else if Control is TCustomListView then
+  begin
+    ListColors(Wnd, Control);
+    StyleWindow(Wnd, wsExplorer, DarkActive);
+    StyleWindow(SendMessage(Wnd, LVM_GETHEADER, 0, 0), wsHeader, DarkActive);
+    StyleWindow(SendMessage(Wnd, LVM_GETTOOLTIPS, 0, 0), wsTooltip, DarkActive);
+  end
+  else if (Control is TCustomTabControl) and not (Control is TTabControl) then
+  begin
+    StyleWindow(Wnd, wsTab, DarkActive);
+    StyleWindow(SendMessage(Wnd, TCM_GETTOOLTIPS, 0, 0), wsTooltip, DarkActive);
+    Child := FindWindowExW(Wnd, 0, 'msctls_updown32', nil);
+    StyleUpDown(Child, DarkActive);
+  end
+  else if Control is TCustomProgressBar then StyleWindow(Wnd, wsProgress, DarkActive)
+  else if IsIndicator(Control) then
+  begin
+    StyleIndicator(Wnd, DarkActive);
+    StyleWindow(Wnd, wsIndicator, DarkActive);
+  end
+  else if Control is TButtonControl then
+    StyleWindow(Wnd, wsButton, DarkActive)
+  else if Control is TStatusBar then StyleWindow(Wnd, wsStatus, DarkActive)
+  else if (Control is TCustomScrollBar) or (Control is TScrollingWinControl)
+    or (Control is TCustomTrackBar) or (Control is TToolBar) or (Control is TCustomGrid) then
+    StyleWindow(Wnd, wsExplorer, DarkActive)
+  else if Control is TCustomControl then
+  begin
+    if not DarkActive then
+    begin
+      if RemovePropW(Wnd, ScrollTheme) <> 0 then StyleWindow(Wnd, wsExplorer, False);
+    end
+    else if GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0 then
+      StyleCustomScrollBars(Wnd);
+  end;
+end;
+
+{ ComboLBox has no LCL control of its own. Supply the owning combo's colors
+  for the ordinary rows and leave the selection to Windows. }
+function ComboListBrush(Combo: TWinControl; DC: HDC): LRESULT;
+var
+  Back, Ink: COLORREF;
+begin
+  if (Combo.Color = clDefault) or (Combo.Color = clWindow) then
+  begin
+    Back := Surface;
+    Result := LRESULT(DarkBrush(COLOR_BTNFACE));
+  end
+  else
+  begin
+    Back := Combo.GetRGBColorResolvingParent;
+    Result := LRESULT(Combo.Brush.Reference.Handle);
+  end;
+  if not Combo.IsEnabled then Ink := DisabledText
+  else if Combo.Font.Color <> clDefault then Ink := ColorToRGB(Combo.Font.Color)
+  else if ColorToGray(Back) < 128 then Ink := Foreground
+  else Ink := Surface;
+  SetTextColor(DC, Ink);
+  SetBkColor(DC, Back);
+end;
+
+function ControlProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
+  ID, Data: PtrUInt): LRESULT; stdcall;
+var
+  Child: TWinControl;
+  Standalone, Border, Scrolling, Edit, CustomView: Boolean;
+begin
+  Scrolling := False;
+  if Msg = WM_NCDESTROY then DetachControl(Wnd)
+  else if DarkActive then
+  begin
+    if (Msg = WM_PARENTNOTIFY) and (LoWord(W) = WM_CREATE) and
+      (TWinControl(Data) is TCustomTabControl) and
+      (FindWindowExW(Wnd, 0, 'msctls_updown32', nil) = HWND(L)) then
+      StyleUpDown(HWND(L), True);
+    if (Msg = WM_CTLCOLORLISTBOX) and (TWinControl(Data) is TCustomComboBox) and
+      (GetWindowLong(Wnd, GWL_STYLE) and (CBS_OWNERDRAWFIXED or CBS_OWNERDRAWVARIABLE) = 0) then
+      Exit(ComboListBrush(TWinControl(Data), HDC(W)));
+    if HandleDarkMessage(Wnd, TWinControl(Data), Msg, W, L, Result) then Exit;
+    if EdgeMessage(Msg) then
+    begin
+      Child := TWinControl(Data);
+      Standalone := Child is TCustomScrollBar;
+      Edit := Child is TCustomEdit;
+      Border := (Child is TCustomListBox) or (Child is TCustomTreeView) or
+        (Child is TCustomListView) or (Child is TCustomGrid) or (Child is TScrollBox) or
+        (Edit and not (wsEdit in NativeStyles));
+      CustomView := not Border and (Child is TCustomControl) and
+        (Msg <> WM_MOUSEMOVE) and (Msg <> WM_MOUSELEAVE) and
+        (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0);
+      if CustomView and (Msg = WM_NCPAINT) and not (Child is TCustomTabControl) and
+        not (Child is TToolBar) then StyleCustomScrollBars(Wnd);
+      Border := Border or CustomView;
+      Scrolling := Standalone or Border or (Child is TCustomMemo);
+    end;
+  end;
+  Result := NextSubclass(Wnd, Msg, W, L);
+  if not DarkActive then Exit;
+  if Scrolling and IsWindow(Wnd) then PaintEdges(Wnd, Msg, W, L, Standalone, Border, Edit);
+  if ((Msg = WM_NCPAINT) or (Msg = WM_NCACTIVATE) or (Msg = WM_PRINT)) and
+    (GetMenu(Wnd) <> 0) then PaintMenuDivider(Wnd, Msg, W, L);
+  if ((Msg = WM_CTLCOLORBTN) or (Msg = WM_CTLCOLORSTATIC))
+    and not (wsIndicator in NativeStyles) then
+  begin
+    Child := FindControl(HWND(L));
+    if IsIndicator(Child) then
+    begin
+      if Child is TCustomGroupBox then
+      begin
+        SetBkColor(HDC(W), Child.GetRGBColorResolvingParent);
+        SetBkMode(HDC(W), OPAQUE);
+      end;
+      if Child.Font.Color = clDefault then SetTextColor(HDC(W), Foreground)
+      else SetTextColor(HDC(W), ColorToRGB(Child.Font.Color));
+    end;
+  end;
+end;
+
+procedure AttachControl(Wnd: HWND; Control: TWinControl);
+begin
+  if (GetWindowThreadProcessId(Wnd, nil) = MainThreadID) and
+    InstallSubclass(Wnd, @ControlProc, ControlID, PtrUInt(Control)) and
+    DarkActive then ApplyControl(Wnd, Control);
+end;
+
+procedure DetachControl(Wnd: HWND);
+var
+  Data: PtrUInt;
+begin
+  if Assigned(UninstallSubclass) then
+  begin
+    if Assigned(QuerySubclass) and QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
+      ViewDefaults(Wnd, TWinControl(Data), False);
+    RemovePropW(Wnd, ScrollTheme);
+    StyleIndicator(Wnd, False);
+    UninstallSubclass(Wnd, @ControlProc, ControlID);
+  end;
+end;
+
+function RefreshControl(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+var
+  Data: PtrUInt;
+begin
+  if (GetWindowThreadProcessId(Wnd, nil) = MainThreadID) and
+    QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
+    ApplyControl(Wnd, TWinControl(Data));
+  Result := True;
+end;
+
+function RefreshRoot(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+var
+  Data: PtrUInt;
+begin
+  if QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
+  begin
+    ApplyControl(Wnd, TWinControl(Data));
+    EnumChildWindows(Wnd, @RefreshControl, 0);
+    RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_ERASE or RDW_ALLCHILDREN);
+  end
+  else RefreshPopup(Wnd);
+  Result := True;
+end;
+
+procedure RefreshWindows;
+begin
+  if AppWindow <> 0 then WatchPopups(DarkActive);
+  EnumThreadWindows(MainThreadID, @RefreshRoot, 0);
+end;
+
+end.

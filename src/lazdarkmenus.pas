@@ -1,0 +1,334 @@
+{ Copyright (c) 2026 Senecovian <senecovian@gmail.com> }
+{ LGPL-2.1-or-later with the linking exception in LICENSE }
+unit LazDarkMenus;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses Windows, Menus;
+
+function PaintMenuItem(Wnd: HWND; Menu: TMenu; L: LPARAM): Boolean;
+procedure StylePopup(Wnd: HWND);
+procedure PaintMenuDivider(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
+
+implementation
+
+uses Forms, Graphics, LCLProc, LazUTF8, Win32Int, Win32WSMenus,
+  LazDarkTheme, LazDarkNative;
+
+type
+  TArrow = record
+    Bounds: TRect;
+    Fill, Ink: Integer;
+  end;
+  TArrowList = array of TArrow;
+  PArrowList = ^TArrowList;
+
+threadvar
+  PendingArrows: PArrowList;
+
+procedure PaintMenuDivider(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
+const
+  OBJID_MENU = -3;
+var
+  Bar: MENUBARINFO;
+  Info: TWindowInfo;
+  DC: HDC;
+  R: TRect;
+begin
+  if (Msg = WM_PRINT) and (L and PRF_NONCLIENT = 0) then Exit;
+  Bar := Default(MENUBARINFO);
+  Bar.cbSize := SizeOf(Bar);
+  Info := Default(TWindowInfo);
+  Info.cbSize := SizeOf(Info);
+  if not GetMenuBarInfo(Wnd, OBJID_MENU, 0, @Bar) or not GetWindowInfo(Wnd, @Info) then Exit;
+  R := Bar.rcBar;
+  R.Bottom := Info.rcClient.Top;
+  R.Top := R.Bottom - 1;
+  Windows.OffsetRect(R, -Info.rcWindow.Left, -Info.rcWindow.Top);
+  if Msg = WM_PRINT then DC := HDC(W) else DC := GetWindowDC(Wnd);
+  if DC = 0 then Exit;
+  try
+    Windows.FillRect(DC, R, DarkBrush(COLOR_BTNSHADOW));
+  finally
+    if Msg <> WM_PRINT then ReleaseDC(Wnd, DC);
+  end;
+end;
+
+procedure DrawPopupFrame(Wnd: HWND; DC: HDC);
+var
+  Info: TWindowInfo;
+  Saved: Integer;
+begin
+  Info := Default(TWindowInfo);
+  Info.cbSize := SizeOf(Info);
+  if not GetWindowInfo(Wnd, @Info) then Exit;
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    with Info do
+    begin
+      Windows.OffsetRect(rcClient, -rcWindow.Left, -rcWindow.Top);
+      Windows.OffsetRect(rcWindow, -rcWindow.Left, -rcWindow.Top);
+      ExcludeClipRect(DC, rcClient.Left, rcClient.Top, rcClient.Right, rcClient.Bottom);
+      Windows.FillRect(DC, rcWindow, DarkBrush(COLOR_MENU));
+      Windows.FrameRect(DC, rcWindow, DarkBrush(COLOR_BTNSHADOW));
+    end;
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
+{ USER32 adds its own triangle after WM_DRAWITEM. Replace the arrow slot
+  once that paint completes, only for rows actually drawn by LazDark. }
+procedure FinishArrows(Wnd: HWND; DC: HDC; const Arrows: TArrowList);
+var
+  A: TArrow;
+  R: TRect;
+  Size: Integer;
+begin
+  if DC = 0 then Exit;
+  Size := MulDiv(4, Win32Int.GetDpiForWindow(Wnd), 96);
+  for A in Arrows do
+  begin
+    R := A.Bounds;
+    Windows.FillRect(DC, R, DarkBrush(A.Fill));
+    if A.Ink = COLOR_GRAYTEXT then DrawChevron(DC, R, adRight, DisabledText, Size)
+    else DrawChevron(DC, R, adRight, Foreground, Size);
+  end;
+end;
+
+function PopupProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
+  ID, Data: PtrUInt): LRESULT; stdcall;
+var
+  DC: HDC;
+  Arrows: TArrowList;
+  Previous: PArrowList;
+begin
+  if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkMenus.PopupProc, ID);
+  { Selection, scrolling and opening a submenu can all draw rows outside
+    WM_PAINT. Collect only synchronous draw requests for this popup. }
+  Previous := PendingArrows;
+  Arrows := nil;
+  PendingArrows := @Arrows;
+  try
+    Result := NextSubclass(Wnd, Msg, W, L);
+  finally
+    PendingArrows := Previous;
+  end;
+  if not DarkActive then Exit;
+  if (Length(Arrows) > 0) and IsWindow(Wnd) then
+  begin
+    if (Msg = WM_PRINT) or (Msg = WM_PRINTCLIENT) then FinishArrows(Wnd, HDC(W), Arrows)
+    else
+    begin
+      DC := GetDC(Wnd);
+      try
+        FinishArrows(Wnd, DC, Arrows);
+      finally
+        ReleaseDC(Wnd, DC);
+      end;
+    end;
+  end;
+  if (Msg = WM_PRINT) and (L and PRF_NONCLIENT <> 0) then
+    DrawPopupFrame(Wnd, HDC(W))
+  else if Msg = WM_NCPAINT then
+  begin
+    DC := GetWindowDC(Wnd);
+    if DC <> 0 then
+    try
+      DrawPopupFrame(Wnd, DC);
+    finally
+      ReleaseDC(Wnd, DC);
+    end;
+  end;
+end;
+
+procedure StylePopup(Wnd: HWND);
+const
+  PopupID = 1;
+begin
+  if DarkActive then
+  begin
+    if InstallSubclass(Wnd, @PopupProc, PopupID, 0) then
+      SetPopupBorder(Wnd, True, EdgeColor);
+  end
+  else if UninstallSubclass(Wnd, @PopupProc, PopupID) then
+    SetPopupBorder(Wnd, False, 0);
+end;
+
+procedure FillMenuBar(Wnd: HWND; DC: HDC);
+const
+  OBJID_MENU = -3;
+var
+  Info: MENUBARINFO;
+  Bounds, Item: TRect;
+  I, Saved: Integer;
+begin
+  Info := Default(MENUBARINFO);
+  Info.cbSize := SizeOf(Info);
+  if not GetMenuBarInfo(Wnd, OBJID_MENU, 0, @Info) or not GetWindowRect(Wnd, Bounds) then Exit;
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    Windows.OffsetRect(Info.rcBar, -Bounds.Left, -Bounds.Top);
+    for I := 0 to GetMenuItemCount(Info._hmenu) - 1 do
+      if GetMenuItemRect(Wnd, Info._hmenu, I, @Item) then
+      begin
+        Windows.OffsetRect(Item, -Bounds.Left, -Bounds.Top);
+        ExcludeClipRect(DC, Item.Left, Item.Top, Item.Right, Item.Bottom);
+      end;
+    Windows.FillRect(DC, Info.rcBar, DarkBrush(COLOR_MENU));
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
+procedure DrawItem(Item: TMenuItem; const Draw: DRAWITEMSTRUCT; Dpi: UINT);
+var
+  R, IconRect, ShortcutRect: TRect;
+  Size: TPoint;
+  Caption, Shortcut: UnicodeString;
+  DC: HDC;
+  Flags: UINT;
+  Hot, Bar: Boolean;
+  Pad, Gutter, Fill, N: Integer;
+begin
+  DC := Draw.hDC;
+  R := Draw.rcItem;
+  Bar := Item.IsInMenuBar;
+  Hot := Draw.itemState and (ODS_SELECTED or ODS_HOTLIGHT) <> 0;
+  if Bar and (Draw.itemState and ODS_SELECTED <> 0) then Fill := COLOR_WINDOW
+  else if Hot and Item.Enabled then Fill := COLOR_MENUHILIGHT else Fill := COLOR_MENU;
+  Windows.FillRect(DC, R, DarkBrush(Fill));
+  Pad := Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Dpi) * 2;
+  Gutter := Win32Int.GetSystemMetricsForDpi(SM_CXMENUCHECK, Dpi) + 2 * Pad;
+  if Item.IsLine then
+  begin
+    Inc(R.Left, Gutter);
+    R.Top := (R.Top + R.Bottom) div 2;
+    R.Bottom := R.Top + MulDiv(1, Dpi, 96);
+    Windows.FillRect(DC, R, DarkBrush(COLOR_BTNSHADOW));
+    Exit;
+  end;
+
+  SetBkMode(DC, TRANSPARENT);
+  if Item.Enabled and (Draw.itemState and (ODS_DISABLED or ODS_GRAYED or ODS_INACTIVE) = 0) then
+    SetTextColor(DC, Foreground)
+  else SetTextColor(DC, DisabledText);
+  Flags := DT_SINGLELINE or DT_VCENTER;
+  if Draw.itemState and ODS_NOACCEL <> 0 then Flags := Flags or DT_HIDEPREFIX;
+  if Item.GetIsRightToLeft then Flags := Flags or DT_RTLREADING;
+  if Item.Checked and not Bar then
+  begin
+    IconRect := R;
+    IconRect.Right := IconRect.Left + Gutter;
+    InflateRect(IconRect, -Pad div 2, -Pad div 2);
+    if Hot then Windows.FillRect(DC, IconRect, DarkBrush(COLOR_WINDOW))
+    else Windows.FillRect(DC, IconRect, DarkBrush(COLOR_MENUHILIGHT));
+    Windows.FrameRect(DC, IconRect, DarkBrush(COLOR_BTNSHADOW));
+  end;
+  IconRect := R;
+  if Item.HasIcon then
+  begin
+    Size := Item.GetIconSize(DC, Dpi);
+    if Bar or (Size.X + Pad > Gutter) then Gutter := Size.X + Pad;
+    Inc(IconRect.Left, (Gutter - Size.X) div 2);
+    Inc(IconRect.Top, (R.Height - Size.Y) div 2);
+    { DrawMenuItemIcon passes these fields as dimensions to ImageList_DrawEx.
+      Zero selects the image list's native resolution at the menu DPI. }
+    IconRect.Right := 0;
+    IconRect.Bottom := 0;
+    DrawMenuItemIcon(Item, DC, IconRect, Hot);
+  end
+  else if Item.Checked then
+  begin
+    IconRect.Right := IconRect.Left + Gutter;
+    if Item.RadioItem then Caption := #$25CF else Caption := #$2713;
+    DrawTextW(DC, PWideChar(Caption), 1, IconRect, DT_CENTER or DT_VCENTER or DT_SINGLELINE);
+  end;
+  if not Bar or Item.HasIcon then Inc(R.Left, Gutter);
+  if Bar then Flags := Flags or DT_CENTER
+  else
+  begin
+    if Item.Count > 0 then
+      Dec(R.Right, Pad + Win32Int.GetSystemMetricsForDpi(SM_CXMENUCHECK, Dpi))
+    else Dec(R.Right, Pad + Gutter div 2);
+    if (Item.Count > 0) and Assigned(PendingArrows) then
+    begin
+      N := Length(PendingArrows^);
+      SetLength(PendingArrows^, N + 1);
+      PendingArrows^[N].Bounds := Draw.rcItem;
+      PendingArrows^[N].Bounds.Left := R.Right;
+      PendingArrows^[N].Fill := Fill;
+      if Item.Enabled then PendingArrows^[N].Ink := COLOR_MENUTEXT
+      else PendingArrows^[N].Ink := COLOR_GRAYTEXT;
+    end;
+    if Item.ShortCut <> 0 then
+    begin
+      Shortcut := UTF8ToUTF16(ShortCutToText(Item.ShortCut));
+      if Item.ShortCutKey2 <> 0 then
+        Shortcut := Shortcut + ', ' + UTF8ToUTF16(ShortCutToText(Item.ShortCutKey2));
+      ShortcutRect := R;
+      DrawTextW(DC, PWideChar(Shortcut), Length(Shortcut), ShortcutRect,
+        DT_CALCRECT or DT_SINGLELINE or DT_NOPREFIX);
+      DrawTextW(DC, PWideChar(Shortcut), Length(Shortcut), R,
+        DT_RIGHT or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX);
+      Dec(R.Right, ShortcutRect.Width + Pad);
+      Flags := Flags or DT_END_ELLIPSIS;
+    end;
+  end;
+  Caption := UTF8ToUTF16(Item.Caption);
+  if R.Right > R.Left then DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags);
+end;
+
+function PaintMenuItem(Wnd: HWND; Menu: TMenu; L: LPARAM): Boolean;
+var
+  Draw: PDrawItemStruct;
+  Item: TMenuItem;
+  Font: TFont;
+  Dpi, Saved: Integer;
+  Monitor: TMonitor;
+begin
+  Result := False;
+  Draw := PDrawItemStruct(L);
+  if (Draw = nil) or (Draw^.CtlType <> ODT_MENU) or (Draw^.itemData = 0) then Exit;
+  { Win32WSMenus owns measurement. Popup menus use the application window. }
+  if Menu = nil then Menu := ActivePopupMenu;
+  if (Menu = nil) or Assigned(Menu.OnDrawItem) then Exit;
+  Item := Menu.FindItem(Draw^.itemID, fkCommand);
+  if (Item = nil) or (PtrUInt(Item) <> Draw^.itemData) or
+    Assigned(Item.OnDrawItem) then Exit;
+  Dpi := Win32Int.GetDpiForWindow(Wnd);
+  if Menu is TPopupMenu then
+  begin
+    Monitor := Screen.MonitorFromPoint(TPopupMenu(Menu).PopupPoint);
+    if Monitor <> nil then Dpi := Monitor.PixelsPerInch;
+  end;
+  Saved := SaveDC(Draw^.hDC);
+  if Saved = 0 then Exit;
+  Font := nil;
+  try
+    if Item.IsInMenuBar and (Draw^.itemAction and ODA_DRAWENTIRE <> 0)
+      and (Item.MergedParent.MergedItems.VisibleCount > 0)
+      and (Item.MergedParent.MergedItems.VisibleItems[0] = Item) then
+      FillMenuBar(Wnd, Draw^.hDC);
+    if Item.Default or (Dpi <> Screen.MenuFont.PixelsPerInch) then
+    begin
+      Font := TFont.Create;
+      Font.Assign(Screen.MenuFont);
+      Font.PixelsPerInch := Dpi;
+      if Item.Default then Font.Style := Font.Style + [fsBold];
+      SelectObject(Draw^.hDC, Font.Handle);
+    end
+    else SelectObject(Draw^.hDC, Screen.MenuFont.Handle);
+    DrawItem(Item, Draw^, Dpi);
+    Result := True;
+  finally
+    RestoreDC(Draw^.hDC, Saved);
+    Font.Free;
+  end;
+end;
+
+end.

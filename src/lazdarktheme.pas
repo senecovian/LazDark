@@ -1,0 +1,486 @@
+{ Copyright (c) 2026 Senecovian <senecovian@gmail.com> }
+{ LGPL-2.1-or-later with the linking exception in LICENSE }
+unit LazDarkTheme;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses Windows, Graphics, Themes, Win32Themes, LazVersion;
+
+const
+  Surface = $202020;
+  HotEdge = $9B9B9B;
+  DisabledEdge = $484848;
+  Accent = $FFCD60;
+  ViewBackground = $2A2A2A;
+  ViewText = $F5F5F5;
+
+var
+  FieldColor, HotColor, EdgeColor, Foreground, ItemText, DisabledText: COLORREF;
+
+type
+  TArrowDirection = (adUp, adDown, adRight, adLeft);
+
+  TDarkThemeServices = class(TWin32ThemeServices)
+  private
+    FHandles: array[TThemedElement] of THandle;
+    FDpi: UINT;
+    procedure ClearHandles;
+    function ElementTheme(DC: HDC; Element: TThemedElement): THandle;
+  protected
+    procedure UnloadThemeData; override;
+    function InternalColorToRGB(Details: TThemedElementDetails;
+      Color: TColor): COLORREF; override;
+  public
+    {$if laz_major >= 5}
+    function IsDarkTheme: Boolean; override;
+    {$endif}
+    procedure DrawElement(DC: HDC; Details: TThemedElementDetails;
+      const R: TRect; ClipRect: PRect = nil); override;
+    procedure DrawText(DC: HDC; Details: TThemedElementDetails;
+      const S: String; R: TRect; Flags, Flags2: Cardinal); override;
+  end;
+
+var
+  DarkActive: Boolean;
+
+procedure SelectColors(Original: Boolean);
+function DarkColor(Index: Integer; out Color: DWORD): Boolean;
+function DarkBrush(Index: Integer): HBRUSH;
+function OwnsBrush(Handle: HGDIOBJ): Boolean;
+
+procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
+  Color: COLORREF; Size: Integer);
+
+implementation
+
+uses Types, LCLType, LCLProc, Win32Int, LazUTF8, UxTheme, LazDarkNative, LazDark;
+
+var
+  OriginalColors: Boolean;
+  { A brush already borrowed by the LCL stays valid across palette changes. }
+  Brushes: array[Boolean, 0..COLOR_FORM] of HBRUSH;
+
+procedure SelectColors(Original: Boolean);
+begin
+  OriginalColors := Original;
+  if Original then
+  begin
+    FieldColor := $383838;
+    HotColor := $454545;
+    EdgeColor := $646464;
+    Foreground := $E0E0E0;
+    ItemText := $C0C0C0;
+    DisabledText := $808080;
+  end
+  else
+  begin
+    { Match the neutral surfaces of the Windows DarkTheme edit, tab and toolbar. }
+    FieldColor := $2D2D2D;
+    HotColor := $434343;
+    EdgeColor := $525252;
+    Foreground := $FFFFFF;
+    ItemText := $E0E0E0;
+    DisabledText := $999999;
+  end;
+end;
+
+function DarkColor(Index: Integer; out Color: DWORD): Boolean;
+begin
+  Result := True;
+  case Index of
+    COLOR_FORM, COLOR_BTNFACE, COLOR_MENU, COLOR_MENUBAR, COLOR_3DLIGHT,
+    COLOR_APPWORKSPACE, COLOR_SCROLLBAR: Color := Surface;
+    COLOR_WINDOW, COLOR_INFOBK: Color := FieldColor;
+    COLOR_WINDOWTEXT, COLOR_BTNTEXT, COLOR_INFOTEXT, COLOR_MENUTEXT,
+    COLOR_CAPTIONTEXT: Color := Foreground;
+    COLOR_GRAYTEXT, COLOR_INACTIVECAPTIONTEXT: Color := DisabledText;
+    COLOR_WINDOWFRAME, COLOR_3DSHADOW, COLOR_ACTIVEBORDER,
+    COLOR_INACTIVEBORDER: Color := EdgeColor;
+    COLOR_3DHIGHLIGHT: Color := $737373;
+    COLOR_3DDKSHADOW: Color := $141414;
+    COLOR_HOTLIGHT: Color := Accent;
+    COLOR_MENUHILIGHT: Color := HotColor;
+    else Result := False; // Keep the system selection and highlight text pair.
+  end;
+end;
+
+function DarkBrush(Index: Integer): HBRUSH;
+var
+  Color: DWORD;
+begin
+  Result := 0;
+  if not DarkColor(Index, Color) then Exit;
+  if Brushes[OriginalColors, Index] = 0 then
+    Brushes[OriginalColors, Index] := CreateSolidBrush(Color);
+  Result := Brushes[OriginalColors, Index];
+end;
+
+function OwnsBrush(Handle: HGDIOBJ): Boolean;
+var
+  Index: Integer;
+begin
+  if Handle <> 0 then
+    for Index := 0 to COLOR_FORM do
+      if (Handle = Brushes[False, Index]) or (Handle = Brushes[True, Index]) then Exit(True);
+  Result := False;
+end;
+
+procedure ReleaseBrushes;
+var
+  Index: Integer;
+  Original: Boolean;
+begin
+  for Original := False to True do
+    for Index := 0 to COLOR_FORM do
+      if Brushes[Original, Index] <> 0 then Windows.DeleteObject(Brushes[Original, Index]);
+end;
+
+{$if laz_major >= 5}
+function TDarkThemeServices.IsDarkTheme: Boolean;
+begin
+  Result := DarkActive;
+end;
+{$endif}
+
+function TDarkThemeServices.InternalColorToRGB(Details: TThemedElementDetails;
+  Color: TColor): COLORREF;
+begin
+  if DarkActive then Result := Graphics.ColorToRGB(Color)
+  else Result := inherited;
+end;
+
+procedure TDarkThemeServices.ClearHandles;
+var
+  Element: TThemedElement;
+begin
+  for Element in TThemedElement do
+    if FHandles[Element] <> 0 then
+    begin
+      CloseThemeData(FHandles[Element]);
+      FHandles[Element] := 0;
+    end;
+end;
+
+procedure TDarkThemeServices.UnloadThemeData;
+begin
+  ClearHandles;
+  inherited;
+end;
+
+function PaintDpi(DC: HDC): UINT;
+var
+  Wnd: HWND;
+begin
+  Wnd := WindowFromDC(DC);
+  if Wnd <> 0 then Result := Win32Int.GetDpiForWindow(Wnd)
+  else Result := GetDeviceCaps(DC, LOGPIXELSX);
+end;
+
+function TDarkThemeServices.ElementTheme(DC: HDC; Element: TThemedElement): THandle;
+var
+  Name: PWideChar;
+  Dpi: UINT;
+begin
+  case Element of
+    teEdit:
+      if wsEdit in NativeStyles then Name := 'DarkMode_DarkTheme::Edit'
+      else Name := 'DarkMode_CFD::Edit';
+    teButton:
+      if wsButton in NativeStyles then Name := 'DarkMode_DarkTheme::Button'
+      else Name := 'DarkMode_Explorer::Button';
+    teTreeview: Name := 'DarkMode_Explorer::TreeView';
+    teToolBar:
+      if wsToolBar in NativeStyles then Name := 'DarkMode_DarkTheme::Toolbar'
+      else Exit(0);
+    teScrollBar: Name := 'DarkMode_Explorer::Scrollbar';
+    teComboBox:
+      if wsCombo in NativeStyles then Name := 'DarkMode_DarkTheme::ComboBox'
+      else Name := 'DarkMode_CFD::ComboBox';
+    else Exit(0);
+  end;
+  Dpi := PaintDpi(DC);
+  if FDpi <> Dpi then
+  begin
+    ClearHandles;
+    FDpi := Dpi;
+  end;
+  if FHandles[Element] = 0 then
+    FHandles[Element] := Win32Int.OpenThemeDataForDpi(0, Name, Dpi);
+  Result := FHandles[Element];
+end;
+
+procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
+  Color: COLORREF; Size: Integer);
+var
+  I, X, Y, Delta, Weight: Integer;
+  Line: TRect;
+  Old: COLORREF;
+begin
+  if Size < 1 then Exit;
+  if Direction in [adLeft, adRight] then
+  begin
+    if (R.Height < 2 * Size + 1) or (R.Width < Size + 2) then Exit;
+  end
+  else if (R.Width < 2 * Size + 1) or (R.Height < Size + 2) then Exit;
+  X := (R.Left + R.Right) div 2;
+  Y := (R.Top + R.Bottom) div 2;
+  Weight := (Size + 1) div 2;
+  Old := SetDCBrushColor(DC, Color);
+  for I := -Size to Size do
+  begin
+    Delta := Abs(I) - Size div 2;
+    if Direction in [adDown, adRight] then Delta := -Delta;
+    Dec(Delta, Weight div 2);
+    if Direction in [adLeft, adRight] then
+      Line := Types.Rect(X + Delta, Y + I, X + Delta + Weight, Y + I + 1)
+    else Line := Types.Rect(X + I, Y + Delta, X + I + 1, Y + Delta + Weight);
+    Windows.FillRect(DC, Line, GetStockObject(18)); // DC_BRUSH
+  end;
+  SetDCBrushColor(DC, Old);
+end;
+
+procedure DrawSpin(DC: HDC; const Details: TThemedElementDetails; const R: TRect);
+var
+  Fill: Integer;
+  Ink, Edge: COLORREF;
+begin
+  Fill := COLOR_WINDOW;
+  Ink := ItemText;
+  Edge := EdgeColor;
+  case Details.State of
+    UPS_DISABLED:
+      begin
+        Fill := COLOR_BTNFACE;
+        Ink := DisabledText;
+        Edge := DisabledEdge;
+      end;
+    UPS_HOT, UPS_PRESSED:
+      begin
+        if Details.State = UPS_HOT then Fill := COLOR_MENUHILIGHT;
+        Ink := Foreground;
+        Edge := HotEdge;
+      end;
+  end;
+  Windows.FillRect(DC, R, DarkBrush(Fill));
+  SetDCBrushColor(DC, Edge);
+  Windows.FrameRect(DC, R, GetStockObject(18));
+  DrawChevron(DC, R, TArrowDirection(Details.Part - SPNP_UP), Ink, MulDiv(3, PaintDpi(DC), 96));
+end;
+
+{ Explorer can return a light toolbar highlight even for a dark theme
+  handle. Let the LCL position the caption and icon over our state fill. }
+procedure DrawToolButton(DC: HDC; const Details: TThemedElementDetails;
+  const R: TRect; ClipRect: PRect);
+var
+  Saved, Dpi, Corner, X, Y, I, Half: Integer;
+  Fill, Glyph: HBRUSH;
+  Line: TRect;
+begin
+  case Details.State of
+    TS_HOT, TS_HOTCHECKED: Fill := DarkBrush(COLOR_MENUHILIGHT);
+    TS_PRESSED, TS_CHECKED: Fill := DarkBrush(COLOR_WINDOW);
+    else Fill := 0;
+  end;
+  if (Fill = 0) and (Details.Part <> TP_SPLITBUTTONDROPDOWN) then Exit;
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    IntersectClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
+    if ClipRect <> nil then
+      IntersectClipRect(DC, ClipRect^.Left, ClipRect^.Top, ClipRect^.Right, ClipRect^.Bottom);
+    Dpi := PaintDpi(DC);
+    if Fill <> 0 then
+      if doRoundedTools in GetVisualOptions then
+      begin
+        Corner := MulDiv(6, Dpi, 96);
+        SelectObject(DC, GetStockObject(NULL_PEN));
+        SelectObject(DC, Fill);
+        Windows.RoundRect(DC, R.Left, R.Top, R.Right, R.Bottom, Corner, Corner);
+      end
+      else Windows.FillRect(DC, R, Fill);
+    if Details.Part = TP_SPLITBUTTONDROPDOWN then
+    begin
+      if Details.State = TS_DISABLED then Glyph := DarkBrush(COLOR_GRAYTEXT)
+      else Glyph := DarkBrush(COLOR_BTNTEXT);
+      Half := MulDiv(3, Dpi, 96);
+      X := (R.Left + R.Right) div 2;
+      Y := (R.Top + R.Bottom - Half) div 2;
+      for I := 0 to Half do
+      begin
+        Line := Types.Rect(X - Half + I, Y + I, X + Half - I + 1, Y + I + 1);
+        Windows.FillRect(DC, Line, Glyph);
+      end;
+    end;
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
+{ AnchorDocking uses window parts for its speed buttons. Size the glyph to
+  the actual button bounds, including on narrow vertical dock headers. }
+procedure DrawCaptionPart(DC: HDC; const Details: TThemedElementDetails;
+  const R: TRect; Clip: PRect);
+var
+  Saved, X, Y, Half, Weight, I: Integer;
+  Ink, Back: HBRUSH;
+  Box: TRect;
+begin
+  if IsRectEmpty(R) then Exit;
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    IntersectClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
+    if Clip <> nil then IntersectClipRect(DC, Clip^.Left, Clip^.Top, Clip^.Right, Clip^.Bottom);
+    Back := DarkBrush(COLOR_BTNFACE);
+    if Details.Part in [WP_SMALLCAPTION, WP_SMALLFRAMEBOTTOM] then
+    begin
+      if Details.Part = WP_SMALLFRAMEBOTTOM then Back := DarkBrush(COLOR_WINDOW)
+      else if Details.State = CS_ACTIVE then Back := DarkBrush(COLOR_MENUHILIGHT);
+      Windows.FillRect(DC, R, Back);
+      Exit;
+    end;
+    if Details.State >= CBS_DISABLED then Ink := DarkBrush(COLOR_GRAYTEXT)
+    else Ink := DarkBrush(COLOR_BTNTEXT);
+    case Details.State of
+      CBS_HOT: Back := DarkBrush(COLOR_MENUHILIGHT);
+      CBS_PUSHED: Back := DarkBrush(COLOR_WINDOW);
+    end;
+    Windows.FillRect(DC, R, Back);
+    Half := R.Width;
+    if R.Height < Half then Half := R.Height;
+    Half := Half div 4;
+    if Half < 1 then Exit;
+    Weight := 1 + Half div 6;
+    X := (R.Left + R.Right - Weight) div 2;
+    Y := (R.Top + R.Bottom - Weight) div 2;
+    Box := Types.Rect(X-Half, Y-Half, X+Half+Weight, Y+Half+Weight);
+    case Details.Part of
+      WP_CLOSEBUTTON, WP_SMALLCLOSEBUTTON, WP_MDICLOSEBUTTON:
+        for I := -Half to Half do
+        begin
+          Windows.FillRect(DC, Types.Rect(X+I, Y+I, X+I+Weight, Y+I+Weight), Ink);
+          Windows.FillRect(DC, Types.Rect(X+I, Y-I, X+I+Weight, Y-I+Weight), Ink);
+        end;
+      WP_MINBUTTON, WP_MDIMINBUTTON:
+        Windows.FillRect(DC, Types.Rect(Box.Left, Y+Weight, Box.Right, Y+2*Weight), Ink);
+      WP_RESTOREBUTTON, WP_MDIRESTOREBUTTON:
+        begin
+          Inc(Box.Left, 2*Weight);
+          Dec(Box.Bottom, 2*Weight);
+          Windows.FrameRect(DC, Box, Ink);
+          OffsetRect(Box, -2*Weight, 2*Weight);
+          Windows.FillRect(DC, Box, Back);
+          Windows.FrameRect(DC, Box, Ink);
+        end;
+      WP_MAXBUTTON: Windows.FrameRect(DC, Box, Ink);
+    end;
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
+procedure TDarkThemeServices.DrawElement(DC: HDC; Details: TThemedElementDetails;
+  const R: TRect; ClipRect: PRect);
+var
+  ThemeHandle: THandle;
+  Bounds: TRect;
+  Fill, Saved: Integer;
+  Direction: TArrowDirection;
+begin
+  if DarkActive and ThemesEnabled then
+  begin
+    if (Details.Element = teWindow) and (Details.Part in
+      [WP_CLOSEBUTTON, WP_SMALLCLOSEBUTTON, WP_MDICLOSEBUTTON, WP_MINBUTTON,
+       WP_MDIMINBUTTON, WP_MAXBUTTON, WP_RESTOREBUTTON, WP_MDIRESTOREBUTTON,
+       WP_SMALLCAPTION, WP_SMALLFRAMEBOTTOM]) then
+    begin
+      DrawCaptionPart(DC, Details, R, ClipRect);
+      Exit;
+    end;
+    if ((Details.Element = teSpin) and (Details.Part in [SPNP_UP..SPNP_DOWNHORZ])) or
+      ((Details.Element = teHeader) and (Details.Part = HP_HEADERSORTARROW)) then
+    begin
+      Saved := SaveDC(DC);
+      if Saved = 0 then Exit;
+      try
+        if ClipRect <> nil then
+          IntersectClipRect(DC, ClipRect^.Left, ClipRect^.Top, ClipRect^.Right, ClipRect^.Bottom);
+        if Details.Element = teSpin then DrawSpin(DC, Details, R)
+        else
+        begin
+          if Details.State = HSAS_SORTEDUP then Direction := adUp else Direction := adDown;
+          DrawChevron(DC, R, Direction, ItemText, MulDiv(3, PaintDpi(DC), 96));
+        end;
+      finally
+        RestoreDC(DC, Saved);
+      end;
+      Exit;
+    end;
+    if (Details.Element = teToolBar) and (Details.Part in
+      [TP_BUTTON, TP_DROPDOWNBUTTON, TP_SPLITBUTTON, TP_SPLITBUTTONDROPDOWN]) then
+    begin
+      ThemeHandle := ElementTheme(DC, teToolBar);
+      if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC, Details.Part,
+        Details.State, R, ClipRect) = S_OK) then Exit;
+      DrawToolButton(DC, Details, R, ClipRect);
+      Exit;
+    end;
+    if (Details.Element in [teHeader, teToolTip, teRebar]) or
+      ((Details.Element = teTab) and (Details.Part in [TABP_PANE, TABP_BODY])) or
+      ((Details.Element = teStatus) and (Details.Part = 0)) then
+    begin
+      Bounds := R;
+      if Assigned(ClipRect) then IntersectRect(Bounds, R, ClipRect^);
+      Fill := COLOR_BTNFACE;
+      if Details.Element = teToolTip then Fill := COLOR_INFOBK
+      else if Details.Element = teHeader then
+      begin
+        if IsHot(Details) or IsPushed(Details) then Fill := COLOR_MENUHILIGHT
+        else Fill := COLOR_BTNFACE;
+      end;
+      Windows.FillRect(DC, Bounds, DarkBrush(Fill));
+      if (Details.Element in [teHeader, teTab]) and (ClipRect = nil) then
+        Windows.FrameRect(DC, Bounds, DarkBrush(COLOR_BTNSHADOW));
+      Exit;
+    end;
+    ThemeHandle := ElementTheme(DC, Details.Element);
+    if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC, Details.Part,
+      Details.State, R, ClipRect) = S_OK) then Exit;
+  end;
+  inherited;
+end;
+
+procedure TDarkThemeServices.DrawText(DC: HDC; Details: TThemedElementDetails;
+  const S: String; R: TRect; Flags, Flags2: Cardinal);
+var
+  Saved: Integer;
+  Caption: UnicodeString;
+begin
+  if not DarkActive then
+  begin
+    inherited;
+    Exit;
+  end;
+  Caption := UTF8ToUTF16(S);
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    SetBkMode(DC, TRANSPARENT);
+    if IsDisabled(Details) then SetTextColor(DC, DisabledText)
+    else if (Details.Element = teHeader) or
+      ((Details.Element = teToolBar) and (Details.State = TS_NORMAL)) then SetTextColor(DC, ItemText)
+    else SetTextColor(DC, Foreground);
+    { The theme API takes an immutable string. DrawTextW must not append
+      an ellipsis to the caller's buffer. }
+    DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags and not UINT(DT_MODIFYSTRING));
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
+initialization
+  SelectColors(False);
+  RegisterInterfaceFinalizationHandler(@ReleaseBrushes);
+end.

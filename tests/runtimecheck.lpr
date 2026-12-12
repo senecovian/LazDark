@@ -1,0 +1,627 @@
+{ Copyright (c) 2026 Senecovian <senecovian@gmail.com> }
+{ LGPL-2.1-or-later with the linking exception in LICENSE }
+program RuntimeCheck;
+
+{$mode objfpc}{$H+}
+
+uses
+  LazDark, LCLIntf, Themes, Windows, CommCtrl, SysUtils, Forms, Controls, Graphics, StdCtrls,
+  Dialogs, ComCtrls, Win32Int, MainForm, DetailForm, LazDarkNative, Types;
+
+{$R *.res}
+
+function GetGuiResources(Process: THandle; Flags: DWORD): DWORD; stdcall;
+  external 'user32' name 'GetGuiResources';
+
+procedure Check(Condition: Boolean; const Reason: string);
+begin
+  if not Condition then raise Exception.Create(Reason);
+end;
+
+procedure CheckMode(Mode: TDarkMode);
+var
+  Brush: TBrush;
+  Info: Windows.TLogBrush;
+begin
+  LazDark.SetMode(Mode);
+  Check(LazDark.GetMode = Mode, 'Requested mode changed');
+  Check(LazDark.IsDark = (Mode = dmDark), 'Unexpected active theme');
+  Check((ColorToRGB(clWindow) = Windows.GetSysColor(COLOR_WINDOW)) = (Mode = dmLight),
+    'Stale LCL window color');
+  Brush := TBrush.Create;
+  try
+    Brush.Color := clWindow;
+    Check(Windows.GetObject(Brush.Reference.Handle, SizeOf(Info), @Info) <> 0,
+      'Missing LCL window brush');
+    Check(Info.lbColor = ColorToRGB(clWindow), 'Stale cached window brush');
+  finally
+    Brush.Free;
+  end;
+end;
+
+type
+  TTestToolButton = class(TToolButton);
+
+procedure CheckToolbar;
+var
+  Image: TBitmap;
+  Button: TTestToolButton;
+  Normal, Hot: COLORREF;
+  X, Y: Integer;
+begin
+  Button := TTestToolButton(MainWindow.ViewButton);
+  Image := TBitmap.Create;
+  try
+    Image.SetSize(MainWindow.Toolbar.Width, MainWindow.Toolbar.Height);
+    X := Button.Left + Button.Width div 10;
+    Y := Button.Top + Button.Height div 2;
+    Button.MouseLeave;
+    MainWindow.Toolbar.PaintTo(Image.Canvas, 0, 0);
+    Normal := GetPixel(Image.Canvas.Handle, X, Y);
+    Button.MouseEnter;
+    MainWindow.Toolbar.PaintTo(Image.Canvas, 0, 0);
+    Hot := GetPixel(Image.Canvas.Handle, X, Y);
+    Check((Hot <> Normal) and (GetGValue(Hot) < 128), 'Missing or light toolbar hover fill');
+  finally
+    Button.MouseLeave;
+    Image.Free;
+  end;
+end;
+
+procedure CheckDockDrawing;
+var
+  Image: TBitmap;
+  Bounds, Clip: TRect;
+  DC: HDC;
+  Normal, Hot: COLORREF;
+  I: Integer;
+begin
+  Image := TBitmap.Create;
+  try
+    Image.SetSize(80, 20);
+    Image.Canvas.Brush.Color := clWhite;
+    Image.Canvas.FillRect(Image.Canvas.ClipRect);
+    Bounds := Rect(0, 0, 80, 20);
+    Image.Canvas.Frame3D(Bounds, 1, bvLowered);
+    Image.Canvas.Frame3D(Bounds, 3, bvRaised);
+    Check(EqualRect(Bounds, Rect(4, 4, 76, 16)), 'Frame3D did not shrink dock bounds');
+    DC := Image.Canvas.Handle;
+    for I := 0 to 3 do
+      Check(GetGValue(GetPixel(DC, 40, I)) < 128, 'Light docking bevel');
+    Check(GetPixel(DC, 40, 4) = $FFFFFF, 'Bevel crossed the content boundary');
+    LCLIntf.DrawEdge(DC, Bounds, EDGE_SUNKEN, BF_TOP or BF_ADJUST);
+    Check(EqualRect(Bounds, Rect(4, 6, 76, 16)), 'Partial edge adjusted the wrong sides');
+
+    Bounds := Rect(5, 2, 20, 17);
+    ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(twCloseButtonNormal), Bounds);
+    Normal := GetPixel(DC, 6, 3);
+    Check((GetGValue(Normal) < 128) and (GetGValue(GetPixel(DC, 12, 9)) > 160),
+      'Dock close glyph lacks contrast');
+    Clip := Rect(5, 2, 10, 17);
+    ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(twCloseButtonHot), Bounds, @Clip);
+    Hot := GetPixel(DC, 6, 3);
+    Check((Hot <> Normal) and (GetGValue(Hot) < 128) and (GetPixel(DC, 18, 3) = Normal),
+      'Dock hover color or clip bounds incorrect');
+  finally
+    Image.Free;
+  end;
+end;
+
+procedure CheckVisualOptions;
+var
+  Image: TBitmap;
+  Bounds: TRect;
+  NativeBefore: TWindowStyles;
+  DC: HDC;
+  Index: Integer;
+  Tab: HWND;
+  Options: TDarkOptions;
+begin
+  NativeBefore := NativeStyles;
+  Tab := MainWindow.Pages.Handle;
+  Image := TBitmap.Create;
+  try
+    Image.SetSize(MainWindow.Pages.Width, MainWindow.Pages.Height);
+    DC := Image.Canvas.Handle;
+    for Index := 0 to 2 do
+    begin
+      case Index of
+        0: Options := ClassicOptions;
+        1: Options := [doTabAccent];
+        else Options := WindowsOptions;
+      end;
+      LazDark.SetVisualOptions(Options);
+      Check(GetVisualOptions = Options, 'Lost individual visual options');
+      if doOriginalColors in Options then
+        Check(ColorToRGB(clWindow) = $383838, 'Original window color was not restored')
+      else Check(ColorToRGB(clWindow) = $2D2D2D, 'Stale original window color');
+      Check((NativeStyles * [wsButton, wsHeader, wsScrollBar]) =
+        (NativeBefore * [wsButton, wsHeader, wsScrollBar]), 'Unrelated styles changed');
+      Check(MainWindow.Pages.Handle = Tab, 'Changing accents recreated tabs');
+      MainWindow.Pages.PaintTo(Image.Canvas, 0, 0);
+      Check(SendMessage(Tab, TCM_GETITEMRECT, 0, LPARAM(@Bounds)) <> 0, 'Missing tab');
+      Check((GetPixel(DC, Bounds.CenterPoint.X, Bounds.Top+1) = $FFCD60) =
+        (doTabAccent in Options), 'Wrong selected tab stripe');
+      Bounds := Rect(0, 0, 20, 20);
+      Image.Canvas.Frame3D(Bounds, 1, bvRaised);
+      Check((GetPixel(DC, 10, 0) = GetPixel(DC, 10, 19)) =
+        (doFlatBevels in Options), 'Bevel direction ignored');
+    end;
+    Check(NativeStyles = NativeBefore, 'Native styles were not restored');
+  finally
+    LazDark.SetVisualOptions(WindowsOptions);
+    Image.Free;
+  end;
+end;
+
+procedure CheckViewDefaults;
+var
+  Color: TColor;
+begin
+  MainWindow.Pages.ActivePage := MainWindow.Extra;
+  MainWindow.Table.HandleNeeded;
+  Check(MainWindow.Table.GridLineColor = clBtnShadow, 'Grid lines stayed light');
+  MainWindow.Pages.ActivePage := MainWindow.DataPage;
+  Application.ProcessMessages;
+  Color := MainWindow.Browser.Color;
+  Check(Color = $2A2A2A, 'Expected neutral tree background');
+  Check(Color = MainWindow.Report.Color, 'Tree and list backgrounds differ');
+  Check(ColorToRGB(Color) = SendMessage(MainWindow.Report.Handle, LVM_GETBKCOLOR, 0, 0),
+    'List rows and empty area have different backgrounds');
+  RecreateWnd(MainWindow.Browser);
+  Check(MainWindow.Browser.Color = Color, 'Tree lost its color on recreation');
+  CheckMode(dmLight);
+  Check(MainWindow.Browser.Color = clWindow, 'Tree color was not restored');
+  Check(MainWindow.Table.GridLineColor = clSilver, 'Grid lines were not restored');
+  CheckMode(dmDark);
+  MainWindow.Browser.Color := clNavy;
+  CheckMode(dmLight);
+  Check(MainWindow.Browser.Color = clNavy, 'Explicit tree color was overwritten');
+  MainWindow.Browser.Color := clWindow;
+  CheckMode(dmDark);
+end;
+
+procedure CheckList;
+var
+  Wnd: HWND;
+  First: LRESULT;
+begin
+  MainWindow.Pages.ActivePage := MainWindow.DataPage;
+  Application.ProcessMessages;
+  CheckToolbar;
+  Wnd := MainWindow.Report.Handle;
+  SendMessage(Wnd, LVM_SCROLL, 0, 140);
+  First := SendMessage(Wnd, LVM_GETTOPINDEX, 0, 0);
+  Check(First > 0, 'List did not scroll');
+  CheckMode(dmLight);
+  CheckMode(dmDark);
+  MainWindow.Report.Repaint;
+  Check(MainWindow.Report.Handle = Wnd, 'List handle changed');
+  Check(SendMessage(Wnd, LVM_GETTOPINDEX, 0, 0) = First, 'List scroll position changed');
+  Check(MainWindow.Report.Items[2].Checked, 'List check state changed');
+  MainWindow.Pages.ActivePage := MainWindow.Overview;
+end;
+
+procedure CheckCustomScrollBars;
+const
+  ThemeMarker = 'LazDark.ScrollTheme';
+var
+  Pane: TCustomControl;
+  Wnd: HWND;
+begin
+  Pane := TCustomControl.Create(MainWindow);
+  try
+    Pane.SetBounds(0, 0, 100, 100);
+    Pane.Parent := MainWindow;
+    Wnd := Pane.Handle;
+    Check(GetPropW(Wnd, ThemeMarker) = 0, 'Unrelated custom control was restyled');
+    Windows.ShowScrollBar(Wnd, SB_VERT, True);
+    SendMessage(Wnd, WM_NCPAINT, 1, 0);
+    Check(GetPropW(Wnd, ThemeMarker) <> 0, 'Late scrollbar was missed');
+    CheckMode(dmLight);
+    Check(GetPropW(Wnd, ThemeMarker) = 0, 'Custom scroll theme was not released');
+    CheckMode(dmDark);
+    Check(GetPropW(Wnd, ThemeMarker) <> 0, 'Custom scroll theme was not restored');
+  finally
+    Pane.Free;
+  end;
+end;
+
+procedure CheckSwitching;
+var
+  I: Integer;
+  Edit: TEdit;
+  Secondary: TDetailsWindow;
+  EditHandle, FormHandle: HWND;
+  Gdi, User: DWORD;
+  Color: TColor;
+begin
+  Secondary := TDetailsWindow.Create(MainWindow);
+  try
+    Secondary.HandleNeeded;
+    RecreateWnd(Secondary);
+    FormHandle := Secondary.Handle;
+    MainWindow.RecreateButton.Click;
+    EditHandle := MainWindow.TaskName.Handle;
+    Color := RGBToColor(8, 78, 101);
+    MainWindow.TaskName.Color := Color;
+    MainWindow.TaskName.SelStart := 2;
+    MainWindow.TaskName.SelLength := 4;
+    for I := 1 to 50 do
+    begin
+      Edit := TEdit.Create(nil);
+      try
+        Edit.Parent := MainWindow.Options;
+        Edit.HandleNeeded;
+        if Odd(I) then LazDark.SetVisualOptions(ClassicOptions)
+        else LazDark.SetVisualOptions(WindowsOptions);
+        CheckMode(dmLight);
+        RecreateWnd(Edit);
+        CheckMode(dmDark);
+        Check((doTabAccent in GetVisualOptions) = Odd(I), 'Mode switch reset options');
+        Check(Edit.HandleAllocated, 'Dynamic edit lost its handle');
+      finally
+        Edit.Free;
+      end;
+      Application.ProcessMessages;
+      if I = 10 then
+      begin
+        Gdi := GetGuiResources(GetCurrentProcess, 0);
+        User := GetGuiResources(GetCurrentProcess, 1);
+      end;
+    end;
+    Check(MainWindow.TaskName.Handle = EditHandle, 'Edit was recreated');
+    Check(Secondary.Handle = FormHandle, 'Secondary form was recreated');
+    { Another foreground application can temporarily own keyboard focus.
+      The form must retain its active edit even while inactive. }
+    Check(MainWindow.ActiveControl = MainWindow.TaskName, 'Active edit changed');
+    if GetForegroundWindow = MainWindow.Handle then
+      Check(MainWindow.TaskName.Focused, 'Keyboard focus left the edit');
+    Check(MainWindow.TaskName.Color = Color, 'Explicit color changed');
+    Check((MainWindow.TaskName.SelStart = 2) and (MainWindow.TaskName.SelLength = 4),
+      'Edit selection changed');
+    { Allow a few transient handles, but catch a leak on every switch. }
+    Check(GetGuiResources(GetCurrentProcess, 0) <= Gdi + 5, 'GDI count grew');
+    Check(GetGuiResources(GetCurrentProcess, 1) <= User + 5, 'USER count grew');
+  finally
+    Secondary.Free;
+  end;
+end;
+
+{ Read the popup itself. Painting the combo's closed face cannot catch a
+  white ComboLBox or a white-on-white selection. }
+function PrintWindow(Wnd: HWND; DC: HDC; Flags: UINT): BOOL; stdcall; external 'user32';
+
+procedure CheckDropDown(Combo: TComboBox; Dark: Boolean; Expected: TColor = clDefault);
+var
+  Info: TComboBoxInfo;
+  R: TRect;
+  I, X, Y, Selected: Integer;
+  Image: TBitmap;
+  DC: HDC;
+  Back, Ink, Highlight, Normal: COLORREF;
+  Readable: Boolean;
+begin
+  Selected := Combo.ItemIndex;
+  Check(Selected >= 0, 'Combo has no selection');
+  Image := TBitmap.Create;
+  try
+    Combo.DroppedDown := True;
+    Application.ProcessMessages;
+    Info := Default(TComboBoxInfo);
+    Info.cbSize := SizeOf(Info);
+    Check(GetComboBoxInfo(Combo.Handle, @Info) and IsWindowVisible(Info.hwndList),
+      'Combo popup did not open');
+    GetClientRect(Info.hwndList, R);
+    Image.SetSize(R.Width, R.Height);
+    DC := Image.Canvas.Handle;
+    Check(PrintWindow(Info.hwndList, DC, 1), 'Cannot render popup');
+    Highlight := CLR_INVALID;
+    Normal := CLR_INVALID;
+    for I := 0 to Combo.Items.Count - 1 do
+    begin
+      Check(SendMessage(Info.hwndList, LB_GETITEMRECT, I, LPARAM(@R)) <> LB_ERR,
+        'Cannot locate combo row');
+      Back := GetPixel(DC, R.Right - 4, R.CenterPoint.Y);
+      if I = Selected then Highlight := Back
+      else
+      begin
+        Normal := Back;
+        Check((GetGValue(Back) < 128) = Dark, 'Unexpected popup background');
+        if Expected <> clDefault then
+          Check(Back = ColorToRGB(Expected), 'Popup ignored the application color');
+      end;
+      Readable := False;
+      for Y := R.Top + 2 to R.Bottom - 3 do
+        for X := R.Left + 2 to R.CenterPoint.X do
+        begin
+          Ink := GetPixel(DC, X, Y);
+          if Abs(Integer(GetGValue(Ink)) - Integer(GetGValue(Back))) > 75 then
+            Readable := True;
+        end;
+      Check(Readable, 'Unreadable popup row');
+    end;
+    Check(Highlight <> Normal, 'Missing combo selection highlight');
+  finally
+    Combo.DroppedDown := False;
+    Image.Free;
+  end;
+  Check(Combo.ItemIndex = Selected, 'Opening the popup changed the selection');
+end;
+
+procedure CheckCombos;
+var
+  Styles: TWindowStyles;
+  SavedColor: TColor;
+begin
+  Styles := NativeStyles;
+  CheckDropDown(MainWindow.Appearance, True);
+  CheckDropDown(MainWindow.Priority, True);
+  SavedColor := MainWindow.Appearance.Color;
+  try
+    MainWindow.Appearance.Color := clWhite;
+    CheckDropDown(MainWindow.Appearance, False, clWhite);
+    MainWindow.Appearance.Color := clNavy;
+    CheckDropDown(MainWindow.Appearance, True, clNavy);
+  finally
+    MainWindow.Appearance.Color := SavedColor;
+  end;
+  CheckMode(dmLight);
+  Check(NativeStyles = [], 'Native dark rendering stayed active in light mode');
+  CheckDropDown(MainWindow.Appearance, False);
+  CheckMode(dmDark);
+  Check(NativeStyles = Styles, 'Renderer preferences changed with the color mode');
+  RecreateWnd(MainWindow.Appearance);
+  CheckDropDown(MainWindow.Appearance, True);
+  WriteLn('PASS  Editable and list-only dropdowns, selection and light mode');
+end;
+
+{ Exercise the actual USER32 menu, including its extra painting after
+  WM_DRAWITEM. Never post keys to windows outside the test thread. }
+var
+  MenuStep: Integer;
+  MenuFailure: string;
+
+function MenuWindow(Menu: HMENU; Index: Integer; out R: TRect): HWND;
+var
+  P: TPoint;
+begin
+  Check(GetMenuItemRect(0, Menu, Index, @R), 'Popup row not found');
+  P := R.CenterPoint;
+  Result := WindowFromPoint(P);
+  Check((GetWindowThreadProcessId(Result, nil) = GetCurrentThreadId) and
+    (GetClassLongW(Result, GCW_ATOM) = 32768), 'Expected the test popup');
+  MapWindowPoints(0, Result, R, 2);
+end;
+
+procedure CheckArrow(Wnd: HWND; const R: TRect; Hot: Boolean);
+var
+  X, Y, Size, Runs: Integer;
+  DC: HDC;
+  Lit, Previous: Boolean;
+  Color: COLORREF;
+begin
+  DC := GetDC(Wnd);
+  Check(DC <> 0, 'No popup drawing context');
+  try
+    Size := MulDiv(16, Win32Int.GetDpiForWindow(Wnd), 96);
+    Y := (R.Top + R.Bottom) div 2;
+    Color := GetPixel(DC, R.Left + 2, Y);
+    Check((GetGValue(Color) > 50) = Hot, 'Incorrect menu highlight');
+    Runs := 0;
+    Previous := False;
+    for X := R.Right - Size to R.Right - 1 do
+    begin
+      Color := GetPixel(DC, X, Y);
+      Check(GetGValue(Color) >= 24, 'A black native arrow was left on the menu');
+      Lit := GetGValue(Color) > 140;
+      if Lit and not Previous then Inc(Runs);
+      Previous := Lit;
+    end;
+    Check(Runs = 1, 'Expected one readable submenu arrow');
+  finally
+    ReleaseDC(Wnd, DC);
+  end;
+end;
+
+procedure MenuTimer(Wnd: HWND; Msg: UINT; ID: UINT_PTR; Time: DWORD); stdcall;
+var
+  Popup: HWND;
+  Row: TRect;
+begin
+  try
+    Inc(MenuStep);
+    if MenuStep <= 2 then
+    begin
+      Popup := MenuWindow(MainWindow.DialogMenu.Handle, 2, Row);
+      CheckArrow(Popup, Row, MenuStep = 2);
+      if MenuStep = 1 then PostMessage(Popup, WM_KEYDOWN, VK_UP, 1)
+      else PostMessage(Popup, WM_KEYDOWN, VK_RIGHT, 1);
+      Exit;
+    end;
+    MenuWindow(MainWindow.AppearanceItem.Handle, 0, Row);
+  except
+    on E: Exception do MenuFailure := E.Message;
+  end;
+  EndMenu;
+end;
+
+procedure CheckPopup;
+var
+  Timer: UINT_PTR;
+  Mouse: TPoint;
+  X: Integer;
+begin
+  MenuStep := 0;
+  MenuFailure := '';
+  Timer := SetTimer(0, 0, 300, @MenuTimer);
+  Check(Timer <> 0, 'Could not schedule popup check');
+  try
+    GetCursorPos(Mouse);
+    if Mouse.X < Screen.Width div 2 then X := Screen.Width * 2 div 3
+    else X := Screen.Width div 6;
+    TrackPopupMenu(MainWindow.DialogMenu.Handle, 0, X, 150, 0, MainWindow.Handle, nil);
+  finally
+    KillTimer(0, Timer);
+  end;
+  Check(MenuFailure = '', MenuFailure);
+  Check(MenuStep = 3, 'Popup closed before the child opened');
+  WriteLn('PASS  Submenu arrow, keyboard highlight and child popup');
+end;
+
+{ Optional visual smoke test for the showcase's native information dialog.
+  Inspect the client DC at its actual DPI, without sampling the desktop. }
+type
+  TDialogCheck = class
+    Failure: string;
+    Ran: Boolean;
+    procedure OnTimer(Sender: TObject; TickCount: Cardinal; var Reset: Boolean);
+  end;
+
+procedure CheckDialogPixels(Panel: HWND);
+var
+  Image: TBitmap;
+  Bounds: TRect;
+  DC: HDC;
+  X, Y, Dpi, IconEnd, TextStart, TextEnd: Integer;
+  Color: COLORREF;
+  Icon, Heading, Body: Boolean;
+begin
+  GetClientRect(Panel, Bounds);
+  Dpi := Win32Int.GetDpiForWindow(Panel);
+  Image := TBitmap.Create;
+  try
+    Image.SetSize(Bounds.Width, Bounds.Height);
+    DC := Image.Canvas.Handle;
+    SendMessage(Panel, WM_PRINTCLIENT, WPARAM(DC), PRF_CLIENT or PRF_ERASEBKGND);
+    Check(GetGValue(GetPixel(DC, 2, 2)) < 128, 'Expected a dark task panel');
+    Icon := False;
+    Heading := False;
+    Body := False;
+    IconEnd := MulDiv(44, Dpi, 96);
+    TextStart := MulDiv(48, Dpi, 96);
+    TextEnd := MulDiv(70, Dpi, 96);
+    for Y := 0 to TextEnd - 1 do
+      for X := 0 to Bounds.Width - 1 do
+      begin
+        Color := GetPixel(DC, X, Y);
+        if (X < IconEnd) and (Y < IconEnd) then
+        begin
+          if (GetBValue(Color) > 160) and (GetRValue(Color) < 80) then Icon := True;
+          { The white "i" belongs in the center. A white perimeter indicates
+            that an icon composited on white was copied to a dark panel. }
+          if Abs(X - MulDiv(26, Dpi, 96)) > MulDiv(10, Dpi, 96) then
+            Check(GetRValue(Color) < 200, 'Light fringe on the information icon');
+        end
+        else if (X >= TextStart) and (GetGValue(Color) > 160) then
+        begin
+          if Y < IconEnd then Heading := True else Body := True;
+        end;
+      end;
+    Check(Icon and Heading and Body, 'Task icon, heading or body was missing');
+  finally
+    Image.Free;
+  end;
+end;
+
+procedure TDialogCheck.OnTimer(Sender: TObject; TickCount: Cardinal; var Reset: Boolean);
+var
+  Wnd, Panel: HWND;
+begin
+  if Ran then Exit;
+  Ran := True;
+  Wnd := TTaskDialog(Sender).Handle;
+  try
+    Panel := FindWindowExW(Wnd, 0, 'DirectUIHWND', nil);
+    Check(Panel <> 0, 'No native task panel');
+    CheckDialogPixels(Panel);
+    CheckMode(dmLight);
+    CheckMode(dmDark);
+    CheckDialogPixels(Panel);
+  except
+    on E: Exception do Failure := E.Message;
+  end;
+  PostMessage(Wnd, WM_CLOSE, 0, 0);
+end;
+
+procedure CheckTaskDialog;
+var
+  Probe: TDialogCheck;
+  Dialog: TTaskDialog;
+begin
+  Dialog := MainWindow.TaskDialog;
+  Probe := TDialogCheck.Create;
+  try
+    Dialog.Flags := Dialog.Flags + [tfCallbackTimer];
+    Dialog.OnTimer := @Probe.OnTimer;
+    Dialog.Execute;
+    Check(Probe.Ran, 'No task dialog timer callback');
+    Check(Probe.Failure = '', Probe.Failure);
+    WriteLn('PASS  Task icon and text before and after a live theme switch');
+  finally
+    Dialog.OnTimer := nil;
+    Dialog.Flags := Dialog.Flags - [tfCallbackTimer];
+    Probe.Free;
+  end;
+end;
+
+procedure Run;
+var
+  SystemDark: Boolean;
+begin
+  RequireDerivedFormResource := True;
+  Application.Scaled := True;
+  case ParamStr(2) of
+    'native': LazDark.Initialize(dmSystem, PreferNative);
+    'win32': LazDark.Initialize(dmSystem, PreferWin32);
+    'mixed': LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
+    else LazDark.Initialize(dmSystem);
+  end;
+  Application.Initialize;
+  SystemDark := LazDark.IsDark;
+  LazDark.SetMode(dmDark);
+  if not LazDark.IsDark then
+  begin
+    WriteLn('SKIP  Dark mode unavailable or high contrast active');
+    ExitCode := 77;
+    Exit;
+  end;
+  Application.CreateForm(TMainWindow, MainWindow);
+  MainWindow.Position := poDesigned;
+  MainWindow.Left := Screen.DesktopLeft - MainWindow.Width - 100;
+  MainWindow.Show;
+  try
+    CheckDockDrawing;
+    CheckVisualOptions;
+    CheckViewDefaults;
+    CheckList;
+    CheckCustomScrollBars;
+    CheckSwitching;
+    if ParamStr(1) = '--dialogs' then
+    begin
+      if ParamStr(2) = 'win32' then Check(NativeStyles = [], 'Win32 preference ignored');
+      if ParamStr(2) = 'mixed' then
+        Check(NativeStyles * [wsTab, wsEdit, wsCombo, wsListBox] = [], 'Per-control override ignored');
+      CheckCombos;
+      CheckPopup;
+      CheckTaskDialog;
+    end;
+    LazDark.SetMode(dmSystem);
+    Check(LazDark.IsDark = SystemDark, 'System mode was not restored');
+    WriteLn('PASS  Runtime switching, dynamic controls and resource counts');
+  finally
+    MainWindow.Hide;
+  end;
+end;
+
+begin
+  try
+    Run;
+  except
+    on E: Exception do
+    begin
+      WriteLn(StdErr, E.ClassName, ' ', E.Message);
+      ExitCode := 1;
+    end;
+  end;
+end.
