@@ -31,7 +31,7 @@ const
   PreferWin32 = [];
   PreferNative = [Low(TNativeControl)..High(TNativeControl)];
   DefaultNativeControls = [ncButtons, ncInputs, ncHeaders, ncTabs, ncStatusBar, ncScrollBars];
-  WindowsOptions = [doTabAccent];
+  WindowsOptions = [doTabAccent, doHideMenuDivider];
   ClassicOptions: TDarkOptions = [doTabAccent, doEditAccent, doRoundedTools,
     doFlatBevels, doOriginalColors];
 
@@ -74,6 +74,7 @@ type
     procedure AppInit(var ScreenInfo: TScreenInfo); override;
     function GetSysColor(NIndex: Integer): DWORD; override;
     function GetSysColorBrush(NIndex: Integer): HBRUSH; override;
+    function SetTextColor(DC: HDC; Color: TColorRef): TColorRef; override;
     function SelectObject(DC: HDC; GDIObj: HGDIOBJ): HGDIOBJ; override;
     function DeleteObject(GDIObject: HGDIOBJ): Boolean; override;
     function Polygon(DC: HDC; Points: PPoint; NumPts: Integer; Winding: Boolean): Boolean; override;
@@ -368,6 +369,19 @@ begin
     if Result <> 0 then Exit;
   end;
   Result := inherited;
+end;
+
+function TDarkWidgetSet.SetTextColor(DC: HDC; Color: TColorRef): TColorRef;
+var
+  GridCanvas: TCanvas;
+begin
+  if (Color = clMaroon) and DarkActive and (PaintingInspector <> nil) then
+  begin
+    GridCanvas := PaintingInspector.Canvas;
+    if GridCanvas.HandleAllocated and (GridCanvas.Handle = DC) then
+      Color := InspectorTextColor(Color, ColorToRGB(GridCanvas.Brush.Color));
+  end;
+  Result := inherited SetTextColor(DC, Color);
 end;
 
 function DesignerCanvas(DC: HDC): TCanvas;

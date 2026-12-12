@@ -280,7 +280,7 @@ var
   Options: TDarkOptions;
 begin
   NativeBefore := NativeStyles;
-  Check(GetVisualOptions = [doTabAccent], 'Expected the selected tab stripe by default');
+  Check(GetVisualOptions = [doTabAccent, doHideMenuDivider], 'Unexpected default visual options');
   MainWindow.Pages.ActivePage := MainWindow.Overview;
   Tab := MainWindow.Pages.Handle;
   Image := TBitmap.Create;

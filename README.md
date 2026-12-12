@@ -88,7 +88,7 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 
 ## Visual options
 
-**Windows defaults** enables only the tab line. **LazDark classic** enables the first five options.
+**Windows defaults** shows the selected tab line and hides the menu divider. **LazDark classic** enables the first five options.
 
 | Component option | Effect |
 | --- | --- |
