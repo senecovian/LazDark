@@ -28,7 +28,7 @@ implementation
 
 uses Forms, StdCtrls, ComCtrls, Spin, Graphics, Win32Proc, CommCtrl, Buttons, Win32WSButtons,
   LazDarkNative, LazDarkTheme, LazDarkPaint, LazDarkMenus, LazDarkDialogs,
-  LazDarkEdges, Grids, GraphUtil;
+  LazDarkEdges, Grids, GraphUtil, UxTheme, TmSchema;
 
 const
   ApplicationID = 1;
@@ -38,6 +38,106 @@ const
 var
   AppWindow: HWND;
   AppearanceChanged: TAppearanceEvent;
+  TreeThemes: TFPList;
+  PreviousOpenTheme: function(Wnd: HWND; ClassName: LPCWSTR): HTHEME; stdcall;
+  PreviousCloseTheme: function(Theme: HTHEME): HRESULT; stdcall;
+  PreviousDrawTheme: function(Theme: HTHEME; DC: HDC; Part, State: Integer;
+    const R: TRect; ClipRect: PRect): HRESULT; stdcall;
+
+function IsVirtualTree(Control: TWinControl): Boolean;
+var
+  Kind: TClass;
+begin
+  if Control = nil then Exit(False);
+  Kind := Control.ClassType;
+  while Kind <> nil do
+  begin
+    if Kind.ClassNameIs('TBaseVirtualTree') then Exit(True);
+    Kind := Kind.ClassParent;
+  end;
+  Result := False;
+end;
+
+function OpenTreeTheme(Wnd: HWND; ClassName: LPCWSTR): HTHEME; stdcall;
+var
+  Control: TWinControl;
+begin
+  Result := PreviousOpenTheme(Wnd, ClassName);
+  if (Result = 0) or not DarkActive or (Wnd = 0) or
+    (GetCurrentThreadId <> MainThreadID) or (TreeThemes = nil) or
+    (ClassName = nil) or (lstrcmpiW(ClassName, 'TREEVIEW') <> 0) then Exit;
+  Control := FindControl(Wnd);
+  if IsVirtualTree(Control) and not (csDesigning in Control.ComponentState) then
+    TreeThemes.Add(Pointer(PtrUInt(Result)));
+end;
+
+function CloseTreeTheme(Theme: HTHEME): HRESULT; stdcall;
+begin
+  Result := PreviousCloseTheme(Theme);
+  if (Result = S_OK) and (GetCurrentThreadId = MainThreadID) and (TreeThemes <> nil) then
+    TreeThemes.Remove(Pointer(PtrUInt(Theme)));
+end;
+
+function DrawTreeTheme(Theme: HTHEME; DC: HDC; Part, State: Integer;
+  const R: TRect; ClipRect: PRect): HRESULT; stdcall;
+var
+  Size, Saved: Integer;
+  Direction: TArrowDirection;
+  Ink: COLORREF;
+begin
+  if DarkActive and (GetCurrentThreadId = MainThreadID) and (TreeThemes <> nil) and
+    (Part in [TVP_GLYPH, TVP_HOTGLYPH]) and (State in [GLPS_CLOSED, GLPS_OPENED]) and
+    (TreeThemes.IndexOf(Pointer(PtrUInt(Theme))) >= 0) then
+  begin
+    Size := (R.Right - R.Left - 3) div 2;
+    if Size > (R.Bottom - R.Top - 3) div 2 then Size := (R.Bottom - R.Top - 3) div 2;
+    if Size >= 1 then
+    begin
+      Saved := SaveDC(DC);
+      if Saved <> 0 then
+      begin
+        try
+          IntersectClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
+          if ClipRect <> nil then
+            IntersectClipRect(DC, ClipRect^.Left, ClipRect^.Top, ClipRect^.Right, ClipRect^.Bottom);
+          if State = GLPS_OPENED then Direction := adDown else Direction := adRight;
+          if Part = TVP_HOTGLYPH then Ink := Foreground else Ink := ItemText;
+          DrawChevron(DC, R, Direction, Ink, Size);
+        finally
+          RestoreDC(DC, Saved);
+        end;
+        Exit(S_OK);
+      end;
+    end;
+  end;
+  Result := PreviousDrawTheme(Theme, DC, Part, State, R, ClipRect);
+end;
+
+procedure InstallTreeThemes;
+begin
+  if (TreeThemes <> nil) or not (Assigned(UxTheme.OpenThemeData) and
+    Assigned(UxTheme.CloseThemeData) and Assigned(UxTheme.DrawThemeBackground)) then Exit;
+  TreeThemes := TFPList.Create;
+  PreviousOpenTheme := UxTheme.OpenThemeData;
+  PreviousCloseTheme := UxTheme.CloseThemeData;
+  PreviousDrawTheme := UxTheme.DrawThemeBackground;
+  UxTheme.OpenThemeData := @OpenTreeTheme;
+  UxTheme.CloseThemeData := @CloseTreeTheme;
+  UxTheme.DrawThemeBackground := @DrawTreeTheme;
+end;
+
+procedure UninstallTreeThemes;
+begin
+  if TreeThemes = nil then Exit;
+  if Pointer(UxTheme.OpenThemeData) = Pointer(@OpenTreeTheme) then
+    UxTheme.OpenThemeData := PreviousOpenTheme;
+  if Pointer(UxTheme.CloseThemeData) = Pointer(@CloseTreeTheme) then
+    UxTheme.CloseThemeData := PreviousCloseTheme;
+  if Pointer(UxTheme.DrawThemeBackground) = Pointer(@DrawTreeTheme) then
+    UxTheme.DrawThemeBackground := PreviousDrawTheme;
+  TreeThemes.Free;
+  TreeThemes := nil;
+end;
 
 function ApplicationProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
@@ -65,6 +165,7 @@ end;
 
 procedure StopObserving;
 begin
+  UninstallTreeThemes;
   WatchPopups(False);
   if AppWindow <> 0 then UninstallSubclass(AppWindow, @ApplicationProc, ApplicationID);
   AppWindow := 0;
@@ -190,6 +291,11 @@ var
   Child: HWND;
 begin
   if csDestroying in Control.ComponentState then Exit;
+  if IsVirtualTree(Control) and not (csDesigning in Control.ComponentState) then
+  begin
+    if DarkActive then InstallTreeThemes;
+    SendMessage(Wnd, WM_THEMECHANGED, 0, 0);
+  end;
   ViewDefaults(Wnd, Control, DarkActive);
   if Control is TCustomForm then
   begin
