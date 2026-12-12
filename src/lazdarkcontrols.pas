@@ -14,6 +14,7 @@ type
 var
   StyleDesigner: Boolean;
   LightDesignerGrid: Boolean = False;
+  UpdateVirtualTreeGlyphs: procedure(Control: TWinControl; Dark: Boolean);
 
 threadvar
   PaintingDesignerControl: TCustomControl;
@@ -28,7 +29,7 @@ implementation
 
 uses Forms, StdCtrls, ComCtrls, Spin, Graphics, Win32Proc, CommCtrl, Buttons, Win32WSButtons,
   LazDarkNative, LazDarkTheme, LazDarkPaint, LazDarkMenus, LazDarkDialogs,
-  LazDarkEdges, Grids, GraphUtil, UxTheme, Win32Int, TypInfo;
+  LazDarkEdges, Grids, GraphUtil;
 
 const
   ApplicationID = 1;
@@ -38,63 +39,6 @@ const
 var
   AppWindow: HWND;
   AppearanceChanged: TAppearanceEvent;
-  PreviousOpenTheme: function(Wnd: HWND; ClassName: LPCWSTR): HTHEME; stdcall;
-
-function IsVirtualTree(Control: TWinControl): Boolean;
-var
-  Kind: TClass;
-begin
-  if Control = nil then Exit(False);
-  Kind := Control.ClassType;
-  while Kind <> nil do
-  begin
-    if Kind.ClassNameIs('TBaseVirtualTree') then Exit(True);
-    Kind := Kind.ClassParent;
-  end;
-  Result := False;
-end;
-
-function OpenTreeTheme(Wnd: HWND; ClassName: LPCWSTR): HTHEME; stdcall;
-var
-  Control: TWinControl;
-  Options: TObject;
-  Name: PWideChar;
-begin
-  if DarkActive and (Wnd <> 0) and (GetCurrentThreadId = MainThreadID) and
-    (ClassName <> nil) and (lstrcmpiW(ClassName, 'TREEVIEW') = 0) then
-  begin
-    Control := FindControl(Wnd);
-    if IsVirtualTree(Control) and not (csDesigning in Control.ComponentState) then
-    begin
-      Name := 'TreeView';
-      if IsPublishedProp(Control, 'TreeOptions') then
-      begin
-        Options := GetObjectProp(Control, 'TreeOptions');
-        if (Options <> nil) and IsPublishedProp(Options, 'PaintOptions') and
-          (Pos('toUseExplorerTheme', GetSetProp(Options, 'PaintOptions')) > 0) then
-          Name := 'Explorer::TreeView';
-      end;
-      Result := Win32Int.OpenThemeDataForDpi(0, Name, Win32Int.GetDpiForWindow(Wnd));
-      if Result <> 0 then Exit;
-    end;
-  end;
-  Result := PreviousOpenTheme(Wnd, ClassName);
-end;
-
-procedure UpdateTreeTheme;
-begin
-  if DarkActive then
-  begin
-    if Assigned(UxTheme.OpenThemeData) and
-      (Pointer(UxTheme.OpenThemeData) <> Pointer(@OpenTreeTheme)) then
-    begin
-      PreviousOpenTheme := UxTheme.OpenThemeData;
-      UxTheme.OpenThemeData := @OpenTreeTheme;
-    end;
-  end
-  else if Pointer(UxTheme.OpenThemeData) = Pointer(@OpenTreeTheme) then
-    UxTheme.OpenThemeData := PreviousOpenTheme;
-end;
 
 function ApplicationProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
@@ -122,8 +66,6 @@ end;
 
 procedure StopObserving;
 begin
-  if Pointer(UxTheme.OpenThemeData) = Pointer(@OpenTreeTheme) then
-    UxTheme.OpenThemeData := PreviousOpenTheme;
   WatchPopups(False);
   if AppWindow <> 0 then UninstallSubclass(AppWindow, @ApplicationProc, ApplicationID);
   AppWindow := 0;
@@ -381,6 +323,8 @@ var
   Standalone, Border, Scrolling, Edit, CustomView: Boolean;
 begin
   Scrolling := False;
+  if Assigned(UpdateVirtualTreeGlyphs) and ((Msg = WM_PAINT) or (Msg = WM_PRINT) or (Msg = WM_PRINTCLIENT)) then
+    UpdateVirtualTreeGlyphs(TWinControl(Data), DarkActive);
   if Msg = WM_NCDESTROY then DetachControl(Wnd)
   else if DarkActive then
   begin
@@ -475,9 +419,8 @@ begin
     QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
   begin
     ApplyControl(Wnd, TWinControl(Data));
-    if IsVirtualTree(TWinControl(Data)) and
-      not (csDesigning in TWinControl(Data).ComponentState) then
-      SendMessage(Wnd, WM_THEMECHANGED, 0, 0);
+    if Assigned(UpdateVirtualTreeGlyphs) then
+      UpdateVirtualTreeGlyphs(TWinControl(Data), DarkActive);
   end;
   Result := True;
 end;
@@ -498,7 +441,6 @@ end;
 
 procedure RefreshWindows;
 begin
-  UpdateTreeTheme;
   if AppWindow <> 0 then WatchPopups(DarkActive);
   EnumThreadWindows(MainThreadID, @RefreshRoot, 0);
 end;

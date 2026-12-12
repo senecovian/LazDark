@@ -12,7 +12,8 @@ implementation
 
 uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
   IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls,
-  SrcEditorIntf, SynEdit, SynGutter;
+  SrcEditorIntf, SynEdit, SynGutter, Controls, Graphics, Types, Math,
+  Laz.VirtualTrees, LazDarkTheme;
 
 {$R lazdarkreg.lfm}
 
@@ -20,6 +21,7 @@ type
   TIDERenderer = drDefault..drWin32;
 
   TEditorAccess = class(TCustomSynEdit);
+  TVirtualTreeAccess = class(TBaseVirtualTree);
 
   TEditorGutterFix = class(TComponent)
   private
@@ -52,6 +54,7 @@ type
   end;
 
 const
+  TreeGlyphKey = TColor($030201);
   ModeNames: array[TDarkMode] of string = ('System', 'Light', 'Dark');
   RendererNames: array[TIDERenderer] of string = ('Default', 'Native', 'Win32');
   OptionKeys: array[TDarkOption] of string = ('TabAccent', 'EditAccent',
@@ -64,6 +67,84 @@ var
   IDEMode: TDarkMode = dmSystem;
   IDERenderer: TIDERenderer = drDefault;
   IDEVisualOptions: TDarkOptions = WindowsOptions;
+
+procedure UpdateTreeBitmap(Bitmap: TBitmap; Expanded, Hot: Boolean);
+var
+  Image: TBitmap;
+  W, H, Stroke, X, Y, Pad: Integer;
+  Border, Ink: TColor;
+begin
+  if Bitmap = nil then Exit;
+  W := Bitmap.Width;
+  H := Bitmap.Height;
+  if (W < 7) or (H < 7) then Exit;
+  Stroke := Max(1, (Min(W, H) + 4) div 9);
+  X := (W - Stroke) div 2;
+  Y := (H - Stroke) div 2;
+  Pad := 2 * Stroke;
+  Border := TColor(EdgeColor);
+  Ink := TColor(ItemText);
+  if Hot then
+  begin
+    Border := HotEdge;
+    Ink := TColor(Foreground);
+  end;
+  if (Bitmap.TransparentColor = TreeGlyphKey) and
+    (Bitmap.Canvas.Pixels[X, 0] = Border) and
+    (Bitmap.Canvas.Pixels[X, Y] = Ink) then Exit;
+
+  Image := TBitmap.Create;
+  try
+    Image.PixelFormat := pf24bit;
+    Image.SetSize(W, H);
+    with Image.Canvas do
+    begin
+      Brush.Color := TreeGlyphKey;
+      FillRect(Rect(0, 0, W, H));
+      Brush.Color := Border;
+      FillRect(Rect(Stroke, 0, W - Stroke, H));
+      FillRect(Rect(0, Stroke, W, H - Stroke));
+      Brush.Color := Surface;
+      FillRect(Rect(Stroke, Stroke, W - Stroke, H - Stroke));
+      Brush.Color := Ink;
+      FillRect(Rect(Pad, Y, W - Pad, Y + Stroke));
+      if not Expanded then FillRect(Rect(X, Pad, X + Stroke, H - Pad));
+    end;
+    Image.TransparentColor := TreeGlyphKey;
+    Image.Transparent := True;
+    Image.Mask(TreeGlyphKey);
+    Bitmap.Assign(Image);
+  finally
+    Image.Free;
+  end;
+end;
+
+procedure StyleVirtualTreeGlyphs(Control: TWinControl; Dark: Boolean);
+var
+  Tree: TVirtualTreeAccess;
+  Style: TVTButtonStyle;
+begin
+  if not (Control is TBaseVirtualTree) or
+    (csDesigning in Control.ComponentState) or (csDestroying in Control.ComponentState) then Exit;
+  Tree := TVirtualTreeAccess(Control);
+  if Tree.PlusBM = nil then Exit;
+  if Dark and (Tree.ButtonStyle = bsRectangle) and (Tree.ButtonFillMode = fmTreeColor) and
+    (toThemeAware in Tree.TreeOptions.PaintOptions) and
+    not (toUseExplorerTheme in Tree.TreeOptions.PaintOptions) then
+  begin
+    UpdateTreeBitmap(Tree.PlusBM, False, False);
+    UpdateTreeBitmap(Tree.MinusBM, True, False);
+    UpdateTreeBitmap(Tree.HotPlusBM, False, True);
+    UpdateTreeBitmap(Tree.HotMinusBM, True, True);
+  end
+  else if Tree.PlusBM.TransparentColor = TreeGlyphKey then
+  begin
+    Style := Tree.ButtonStyle;
+    if Style = bsRectangle then Tree.ButtonStyle := bsTriangle
+    else Tree.ButtonStyle := bsRectangle;
+    Tree.ButtonStyle := Style;
+  end;
+end;
 
 constructor TEditorGutterFix.Create(AOwner: TComponent);
 begin
@@ -322,6 +403,7 @@ begin
   RegisterComponents('LazDark', [TLazDark]);
   if (LazarusIDE = nil) or (itmSecondaryTools = nil) or not LazDark.IsSupported then Exit;
   StyleDesigner := True;
+  UpdateVirtualTreeGlyphs := @StyleVirtualTreeGlyphs;
   if SourceEditorManagerIntf <> nil then TEditorGutterFix.Create(SourceEditorManagerIntf);
   LightDesignerGrid := True;
   RegisterIDEOptionsEditor(GroupEnvironment, TLazDarkOptionsFrame, 1000);
@@ -345,5 +427,8 @@ end;
 
 initialization
   {$I tlazdark.lrs}
+
+finalization
+  UpdateVirtualTreeGlyphs := nil;
 
 end.
