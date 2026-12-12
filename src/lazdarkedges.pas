@@ -140,8 +140,7 @@ end;
 function EdgeMessage(Msg: UINT): Boolean;
 begin
   case Msg of
-    WM_NCPAINT, WM_PRINT, WM_PAINT, WM_ENABLE, WM_SETFOCUS, WM_KILLFOCUS,
-    WM_MOUSEMOVE, WM_MOUSELEAVE: Result := True;
+    WM_NCPAINT, WM_PRINT, WM_PAINT, WM_ENABLE, WM_SETFOCUS, WM_KILLFOCUS: Result := True;
     WM_PRINTCLIENT, WM_HSCROLL, WM_VSCROLL, WM_MOUSEWHEEL, WM_NCMOUSEMOVE,
     WM_NCMOUSELEAVE, WM_CAPTURECHANGED: Result := not (wsScrollBar in NativeStyles);
     else Result := False;
@@ -157,8 +156,6 @@ var
   DC: HDC;
   Saved: Integer;
   R: TRect;
-  Track: TTrackMouseEvent;
-  Cursor: TPoint;
   Color: COLORREF;
   Active: Boolean;
 
@@ -172,20 +169,8 @@ var
   end;
 
 begin
-  if (Msg = WM_MOUSEMOVE) or (Msg = WM_MOUSELEAVE) then
-  begin
-    if not Border then Exit;
-    if Msg = WM_MOUSEMOVE then
-    begin
-      if GetPropW(Wnd, 'LazDark.HotBorder') <> 0 then Exit;
-      Track := Default(TTrackMouseEvent);
-      Track.cbSize := SizeOf(Track);
-      Track.dwFlags := TME_LEAVE;
-      Track.hwndTrack := Wnd;
-      if TrackMouseEvent(Track) then SetPropW(Wnd, 'LazDark.HotBorder', 1);
-    end
-    else RemovePropW(Wnd, 'LazDark.HotBorder');
-  end;
+  { Only the scrollbars need hover feedback in the non-client area. }
+  if (Msg = WM_NCMOUSEMOVE) or (Msg = WM_NCMOUSELEAVE) then Border := False;
   if (Msg = WM_PRINTCLIENT) and not Standalone then Exit;
   if (Msg = WM_PRINT) and (L and PRF_NONCLIENT = 0) then Exit;
   if Standalone and (wsScrollBar in NativeStyles) then Exit;
@@ -229,8 +214,7 @@ begin
           Active := IsWindowEnabled(Wnd) and not (Edit and (Info.dwStyle and ES_READONLY <> 0));
           Color := EdgeColor;
           if not IsWindowEnabled(Wnd) then Color := DisabledEdge
-          else if Active and ((GetFocus = Wnd) or
-            (GetCursorPos(Cursor) and PtInRect(Info.rcWindow, Cursor))) then Color := HotEdge;
+          else if Active and (GetFocus = Wnd) then Color := HotEdge;
           SetDCBrushColor(DC, Color);
           Windows.FrameRect(DC, R, GetStockObject(18)); // DC_BRUSH
           if Info.dwExStyle and WS_EX_CLIENTEDGE <> 0 then

@@ -1,30 +1,74 @@
-# Rendering and compatibility notes
+# Rendering and compatibility
 
-LazDark uses Windows to handle input, control geometry and supported dark styles. Its Win32 widgetset subclass supplies system colors and LCL theme services. The optional [design package](design/lazdarkreg.pas) handles IDE integration. The runtime has no IDE dependencies.
+[Installation and setup](README.md#getting-started)
 
-[Win32 DarkModeLib](https://github.com/ozone10/win32-darkmodelib/tree/e8ec95ba631462f01e238e63f7d06c1e6829a7a1/src) informed the native theme choices and [MetaDarkStyle](https://github.com/zamtmn/metadarkstyle/tree/7ffcc121eff86e30db092869337364295c865ccf/src) informed LCL integration. See [third-party notices](THIRD-PARTY-NOTICES.md) for attribution.
+## Runtime settings
 
-## Results by area
+Call `LazDark.Initialize(Mode, NativeControls, VisualOptions)` before `Application.Initialize`. The defaults are `dmSystem`, `DefaultNativeControls` and `WindowsOptions`.
 
-| Area | LazDark behavior and evidence |
+| Call | Purpose |
 | --- | --- |
-| Menu bar and popups | [Menu drawing](src/lazdarkmenus.pas) separates hot and pressed fills. Windows can add a triangle after owner drawing. LazDark replaces only the arrow slot of the rows it painted, after Windows finishes. The live test counts arrow strokes and opens the child by keyboard. Separate captures checked the disabled File entry, separator, checked popup, and the parent with the child open. |
-| Basic controls and borders | [Theme services](src/lazdarktheme.pas) use neutral fallback colors based on Windows dark controls. The original palette remains available through `doOriginalColors`. [Edges](src/lazdarkedges.pas) account for focus, hover, read-only and disabled states. Custom panes receive scrollbar styling when their scrollbars appear. |
-| Combo dropdowns | The owning combo answers `WM_CTLCOLORLISTBOX` for standard lists. Windows keeps selection and keyboard handling. The compatibility path uses the system highlight and text pair. The regression test opens both combo styles and checks row contrast, custom backgrounds, mode changes and handle recreation. |
-| Renderer preferences | The [program file](examples/showcase/showcase.lpr) selects Default, Native or Win32 at build time. The [runtime checks](tests/runtimecheck.lpr) also combine native and compatibility styles and check that preferences survive color changes. |
-| Tabs, toolbar and arrows | [LazDark](src/lazdarkpaint.pas) draws a selected tab line by default and reserves room for overflow buttons. Disabling the line restores native painting for supported horizontal tabs when requested. Spin edits and scrolling tabs keep their original up/down windows. Runtime checks cover hover fill, tab accents, raised and flat bevels, palette changes and restoration of renderer preferences. |
-| Lists, trees and grids | [Control integration](src/lazdarkcontrols.pas) keeps the default tree, list row and empty list backgrounds consistent. It records which LCL defaults it changed per handle. The tests recreate a tree, verify restoration of tree and grid defaults and check a color supplied by the application. Applications that set a property to the exact temporary value are indistinguishable from unchanged defaults. |
-| Dialogs | [Dialog rendering](src/lazdarkdialogpaint.pas) uses Windows icon composition, theme text and native control bounds. The information dialog test checks the icon perimeter, title and content through a live mode change. Separate checks opened and dismissed the message, font, color, open and save dialogs. Shell-hosted content and extensions retain their own renderers. |
-| Lifetime | [Runtime checks](tests/runtimecheck.lpr) cover 50 switches, handle recreation, selection, list scrolling, check state and GUI resource growth. They assert the form's active edit on every run and Windows keyboard focus when the form is foreground. |
+| `SetMode(dmSystem)` | Follow Windows. Use `dmLight` or `dmDark` to override it. Renderer settings stay in effect. |
+| `GetMode` | Read the requested mode. |
+| `IsDark` | Check whether the dark palette is active. |
+| `IsSupported` | Check whether Windows provides the required APIs and styles. |
+| `GetVisualOptions`, `SetVisualOptions` | Read or replace the [visual options](README.md#visual-options). |
+| `SetDarkFrame(dcRound)` | Set Windows 11 window corners. Other values are `dcSystem`, `dcSquare` and `dcRoundSmall`. |
 
-## Design package
+`SetDarkFrame` also accepts border, caption and title text colors, in that order. On the component, use `Corners`, `BorderColor`, `CaptionColor` and `TitleTextColor`. Leave colors at `clDefault` to use Windows defaults.
 
-The [design package](design/lazdarkdsgn.lpk) registers TLazDark, the Tools menu and **Options → Environment → LazDark**. Both interfaces share one settings file. An isolated Windows 11 build of Lazarus 5.0RC1 loaded the palette button, switched IDE modes and renderers, restored Dark and Native after restart, opened Editor → Colors and closed normally. The Options check also verified that Cancel discarded an unapplied change. Syntax highlighting stays under the IDE's own scheme settings.
+[TLazDark](src/lazdarkcomponent.pas) applies form settings when loading finishes. If you create the component in code, call `Apply` to activate its defaults. Freeing it leaves the current settings in place. The component adds no window, timer or idle callback.
 
-AnchorDocking uses successive Frame3D passes with BF_ADJUST and themed window parts for its buttons. The runtime checks the adjusted bounds, partial edges, close glyph and clipped hover fill. The default tree and list background is neutral gray (#2A2A2A). An isolated docked IDE showed dark horizontal and vertical headers and dark scrollbars in the Object Inspector, Messages and SynEdit.
+## Native controls
 
-For 0.1.0, both packages and the showcase compiled from clean sources with Lazarus 5.0RC1 and FPC 3.2.2 for i386-win32 and x86_64-win64. The [component check](tests/componentcheck.lpr) and [code-only check](tests/runtimecheck.lpr) reported zero unfreed blocks on both targets. The component check uses the stock Interfaces startup path and verifies that repeated assignments and inactive custom settings leave GUI resource counts unchanged. These checks measure resource use. They do not measure elapsed time.
+`NativeControls` accepts any combination of `ncButtons`, `ncInputs`, `ncHeaders`, `ncTabs`, `ncStatusBar`, `ncScrollBars` and `ncSpinButtons`. Windows handles input and scrolling in all modes.
 
-## Validation boundaries
+- [Theme services](src/lazdarktheme.pas) fall back to Win32 drawing when a native dark style is unavailable. Accents and rounded toolbar highlights override native drawing for those parts.
+- [Tabs](src/lazdarkpaint.pas) use custom drawing for vertical labels and the selected tab line. Disable the line to allow native horizontal tabs.
+- [Trees, lists and grids](src/lazdarkcontrols.pas) regain their original colors when dark mode ends, unless the application changed them. LazDark cannot distinguish a color set explicitly to the temporary dark value.
+- [Menus](src/lazdarkmenus.pas) keep standard keyboard navigation and application draw handlers. LazDark draws standard items, separators, checks and submenu arrows.
+- [Dialogs](src/lazdarkdialogpaint.pas) keep native icons, callbacks and return values. Task dialogs fall back to Windows drawing if LazDark cannot read the labels or theme. Open and save dialogs keep the native Shell view.
 
-The checks cover the showcase on Windows 11 build 26300. They do not establish pixel equivalence across Windows builds. Windows 10, hardware mixed-DPI transitions, high contrast on a live desktop, screen readers and complete right-to-left menu navigation still need platform testing. Native controls may vary with the installed visual style. The palette and state rules come from reference review, with independent Pascal rendering and no external hooks into other processes.
+## Limitations
+
+Use the stock Win32 widgetset. LazDark must load before LCL initialization and before any LCL timers start. Other widgetset replacements can conflict with it.
+
+[Windows theme support](src/lazdarknative.pas) relies on undocumented UxTheme functions. Results vary by Windows build and visual style. Unsupported systems and high contrast use the standard LCL appearance.
+
+Custom controls, owner-drawn cells, icons, Shell extensions and third-party IDE panes may need their own dark colors. Font previews and color swatches keep their actual colors.
+
+The [runtime](src/lazdark.pas) uses a message hook on the LCL main thread to detect popups and dialogs. It removes the hook when dark mode ends or the application exits.
+
+## Showcase builds
+
+After [building the runtime package](README.md#build-the-showcase), run these commands from the repository root.
+
+```powershell
+lazbuild --ws=win32 --build-mode=Native examples\showcase\showcase.lpi
+lazbuild --ws=win32 --build-mode=Win32 examples\showcase\showcase.lpi
+```
+
+The [showcase](examples/showcase/showcase.lpr) maps `LAZDARK_NATIVE` and `LAZDARK_WIN32` to renderer preferences. The builds produce `showcase-native.exe` and `showcase-win32.exe`. Both support 32-bit and 64-bit targets.
+
+## Tests
+
+```powershell
+lazbuild --ws=win32 tests\componentcheck.lpi
+.\tests\componentcheck.exe
+lazbuild --ws=win32 tests\runtimecheck.lpi
+.\tests\runtimecheck.exe
+.\tests\runtimecheck.exe --dialogs
+.\tests\runtimecheck.exe --dialogs native
+.\tests\runtimecheck.exe --dialogs win32
+.\tests\runtimecheck.exe --dialogs mixed
+```
+
+- [componentcheck](tests/componentcheck.lpr) checks form loading, designer isolation and GUI resource counts over 10,000 property updates.
+- [runtimecheck](tests/runtimecheck.lpr) checks painting, handle recreation, focus, selection, scrolling and resource use across 50 mode changes. Exit code 77 means dark mode was unavailable or high contrast was active.
+- `--dialogs` opens combo lists, a submenu and an information dialog. Run it on an interactive desktop. The pixel checks assume the standard Windows 11 icon and layout. `mixed` requests native styles except for tabs and inputs.
+
+## Tested configurations
+
+The 0.1.0 development build passed both standard checks on Windows 11 build 26300 with Lazarus 5.0RC1 and FPC 3.2.2, targeting i386-win32 and x86_64-win64. Earlier builds also ran on Lazarus 4.0.
+
+Windows 10, older Windows 11 builds, physical mixed-DPI displays, live high contrast changes, screen readers and full keyboard and right-to-left navigation still need testing.

@@ -181,7 +181,6 @@ var
   Child: HWND;
 begin
   if csDestroying in Control.ComponentState then Exit;
-  if not DarkActive then RemovePropW(Wnd, 'LazDark.HotBorder');
   ViewDefaults(Wnd, Control, DarkActive);
   if Control is TCustomForm then
   begin
@@ -300,7 +299,6 @@ begin
         (Child is TCustomListView) or (Child is TCustomGrid) or (Child is TScrollBox) or
         (Edit and not (wsEdit in NativeStyles));
       CustomView := not Border and (Child is TCustomControl) and
-        (Msg <> WM_MOUSEMOVE) and (Msg <> WM_MOUSELEAVE) and
         (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0);
       if CustomView and (Msg = WM_NCPAINT) and not (Child is TCustomTabControl) and
         not (Child is TToolBar) then StyleCustomScrollBars(Wnd);

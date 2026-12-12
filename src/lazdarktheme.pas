@@ -277,10 +277,13 @@ var
   Saved, Dpi, Corner, X, Y, I, Half: Integer;
   Fill, Glyph: HBRUSH;
   Line: TRect;
+  Checked: Boolean;
 begin
+  Checked := Details.State in [TS_CHECKED, TS_HOTCHECKED];
   case Details.State of
-    TS_HOT, TS_HOTCHECKED: Fill := DarkBrush(COLOR_MENUHILIGHT);
-    TS_PRESSED, TS_CHECKED: Fill := DarkBrush(COLOR_WINDOW);
+    TS_HOT: Fill := DarkBrush(COLOR_MENUHILIGHT);
+    TS_CHECKED, TS_HOTCHECKED: Fill := GetStockObject(18); // DC_BRUSH
+    TS_PRESSED: Fill := DarkBrush(COLOR_WINDOW);
     else Fill := 0;
   end;
   if (Fill = 0) and (Details.Part <> TP_SPLITBUTTONDROPDOWN) then Exit;
@@ -292,14 +295,22 @@ begin
       IntersectClipRect(DC, ClipRect^.Left, ClipRect^.Top, ClipRect^.Right, ClipRect^.Bottom);
     Dpi := PaintDpi(DC);
     if Fill <> 0 then
-      if doRoundedTools in GetVisualOptions then
+    begin
+      if Checked then
       begin
-        Corner := MulDiv(6, Dpi, 96);
-        SelectObject(DC, GetStockObject(NULL_PEN));
-        SelectObject(DC, Fill);
-        Windows.RoundRect(DC, R.Left, R.Top, R.Right, R.Bottom, Corner, Corner);
+        SelectObject(DC, GetStockObject(19)); // DC_PEN
+        SetDCPenColor(DC, Accent);
+        SetDCBrushColor(DC, $626262);
       end
+      else SelectObject(DC, GetStockObject(NULL_PEN));
+      SelectObject(DC, Fill);
+      if doRoundedTools in GetVisualOptions then Corner := MulDiv(6, Dpi, 96)
+      else if Checked then Corner := MulDiv(4, Dpi, 96)
+      else Corner := 0;
+      if Corner > 0 then
+        Windows.RoundRect(DC, R.Left, R.Top, R.Right, R.Bottom, Corner, Corner)
       else Windows.FillRect(DC, R, Fill);
+    end;
     if Details.Part = TP_SPLITBUTTONDROPDOWN then
     begin
       if Details.State = TS_DISABLED then Glyph := DarkBrush(COLOR_GRAYTEXT)
@@ -421,6 +432,24 @@ begin
       end;
       Exit;
     end;
+    if (Details.Element = teToolBar) and (Details.Part in [TP_SEPARATOR, TP_SEPARATORVERT]) then
+    begin
+      { LCL passes the whole gap for tbsSeparator, even on vertical toolbars. }
+      if IsRectEmpty(R) then Exit;
+      if (Details.Part = TP_SEPARATORVERT) or (R.Width > R.Height) then
+      begin
+        Bounds := Types.Rect(R.Left, R.Top + R.Height div 2, R.Right, R.Top + R.Height div 2 + 1);
+        if R.Width > 2 then InflateRect(Bounds, -1, 0);
+      end
+      else
+      begin
+        Bounds := Types.Rect(R.Left + R.Width div 2, R.Top, R.Left + R.Width div 2 + 1, R.Bottom);
+        if R.Height > 2 then InflateRect(Bounds, 0, -1);
+      end;
+      if Assigned(ClipRect) and not IntersectRect(Bounds, Bounds, ClipRect^) then Exit;
+      Windows.FillRect(DC, Bounds, DarkBrush(COLOR_BTNSHADOW));
+      Exit;
+    end;
     { Lazarus paints the arrow separately for both dropdown styles. The
       native dark split part can return success with only a solid strip. }
     if (Details.Element = teToolBar) and
@@ -431,6 +460,12 @@ begin
     end;
     if (Details.Element = teToolBar) and (Details.Part in [TP_BUTTON, TP_DROPDOWNBUTTON]) then
     begin
+      { Flat speed buttons, including the IDE palette, use toolbar check states. }
+      if Details.State in [TS_CHECKED, TS_HOTCHECKED] then
+      begin
+        DrawToolButton(DC, Details, R, ClipRect);
+        Exit;
+      end;
       ThemeHandle := ElementTheme(DC, teToolBar);
       if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC, Details.Part,
         Details.State, R, ClipRect) = S_OK) then Exit;
