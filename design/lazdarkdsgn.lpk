@@ -26,6 +26,7 @@
     <RequiredPkgs>
       <Item><PackageName Value="LazDarkRuntime"/></Item>
       <Item><PackageName Value="IDEIntf"/></Item>
+      <Item><PackageName Value="SynEdit"/></Item>
     </RequiredPkgs>
     <UsageOptions><UnitPath Value="$(PkgOutDir)"/></UsageOptions>
     <PublishOptions><Version Value="2"/></PublishOptions>

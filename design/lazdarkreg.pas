@@ -11,12 +11,22 @@ procedure Register;
 implementation
 
 uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
-  IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls;
+  IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls,
+  SrcEditorIntf, SynEdit, SynGutter;
 
 {$R lazdarkreg.lfm}
 
 type
   TIDERenderer = drDefault..drWin32;
+
+  TEditorAccess = class(TCustomSynEdit);
+
+  TEditorGutterFix = class(TComponent)
+  private
+    procedure UpdateGutters(Sender: TObject);
+  public
+    constructor Create(AOwner: TComponent); override;
+  end;
 
   TLazDarkOptionsFrame = class(TAbstractIDEOptionsEditor)
     AppearanceLabel, RendererLabel, SchemeLabel: TLabel;
@@ -54,6 +64,42 @@ var
   IDEMode: TDarkMode = dmSystem;
   IDERenderer: TIDERenderer = drDefault;
   IDEVisualOptions: TDarkOptions = WindowsOptions;
+
+constructor TEditorGutterFix.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  with TSourceEditorManagerInterface(AOwner) do
+  begin
+    RegisterChangeEvent(semEditorCreate, @UpdateGutters);
+    RegisterChangeEvent(semEditorCloned, @UpdateGutters);
+    RegisterChangeEvent(semEditorReConfigured, @UpdateGutters);
+    RegisterChangeEvent(semEditorOptsChanged, @UpdateGutters);
+  end;
+  UpdateGutters(nil);
+end;
+
+procedure TEditorGutterFix.UpdateGutters(Sender: TObject);
+var
+  Manager: TSourceEditorManagerInterface;
+  Editor: TEditorAccess;
+  Left, Right: TSynGutterSeparator;
+  I, J: Integer;
+begin
+  Manager := TSourceEditorManagerInterface(Owner);
+  for I := 0 to Manager.SourceEditorCount - 1 do
+  begin
+    if not (Manager.SourceEditors[I].EditorControl is TCustomSynEdit) then Continue;
+    Editor := TEditorAccess(Manager.SourceEditors[I].EditorControl);
+    Left := Editor.Gutter.SeparatorPart;
+    if Left = nil then Continue;
+    for J := 0 to Editor.RightGutter.Parts.ByClassCount[TSynGutterSeparator] - 1 do
+    begin
+      Right := Editor.RightGutter.SeparatorPart(J);
+      Right.MarkupInfo.Background := Left.MarkupInfo.Background;
+      Right.MarkupInfo.Foreground := Left.MarkupInfo.Foreground;
+    end;
+  end;
+end;
 
 function SettingsFile: string;
 begin
@@ -276,6 +322,7 @@ begin
   RegisterComponents('LazDark', [TLazDark]);
   if (LazarusIDE = nil) or (itmSecondaryTools = nil) or not LazDark.IsSupported then Exit;
   StyleDesigner := True;
+  if SourceEditorManagerIntf <> nil then TEditorGutterFix.Create(SourceEditorManagerIntf);
   LightDesignerGrid := True;
   RegisterIDEOptionsEditor(GroupEnvironment, TLazDarkOptionsFrame, 1000);
   Root := RegisterIDESubMenu(itmSecondaryTools, 'LazDarkIDE', 'LazDark');
