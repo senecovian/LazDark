@@ -26,7 +26,7 @@ procedure RefreshWindows;
 
 implementation
 
-uses Forms, StdCtrls, ComCtrls, Spin, Graphics, Win32Proc, CommCtrl,
+uses Forms, StdCtrls, ComCtrls, Spin, Graphics, Win32Proc, CommCtrl, Buttons, Win32WSButtons,
   LazDarkNative, LazDarkTheme, LazDarkPaint, LazDarkMenus, LazDarkDialogs,
   LazDarkEdges, Grids, GraphUtil;
 
@@ -241,7 +241,14 @@ begin
     StyleWindow(Wnd, wsIndicator, DarkActive);
   end
   else if Control is TButtonControl then
-    StyleWindow(Wnd, wsButton, DarkActive)
+  begin
+    StyleWindow(Wnd, wsButton, DarkActive);
+    { Win32 caches the BitBtn caption together with the glyph for each
+      button state. Repainting alone reuses the previous palette. }
+    if (Control is TCustomBitBtn) and Control.HandleAllocated and
+      (Control.Handle = Wnd) and (TCustomBitBtn(Control).Caption <> '') then
+      DrawBitBtnImage(TCustomBitBtn(Control), TCustomBitBtn(Control).Caption);
+  end
   else if Control is TStatusBar then StyleWindow(Wnd, wsStatus, DarkActive)
   else if (Control is TCustomScrollBar) or (Control is TScrollingWinControl)
     or (Control is TCustomTrackBar) or (Control is TToolBar) or (Control is TCustomGrid) then
