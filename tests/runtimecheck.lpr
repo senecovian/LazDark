@@ -6,7 +6,7 @@ program RuntimeCheck;
 
 uses
   LazDark, LCLIntf, Themes, Windows, CommCtrl, SysUtils, Forms, Controls, Graphics, StdCtrls,
-  Dialogs, ComCtrls, Win32Int, MainForm, DetailForm, LazDarkNative, LazDarkControls, Types;
+  Dialogs, ComCtrls, ToolWin, Win32Int, MainForm, DetailForm, LazDarkNative, LazDarkControls, Types;
 
 {$R *.res}
 
@@ -49,6 +49,80 @@ type
 procedure TDesignToolbar.EnableDesign;
 begin
   SetDesigning(True);
+end;
+
+procedure CheckSystemPens;
+var
+  Bar: TCoolBar;
+  Tools: TToolBar;
+  Image: TBitmap;
+  Held: TPen;
+  Old, Returned: HGDIOBJ;
+
+  procedure CheckPixels;
+  var
+    DC: HDC;
+    Old: HGDIOBJ;
+    X: Integer;
+  begin
+    Bar.PaintTo(Image.Canvas, 0, 0);
+    DC := Image.Canvas.Handle;
+    X := Bar.Bands[0].Left + TCoolBand.cGrabIndent;
+    Check(GetPixel(DC, X, 10) = COLORREF(ColorToRGB(clBtnHighlight)), 'Stale CoolBar highlight');
+    Check(GetPixel(DC, X + 1, 10) = COLORREF(ColorToRGB(clBtnShadow)), 'Stale CoolBar shadow');
+    Old := LCLIntf.SelectObject(DC, Held.Reference.Handle);
+    try
+      Windows.MoveToEx(DC, 30, 2, nil);
+      Windows.LineTo(DC, 30, 18);
+      Check(GetPixel(DC, 30, 10) = COLORREF(ColorToRGB(clGrayText)), 'Stale wide system pen');
+    finally
+      LCLIntf.SelectObject(DC, Old);
+    end;
+    Image.Canvas.Pen.Color := clBtnText;
+    Image.Canvas.Line(40, 2, 40, 18);
+    Check(GetPixel(DC, 40, 10) = COLORREF(ColorToRGB(clBtnText)), 'Stale button pen');
+    Image.Canvas.Pen.Color := $345678;
+    Image.Canvas.Line(42, 2, 42, 18);
+    Check(GetPixel(DC, 42, 10) = $345678, 'Explicit pen color changed');
+  end;
+
+begin
+  Bar := TCoolBar.Create(nil);
+  Image := TBitmap.Create;
+  Held := TPen.Create;
+  try
+    Bar.Parent := MainWindow;
+    Bar.EdgeInner := esNone;
+    Bar.EdgeOuter := esNone;
+    Bar.FixedSize := True;
+    Bar.GrabStyle := gsDouble;
+    Bar.GrabWidth := 5;
+    Tools := TToolBar.Create(Bar);
+    Tools.Parent := Bar;
+    Image.SetSize(Bar.Width, Bar.Height);
+    Held.Color := clGrayText;
+    Held.Width := 3;
+    CheckPixels;
+    CheckMode(dmLight);
+    CheckPixels;
+    { A canvas may keep a replacement selected through a palette change. }
+    Old := LCLIntf.SelectObject(Image.Canvas.Handle, Held.Reference.Handle);
+    try
+      CheckMode(dmDark);
+    finally
+      Returned := LCLIntf.SelectObject(Image.Canvas.Handle, Old);
+    end;
+    Check(Returned = Held.Reference.Handle, 'Lost selected pen during theme switch');
+    CheckPixels;
+    LazDark.SetVisualOptions(ClassicOptions);
+    CheckPixels;
+    LazDark.SetVisualOptions(WindowsOptions);
+    CheckPixels;
+  finally
+    Held.Free;
+    Image.Free;
+    Bar.Free;
+  end;
 end;
 
 procedure CheckDesignerToolbar;
@@ -699,6 +773,7 @@ begin
     CheckDockDrawing;
     CheckDesignerToolbar;
     CheckDesignerArrow;
+    CheckSystemPens;
     CheckVisualOptions;
     CheckViewDefaults;
     CheckList;

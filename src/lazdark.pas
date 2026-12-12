@@ -50,13 +50,23 @@ procedure SetDarkFrame(Corners: TDarkCorners; Border: TColor = clDefault;
 implementation
 
 uses Windows, SysUtils, Classes, LCLType, Themes, Forms, Controls, ComCtrls, Win32Int, Win32Def,
-  LazVersion, LCLResCache, LazDarkNative, LazDarkTheme, LazDarkControls, LazDarkEdges;
+  LazVersion, LCLResCache, AVL_Tree, LazDarkNative, LazDarkTheme, LazDarkControls, LazDarkEdges;
 
 {$if laz_major < 4}
   {$fatal LazDark requires Lazarus 4.0 or newer}
 {$endif}
 
 type
+  TPenCacheAccess = class(TPenHandleCache)
+    procedure RefreshColors;
+  end;
+
+  TSystemPen = record
+    Original, Replacement: HPEN;
+    Color: COLORREF;
+    Active: Boolean;
+  end;
+
   TDarkWidgetSet = class(TWin32WidgetSet)
   protected
     function CreateThemeServices: TThemeServices; override;
@@ -64,6 +74,7 @@ type
     procedure AppInit(var ScreenInfo: TScreenInfo); override;
     function GetSysColor(NIndex: Integer): DWORD; override;
     function GetSysColorBrush(NIndex: Integer): HBRUSH; override;
+    function SelectObject(DC: HDC; GDIObj: HGDIOBJ): HGDIOBJ; override;
     function DeleteObject(GDIObject: HGDIOBJ): Boolean; override;
     function Polygon(DC: HDC; Points: PPoint; NumPts: Integer; Winding: Boolean): Boolean; override;
     function FrameRect(DC: HDC; const ARect: TRect; hBr: HBRUSH): Integer; override;
@@ -78,6 +89,10 @@ var
   RequestedOptions: TDarkOptions = WindowsOptions;
   ActiveOptions: TDarkOptions = WindowsOptions;
   Started, Updating, Pending, OwnsInterface: Boolean;
+  SystemPens: array of TSystemPen;
+  { Low-byte filters keep unrelated GDI selections out of the cache lock.
+    Always compare the full handle before substituting a pen. }
+  OriginalKeys, ReplacementKeys: set of Byte;
 
 function GetMode: TDarkMode;
 begin
@@ -113,6 +128,96 @@ begin
   if doTabAccent in ActiveOptions then Exclude(Result, wsTab);
   if doEditAccent in ActiveOptions then Exclude(Result, wsEdit);
   if doRoundedTools in ActiveOptions then Exclude(Result, wsToolBar);
+end;
+
+procedure ReleaseSystemPens;
+var
+  I: Integer;
+begin
+  OriginalKeys := [];
+  ReplacementKeys := [];
+  for I := 0 to High(SystemPens) do Windows.DeleteObject(SystemPens[I].Replacement);
+  SystemPens := nil;
+end;
+
+function RecolorPen(Desc: TPenHandleCacheDescriptor; Color: COLORREF): HPEN;
+var
+  Brush: Windows.TLogBrush;
+  Pattern: PDWORD;
+begin
+  with Desc.ExtPen do
+  begin
+    if (elpPenStyle and PS_STYLE_MASK = elpPenStyle) and (elpPenStyle <> PS_USERSTYLE) then
+      Exit(Windows.CreatePen(elpPenStyle, elpWidth, Color));
+    Brush.lbColor := Color;
+    Brush.lbStyle := elpBrushStyle;
+    Brush.lbHatch := elpHatch;
+    Pattern := nil;
+    if Length(Desc.Pattern) > 0 then Pattern := @Desc.Pattern[0];
+    Result := Windows.ExtCreatePen(elpPenStyle, elpWidth, Brush, Length(Desc.Pattern), Pattern);
+  end;
+end;
+
+procedure TPenCacheAccess.RefreshColors;
+var
+  Node: TAVLTreeNode;
+  Desc: TPenHandleCacheDescriptor;
+  Info: Windows.TLogPen;
+  Color: COLORREF;
+  Pen: HPEN;
+  I, N, Index: Integer;
+begin
+  { LCL keys pens by TColor but Win32 stores the RGB from creation time.
+    Never free a cache item still referenced by a TPen. Keep the LCL cache
+    intact and substitute only stale system pens at selection time. }
+  Lock;
+  try
+    { A saved DC can still contain an earlier replacement. Keep its reverse
+      mapping until LCL releases the original and reuse it on the next switch. }
+    OriginalKeys := [];
+    ReplacementKeys := [];
+    for I := 0 to High(SystemPens) do
+    begin
+      SystemPens[I].Active := False;
+      Include(OriginalKeys, Byte(SystemPens[I].Original));
+      Include(ReplacementKeys, Byte(SystemPens[I].Replacement));
+    end;
+    Node := FDescriptors.FindLowest;
+    while Node <> nil do
+    begin
+      Desc := TPenHandleCacheDescriptor(Node.Data);
+      Node := FDescriptors.FindSuccessor(Node);
+      if Desc.ExtPen.elpPenStyle and PS_STYLE_MASK = PS_NULL then Continue;
+      Index := SysColorToSysColorIndex(TColor(Desc.ExtPen.elpColor));
+      if (Index < 0) or not DarkColor(Index, Color) then Continue;
+      if not DarkActive then Color := ColorToRGB(TColor(Desc.ExtPen.elpColor));
+      if (Windows.GetObject(Desc.Item.Handle, SizeOf(Info), @Info) = SizeOf(Info)) and
+        (Info.lopnColor = Color) then Continue;
+      N := Length(SystemPens);
+      for I := 0 to High(SystemPens) do
+        if (SystemPens[I].Original = Desc.Item.Handle) and (SystemPens[I].Color = Color) then
+        begin
+          N := I;
+          Break;
+        end;
+      if N < Length(SystemPens) then
+      begin
+        SystemPens[N].Active := True;
+        Continue;
+      end;
+      Pen := RecolorPen(Desc, Color);
+      if Pen = 0 then Continue;
+      SetLength(SystemPens, N + 1);
+      SystemPens[N].Original := Desc.Item.Handle;
+      SystemPens[N].Replacement := Pen;
+      SystemPens[N].Color := Color;
+      SystemPens[N].Active := True;
+      Include(OriginalKeys, Byte(Desc.Item.Handle));
+      Include(ReplacementKeys, Byte(Pen));
+    end;
+  finally
+    Unlock;
+  end;
 end;
 
 procedure RefreshSystemBrushes;
@@ -151,7 +256,7 @@ end;
 
 procedure UpdateAppearance;
 var
-  Accessible, Dark: Boolean;
+  Accessible, Dark, PaletteChanged: Boolean;
   Previous: TWindowStyles;
   PreviousOptions: TDarkOptions;
   Mode: TDarkMode;
@@ -177,8 +282,11 @@ begin
       SetAppAppearance(Dark, Mode = dmSystem, Accessible, PreferredStyles);
       if (Dark = DarkActive) and (Previous = NativeStyles) and
         (not Dark or (PreviousOptions = ActiveOptions)) then Continue;
+      PaletteChanged := (Dark <> DarkActive) or
+        ((doOriginalColors in PreviousOptions) <> (doOriginalColors in ActiveOptions));
       DarkActive := Dark;
       ThemeServices.UpdateThemes;
+      if PaletteChanged then TPenCacheAccess(PenResourceCache).RefreshColors;
       RefreshSystemBrushes;
       RefreshWindows;
       ThemeServices.IntfDoOnThemeChange;
@@ -314,8 +422,52 @@ begin
   Result := inherited Polygon(DC, Points, NumPts, Winding);
 end;
 
-function TDarkWidgetSet.DeleteObject(GDIObject: HGDIOBJ): Boolean;
+function MapPen(Handle: HPEN; Reverse: Boolean): HPEN;
+var
+  I: Integer;
 begin
+  Result := Handle;
+  PenResourceCache.Lock;
+  try
+    for I := 0 to High(SystemPens) do
+      if Reverse then
+      begin
+        if SystemPens[I].Replacement = Handle then Exit(SystemPens[I].Original);
+      end
+      else if SystemPens[I].Active and (SystemPens[I].Original = Handle) then
+        Exit(SystemPens[I].Replacement);
+  finally
+    PenResourceCache.Unlock;
+  end;
+end;
+
+function TDarkWidgetSet.SelectObject(DC: HDC; GDIObj: HGDIOBJ): HGDIOBJ;
+begin
+  if Byte(GDIObj) in OriginalKeys then GDIObj := MapPen(GDIObj, False);
+  Result := inherited SelectObject(DC, GDIObj);
+  { Callers save and restore the original LCL handle. }
+  if Byte(Result) in ReplacementKeys then Result := MapPen(Result, True);
+end;
+
+function TDarkWidgetSet.DeleteObject(GDIObject: HGDIOBJ): Boolean;
+var
+  I: Integer;
+begin
+  if Byte(GDIObject) in OriginalKeys then
+  begin
+    PenResourceCache.Lock;
+    try
+      for I := High(SystemPens) downto 0 do
+        if SystemPens[I].Original = GDIObject then
+        begin
+          Windows.DeleteObject(SystemPens[I].Replacement);
+          SystemPens[I] := SystemPens[High(SystemPens)];
+          SetLength(SystemPens, High(SystemPens));
+        end;
+    finally
+      PenResourceCache.Unlock;
+    end;
+  end;
   { TBrushHandleCache attempts to delete borrowed system brushes on eviction. }
   Result := OwnsBrush(GDIObject) or inherited;
 end;
@@ -376,6 +528,7 @@ finalization
   begin
     Started := False;
     StopObserving;
+    ReleaseSystemPens;
     if OwnsInterface then FreeWidgetSet;
   end;
 end.
