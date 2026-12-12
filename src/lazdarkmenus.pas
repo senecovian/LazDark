@@ -16,7 +16,7 @@ procedure PaintMenuDivider(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
 implementation
 
 uses Forms, Graphics, LCLProc, LazUTF8, Win32Int, Win32WSMenus,
-  LazDarkTheme, LazDarkNative;
+  LazDarkTheme, LazDarkNative, LazDark;
 
 type
   TArrow = record
@@ -51,7 +51,9 @@ begin
   if Msg = WM_PRINT then DC := HDC(W) else DC := GetWindowDC(Wnd);
   if DC = 0 then Exit;
   try
-    Windows.FillRect(DC, R, DarkBrush(COLOR_BTNSHADOW));
+    if doHideMenuDivider in GetVisualOptions then
+      Windows.FillRect(DC, R, DarkBrush(COLOR_MENUBAR))
+    else Windows.FillRect(DC, R, DarkBrush(COLOR_BTNSHADOW));
   finally
     if Msg <> WM_PRINT then ReleaseDC(Wnd, DC);
   end;

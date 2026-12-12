@@ -2,7 +2,7 @@
 
 Dark mode for the Lazarus IDE and LCL applications on Windows. LazDark follows the Windows app theme by default. You can also switch between light and dark at runtime.
 
-![LazDark showcase on Windows 11](docs/showcase.png)
+![The showcase running on Windows 11](docs/showcase.png)
 
 ## Getting started
 
@@ -14,13 +14,17 @@ Keep the source folder where Lazarus can find it. For applications, enable **Com
 
 ### Install the IDE package
 
-1. In **Package → Open Package File (.lpk)**, open [lazdarkruntime.lpk](lazdarkruntime.lpk) and click **Compile**.
-2. Open [design/lazdarkdsgn.lpk](design/lazdarkdsgn.lpk) and choose **Use → Install**. Let Lazarus rebuild and restart.
-3. Open **Tools → Options → Environment → LazDark**. Choose **System**, **Light** or **Dark** and click **Apply**.
+1. In **Package > Open Package File (.lpk)**, open [lazdarkruntime.lpk](lazdarkruntime.lpk) and click **Compile**.
+2. Open [design/lazdarkdsgn.lpk](design/lazdarkdsgn.lpk) and choose **Use > Install**. Let Lazarus rebuild and restart.
+3. Open **Tools > Options > Environment > LazDark**. Choose **System**, **Light** or **Dark** and click **Apply**.
 
-Use **Tools → LazDark** to switch modes quickly. To reset the IDE settings, close Lazarus and rename `lazdark.ini` in its configuration directory.
+Use **Tools > LazDark** to switch modes quickly. To reset the IDE settings, close Lazarus and rename `lazdark.ini` in its configuration directory.
+
+To remove the gray line under the main menu, check **Hide line below the menu bar**.
 
 ![LazDark settings in Lazarus](docs/lazdark-options.png)
+
+[View the Component Palette in dark mode](docs/component-palette.png)
 
 ### Add dark mode to an application
 
@@ -60,9 +64,13 @@ Use `LazDark.SetMode(dmDark)`, `dmLight` or `dmSystem` on the LCL main thread to
 
 The [LazDark editor scheme](editor/LazDark.xml) works independently of the IDE package.
 
-1. Copy `LazDark.xml` into the `userschemes` folder in your Lazarus configuration directory. The default path is `%LOCALAPPDATA%\lazarus\userschemes`. Create the folder if needed.
-2. Restart Lazarus and open **Tools → Options → Editor → Display → Colors**.
+1. Run [editor\install.bat](editor/install.bat). It copies `LazDark.xml` to `%LOCALAPPDATA%\lazarus\userschemes`, replacing any previous copy.
+2. Restart Lazarus and open **Tools > Options > Editor > Display > Colors**.
 3. Select **ObjectPascal**, choose **LazDark** and click **Apply**.
+
+For a custom Lazarus configuration directory, run `editor\install.bat "D:\Lazarus Config"` from the repository root.
+
+![Showcase source in the Lazarus IDE with the LazDark editor scheme](docs/editor.png)
 
 ## Renderers
 
@@ -82,7 +90,7 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 
 ## Visual options
 
-**Windows defaults** enables only the tab line. **LazDark classic** enables all five options.
+**Windows defaults** enables only the tab line. **LazDark classic** enables the first five options.
 
 | Component option | Effect |
 | --- | --- |
@@ -91,8 +99,9 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 | `doRoundedTools` | Rounds toolbar highlights on hover and press. |
 | `doFlatBevels` | Flattens raised and inset borders. |
 | `doOriginalColors` | Uses the original LazDark palette. |
+| `doHideMenuDivider` | Hides the gray line below the menu bar. |
 
-To hide the tab line in the IDE, clear **Accent stripe on the selected tab**. In an application, clear **VisualOptions → doTabAccent** or call
+To hide the tab line in the IDE, clear **Accent stripe on the selected tab**. In an application, clear **VisualOptions > doTabAccent** or call
 
 ```pascal
 LazDark.SetVisualOptions(LazDark.GetVisualOptions - [doTabAccent]);
@@ -100,7 +109,7 @@ LazDark.SetVisualOptions(LazDark.GetVisualOptions - [doTabAccent]);
 
 ## Build the showcase
 
-Run from the repository root with `lazbuild` on your PATH. The showcase uses the DateTimeCtrls package bundled with Lazarus.
+Run from the repository root with `lazbuild` on your PATH. The showcase uses the bundled DateTimeCtrls package. To open its form in the designer, install **DateTimeCtrlsDsgn** if Lazarus reports a missing `TDateTimePicker`.
 
 ```powershell
 lazbuild --ws=win32 lazdarkruntime.lpk

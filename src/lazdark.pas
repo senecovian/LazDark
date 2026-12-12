@@ -23,7 +23,8 @@ type
     ncScrollBars, ncSpinButtons);
   TNativeControls = set of TNativeControl;
 
-  TDarkOption = (doTabAccent, doEditAccent, doRoundedTools, doFlatBevels, doOriginalColors);
+  TDarkOption = (doTabAccent, doEditAccent, doRoundedTools, doFlatBevels, doOriginalColors,
+    doHideMenuDivider);
   TDarkOptions = set of TDarkOption;
 
 const
@@ -64,6 +65,7 @@ type
     function GetSysColor(NIndex: Integer): DWORD; override;
     function GetSysColorBrush(NIndex: Integer): HBRUSH; override;
     function DeleteObject(GDIObject: HGDIOBJ): Boolean; override;
+    function Polygon(DC: HDC; Points: PPoint; NumPts: Integer; Winding: Boolean): Boolean; override;
     function DrawEdge(DC: HDC; var Rect: TRect; Edge, GrfFlags: Cardinal): Boolean; override;
     function SetProp(Handle: HWND; Str: PChar; Data: Pointer): Boolean; override;
     function RemoveProp(Handle: HWND; Str: PChar): THandle; override;
@@ -255,6 +257,34 @@ begin
     if Result <> 0 then Exit;
   end;
   Result := inherited;
+end;
+
+function TDarkWidgetSet.Polygon(DC: HDC; Points: PPoint; NumPts: Integer; Winding: Boolean): Boolean;
+var
+  Saved: Integer;
+begin
+  { MenuEditor.DrawChevron hardcodes a closed black triangle for unselected
+    submenus. Keep its DPI-scaled path and the selected item's own colors. }
+  if (PaintingMenuItem <> nil) and DarkActive and (NumPts = 4) and (Points <> nil) and
+    (Points[0].X = Points[2].X) and (Points[1].X > Points[0].X) and
+    (Points[0].Y < Points[1].Y) and (Points[1].Y < Points[2].Y) and
+    (Points[3].X = Points[0].X) and (Points[3].Y = Points[0].Y) and
+    PaintingMenuItem.Canvas.HandleAllocated and (PaintingMenuItem.Canvas.Handle = DC) and
+    (PaintingMenuItem.Canvas.Pen.Color = clBlack) and (PaintingMenuItem.Canvas.Brush.Color = clBlack) then
+  begin
+    Saved := SaveDC(DC);
+    if Saved <> 0 then
+    try
+      SelectObject(DC, GetStockObject(19)); // DC_PEN
+      SelectObject(DC, GetStockObject(18)); // DC_BRUSH
+      SetDCPenColor(DC, ItemText);
+      SetDCBrushColor(DC, ItemText);
+      Exit(inherited Polygon(DC, Points, NumPts, Winding));
+    finally
+      RestoreDC(DC, Saved);
+    end;
+  end;
+  Result := inherited Polygon(DC, Points, NumPts, Winding);
 end;
 
 function TDarkWidgetSet.DeleteObject(GDIObject: HGDIOBJ): Boolean;

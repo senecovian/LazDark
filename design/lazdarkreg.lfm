@@ -137,15 +137,27 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     OnChange = SelectionChanged
     TabOrder = 8
   end
+  object HideMenuDivider: TCheckBox
+    AnchorSideLeft.Control = OptionsLabel
+    AnchorSideTop.Control = OriginalColors
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 312
+    AutoSize = True
+    BorderSpacing.Top = 4
+    Caption = 'Hide line below the menu bar'
+    OnChange = SelectionChanged
+    TabOrder = 9
+  end
   object SchemeLabel: TLabel
     AnchorSideLeft.Control = RendererBox
-    AnchorSideTop.Control = OriginalColors
+    AnchorSideTop.Control = HideMenuDivider
     AnchorSideTop.Side = asrBottom
     AnchorSideRight.Control = Owner
     AnchorSideRight.Side = asrBottom
     Anchors = [akTop, akLeft, akRight]
     Left = 12
-    Top = 328
+    Top = 352
     Width = 456
     BorderSpacing.Top = 16
     BorderSpacing.Right = 12
@@ -157,11 +169,11 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AnchorSideTop.Control = SchemeLabel
     AnchorSideTop.Side = asrBottom
     Left = 12
-    Top = 370
+    Top = 394
     BorderSpacing.Top = 8
     AutoSize = True
     Caption = 'Editor &colors...'
     OnClick = OpenColors
-    TabOrder = 9
+    TabOrder = 10
   end
 end

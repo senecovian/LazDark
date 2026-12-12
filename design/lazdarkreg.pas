@@ -11,7 +11,7 @@ procedure Register;
 implementation
 
 uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
-  IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent;
+  IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls;
 
 {$R *.lfm}
 
@@ -24,6 +24,7 @@ type
     ColorsButton, WindowsButton, ClassicButton: TButton;
     OptionsLabel: TLabel;
     TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
+    HideMenuDivider: TCheckBox;
     procedure ChoosePreset(Sender: TObject);
     procedure OpenColors(Sender: TObject);
     procedure SelectionChanged(Sender: TObject);
@@ -44,7 +45,7 @@ const
   ModeNames: array[TDarkMode] of string = ('System', 'Light', 'Dark');
   RendererNames: array[TIDERenderer] of string = ('Default', 'Native', 'Win32');
   OptionKeys: array[TDarkOption] of string = ('TabAccent', 'EditAccent',
-    'RoundedTools', 'FlatBevels', 'OriginalColors');
+    'RoundedTools', 'FlatBevels', 'OriginalColors', 'HideMenuDivider');
 
 var
   ModeCommands: array[TDarkMode] of TIDEMenuCommand;
@@ -159,6 +160,7 @@ begin
   FChecks[doRoundedTools] := RoundedTools;
   FChecks[doFlatBevels] := FlatBevels;
   FChecks[doOriginalColors] := OriginalColors;
+  FChecks[doHideMenuDivider] := HideMenuDivider;
   AppearanceBox.Clear;
   RendererBox.Clear;
   for M in TDarkMode do AppearanceBox.Items.Add(ModeNames[M]);
@@ -250,6 +252,7 @@ var
 begin
   RegisterComponents('LazDark', [TLazDark]);
   if (LazarusIDE = nil) or (itmSecondaryTools = nil) or not LazDark.IsSupported then Exit;
+  StyleMenuDesigner := True;
   RegisterIDEOptionsEditor(GroupEnvironment, TLazDarkOptionsFrame, 1000);
   Root := RegisterIDESubMenu(itmSecondaryTools, 'LazDarkIDE', 'LazDark');
   for M in TDarkMode do

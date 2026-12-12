@@ -11,6 +11,12 @@ uses Windows, Classes, Controls;
 type
   TAppearanceEvent = procedure;
 
+var
+  StyleMenuDesigner: Boolean;
+
+threadvar
+  PaintingMenuItem: TCustomControl;
+
 procedure ObserveApplication(Wnd: HWND; Changed: TAppearanceEvent);
 procedure StopObserving;
 procedure AttachControl(Wnd: HWND; Control: TWinControl);
@@ -274,16 +280,51 @@ begin
   SetBkColor(DC, Back);
 end;
 
+procedure FixListText(Header: PNMHdr; DrawResult: LRESULT);
+var
+  View: TWinControl;
+  Draw: PNMLVCustomDraw;
+begin
+  if (Header = nil) or (LongInt(Header^.code) <> NM_CUSTOMDRAW) or
+    (DrawResult and CDRF_SKIPDEFAULT <> 0) then Exit;
+  View := FindControl(Header^.hwndFrom);
+  if not (View is TCustomListView) then Exit;
+  Draw := PNMLVCustomDraw(Header);
+  { LCL converts clDefault to black after the item callback, even when
+    the handler only draws an icon, as in the IDE component palette. }
+  if (Draw^.nmcd.dwDrawStage and not DWORD(CDDS_SUBITEM) <> CDDS_ITEMPREPAINT) or
+    (Draw^.clrText <> 0) or (View.Font.Color <> clDefault) or
+    (TListAccess(View).Canvas.Font.Color <> clDefault) or TListAccess(View).OwnerDraw or
+    (Draw^.clrTextBk = CLR_NONE) or (ColorToGray(Draw^.clrTextBk) >= 128) then Exit;
+  if View.IsEnabled then Draw^.clrText := ViewText else Draw^.clrText := DisabledText;
+end;
+
 function ControlProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
 var
   Child: TWinControl;
+  PreviousItem: TCustomControl;
   Standalone, Border, Scrolling, Edit, CustomView: Boolean;
 begin
   Scrolling := False;
   if Msg = WM_NCDESTROY then DetachControl(Wnd)
   else if DarkActive then
   begin
+    { TShadowItem paints into a buffered canvas, so WindowFromDC cannot
+      reliably identify the menu designer during Canvas.Polygon. }
+    if StyleMenuDesigner and ((Msg = WM_PAINT) or (Msg = WM_PRINTCLIENT)) and
+      TWinControl(Data).ClassNameIs('TShadowItem') and (TWinControl(Data) is TCustomControl) and
+      Assigned(TWinControl(Data).Parent) and TWinControl(Data).Parent.ClassNameIs('TShadowBox') then
+    begin
+      PreviousItem := PaintingMenuItem;
+      PaintingMenuItem := TCustomControl(Data);
+      try
+        Result := NextSubclass(Wnd, Msg, W, L);
+      finally
+        PaintingMenuItem := PreviousItem;
+      end;
+      Exit;
+    end;
     if (Msg = WM_PARENTNOTIFY) and (LoWord(W) = WM_CREATE) and
       (TWinControl(Data) is TCustomTabControl) and
       (FindWindowExW(Wnd, 0, 'msctls_updown32', nil) = HWND(L)) then
@@ -312,6 +353,7 @@ begin
   if (Msg = WM_INITMENUPOPUP) or (Msg = WM_UNINITMENUPOPUP) then
     UpdatePopupBackground(Msg, HMENU(W), L);
   if not DarkActive then Exit;
+  if Msg = WM_NOTIFY then FixListText(PNMHdr(L), Result);
   if Scrolling and IsWindow(Wnd) then PaintEdges(Wnd, Msg, W, L, Standalone, Border, Edit);
   if ((Msg = WM_NCPAINT) or (Msg = WM_NCACTIVATE) or (Msg = WM_PRINT)) and
     (GetMenu(Wnd) <> 0) then PaintMenuDivider(Wnd, Msg, W, L);

@@ -6,7 +6,7 @@ program RuntimeCheck;
 
 uses
   LazDark, LCLIntf, Themes, Windows, CommCtrl, SysUtils, Forms, Controls, Graphics, StdCtrls,
-  Dialogs, ComCtrls, Win32Int, MainForm, DetailForm, LazDarkNative, Types;
+  Dialogs, ComCtrls, Win32Int, MainForm, DetailForm, LazDarkNative, LazDarkControls, Types;
 
 {$R *.res}
 
@@ -65,6 +65,56 @@ begin
   finally
     Button.MouseLeave;
     Image.Free;
+  end;
+end;
+
+{ Exercise the menu designer's paint path without linking IDE units. }
+type
+  TShadowBox = class(TCustomControl);
+  TShadowItem = class(TCustomControl)
+  public
+    Ink: TColor;
+    procedure Paint; override;
+  end;
+
+procedure TShadowItem.Paint;
+begin
+  Canvas.Pen.Color := Ink;
+  Canvas.Brush.Color := Ink;
+  Canvas.Polygon([Point(8, 9), Point(12, 12), Point(8, 15), Point(8, 9)]);
+end;
+
+procedure CheckDesignerArrow;
+var
+  Box: TShadowBox;
+  Item: TShadowItem;
+  Image: TBitmap;
+  function ArrowPixel: COLORREF;
+  begin
+    SendMessage(Item.Handle, WM_PAINT, WPARAM(Image.Canvas.Handle), 0);
+    Result := GetPixel(Image.Canvas.Handle, 9, 12);
+  end;
+begin
+  Box := TShadowBox.Create(nil);
+  Image := TBitmap.Create;
+  try
+    Image.SetSize(60, 25);
+    Box.SetBounds(0, 0, 60, 25);
+    Box.Parent := MainWindow;
+    Item := TShadowItem.Create(Box);
+    Item.SetBounds(0, 0, 60, 25);
+    Item.DoubleBuffered := True;
+    Item.Parent := Box;
+    Item.Ink := clBlack;
+    Check(ArrowPixel = 0, 'Runtime polygon changed');
+    StyleMenuDesigner := True;
+    Check(ArrowPixel = $E0E0E0, 'Designer arrow lacks contrast');
+    Item.Ink := clWhite;
+    Check(ArrowPixel = $FFFFFF, 'Selected arrow changed');
+  finally
+    StyleMenuDesigner := False;
+    Image.Free;
+    Box.Free;
   end;
 end;
 
@@ -611,6 +661,7 @@ begin
   MainWindow.Show;
   try
     CheckDockDrawing;
+    CheckDesignerArrow;
     CheckVisualOptions;
     CheckViewDefaults;
     CheckList;
