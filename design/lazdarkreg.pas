@@ -22,6 +22,7 @@ type
 
   TEditorAccess = class(TCustomSynEdit);
   TVirtualTreeAccess = class(TBaseVirtualTree);
+  TVirtualTreeOptionsAccess = class(TCustomVirtualTreeOptions);
 
   TEditorGutterFix = class(TComponent)
   private
@@ -129,8 +130,8 @@ begin
   Tree := TVirtualTreeAccess(Control);
   if Tree.PlusBM = nil then Exit;
   if Dark and (Tree.ButtonStyle = bsRectangle) and (Tree.ButtonFillMode = fmTreeColor) and
-    (toThemeAware in Tree.TreeOptions.PaintOptions) and
-    not (toUseExplorerTheme in Tree.TreeOptions.PaintOptions) then
+    (toThemeAware in TVirtualTreeOptionsAccess(Tree.TreeOptions).PaintOptions) and
+    not (toUseExplorerTheme in TVirtualTreeOptionsAccess(Tree.TreeOptions).PaintOptions) then
   begin
     UpdateTreeBitmap(Tree.PlusBM, False, False);
     UpdateTreeBitmap(Tree.MinusBM, True, False);
