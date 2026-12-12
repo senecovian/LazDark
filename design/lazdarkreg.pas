@@ -13,7 +13,7 @@ implementation
 uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
   IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls;
 
-{$R *.lfm}
+{$R lazdarkreg.lfm}
 
 type
   TIDERenderer = drDefault..drWin32;
@@ -22,7 +22,7 @@ type
     AppearanceLabel, RendererLabel, SchemeLabel: TLabel;
     AppearanceBox, RendererBox: TComboBox;
     ColorsButton, WindowsButton, ClassicButton: TButton;
-    OptionsLabel: TLabel;
+    OptionsLabel, ControlsLabel, BarsLabel, OtherLabel: TLabel;
     TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
     HideMenuDivider, StyleFileDialogs, MatchMenuBar, NoStatusBarFill, LightGridDots: TCheckBox;
     procedure ChoosePreset(Sender: TObject);
@@ -188,6 +188,7 @@ begin
   { A caller may open the Environment group alone. Only offer navigation
     when this dialog actually contains the editor pages. }
   ColorsButton.Visible := FDialog.FindEditor(GroupEditor, EdtOptionsColors) <> nil;
+  SchemeLabel.Visible := ColorsButton.Visible;
   AppearanceBox.ItemIndex := Ord(IDEMode) - Ord(Low(TDarkMode));
   RendererBox.ItemIndex := Ord(IDERenderer) - Ord(Low(TIDERenderer));
   DisplayOptions(IDEVisualOptions);

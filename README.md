@@ -102,7 +102,7 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 | `doNoStatusBarFill` | Shows the parent background behind the status bar text and resize grip. The menu bar color stays independent. |
 | `doStyleFileDialogs` | Applies LazDark to controls in modern Open, Save and folder dialogs. By default, Windows styles these dialogs. |
 
-To hide the tab line in the IDE, clear **Accent stripe on the selected tab**. In an application, clear **VisualOptions > doTabAccent** or call
+To hide the tab line in the IDE, clear **Accent the selected tab** under **Controls**. In an application, clear **VisualOptions > doTabAccent** or call
 
 ```pascal
 LazDark.SetVisualOptions(LazDark.GetVisualOptions - [doTabAccent]);

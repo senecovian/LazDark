@@ -20,6 +20,7 @@
         <HasRegisterProc Value="True"/>
         <UnitName Value="LazDarkReg"/>
       </Item>
+      <Item><Filename Value="lazdarkreg.lfm"/><Type Value="LFM"/></Item>
       <Item><Filename Value="tlazdark.lrs"/><Type Value="LRS"/></Item>
     </Files>
     <RequiredPkgs>
