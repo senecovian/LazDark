@@ -11,7 +11,7 @@ procedure Register;
 implementation
 
 uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
-  IDEOptionsIntf, IDEOptEditorIntf, ObjectInspector, StdCtrls, LazDark, LazDarkComponent, LazDarkControls;
+  IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls;
 
 {$R lazdarkreg.lfm}
 
@@ -276,7 +276,6 @@ begin
   RegisterComponents('LazDark', [TLazDark]);
   if (LazarusIDE = nil) or (itmSecondaryTools = nil) or not LazDark.IsSupported then Exit;
   StyleDesigner := True;
-  InspectorGridClass := TOICustomPropertyGrid;
   LightDesignerGrid := True;
   RegisterIDEOptionsEditor(GroupEnvironment, TLazDarkOptionsFrame, 1000);
   Root := RegisterIDESubMenu(itmSecondaryTools, 'LazDarkIDE', 'LazDark');

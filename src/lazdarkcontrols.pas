@@ -13,14 +13,10 @@ type
 
 var
   StyleDesigner: Boolean;
-  InspectorGridClass: TClass;
   LightDesignerGrid: Boolean = False;
 
 threadvar
   PaintingDesignerControl: TCustomControl;
-  PaintingInspector: TCustomControl;
-
-function InspectorTextColor(Color, Background: COLORREF): COLORREF;
 
 procedure ObserveApplication(Wnd: HWND; Changed: TAppearanceEvent);
 procedure StopObserving;
@@ -311,13 +307,6 @@ begin
   if View.IsEnabled then Draw^.clrText := ViewText else Draw^.clrText := DisabledText;
 end;
 
-function InspectorTextColor(Color, Background: COLORREF): COLORREF;
-begin
-  Result := Color;
-  if (Color = clMaroon) and (ColorToGray(Background) < 128) then
-    Result := $8080FF; // #FF8080
-end;
-
 function DesignerPaintTarget(Control: TWinControl): Boolean;
 begin
   if Control is TToolBar then Exit(csDesigning in Control.ComponentState);
@@ -337,18 +326,6 @@ begin
   else if DarkActive then
   begin
     { WindowFromDC cannot identify a control painting into a buffered canvas. }
-    if (InspectorGridClass <> nil) and ((Msg = WM_PAINT) or (Msg = WM_PRINTCLIENT)) and
-      (TWinControl(Data) is InspectorGridClass) then
-    begin
-      PreviousControl := PaintingInspector;
-      PaintingInspector := TCustomControl(Data);
-      try
-        Result := NextSubclass(Wnd, Msg, W, L);
-      finally
-        PaintingInspector := PreviousControl;
-      end;
-      Exit;
-    end;
     if StyleDesigner and ((Msg = WM_PAINT) or (Msg = WM_PRINTCLIENT)) and
       DesignerPaintTarget(TWinControl(Data)) then
     begin
@@ -390,10 +367,6 @@ begin
     UpdatePopupBackground(Msg, HMENU(W), L);
   if not DarkActive then Exit;
   if Msg = WM_NOTIFY then FixListText(PNMHdr(L), Result);
-  { The active property uses a child editor instead of the grid canvas. }
-  if (InspectorGridClass <> nil) and ((Msg = WM_CTLCOLOREDIT) or (Msg = WM_CTLCOLORSTATIC))
-    and (TWinControl(Data) is InspectorGridClass) and (GetTextColor(HDC(W)) = clMaroon) then
-    SetTextColor(HDC(W), InspectorTextColor(clMaroon, GetBkColor(HDC(W))));
   if Scrolling and IsWindow(Wnd) then PaintEdges(Wnd, Msg, W, L, Standalone, Border, Edit);
   if ((Msg = WM_NCPAINT) or (Msg = WM_NCACTIVATE) or (Msg = WM_PRINT)) and
     (GetMenu(Wnd) <> 0) then PaintMenuDivider(Wnd, Msg, W, L);
