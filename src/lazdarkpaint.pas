@@ -406,7 +406,10 @@ var
   Panel: TStatusPanel;
 begin
   GetClientRect(Wnd, Bounds);
-  Windows.FillRect(DC, Bounds, DarkBrush(COLOR_BTNFACE));
+  { Windows paints the grip on #2C2C2C but ignores SB_SETBKCOLOR for the
+    themed body. Give both parts the same background. }
+  SetBkColor(DC, $2C2C2C);
+  ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @Bounds, nil, 0, nil);
   Pad := Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Win32Int.GetDpiForWindow(Wnd));
   if GetWindowLong(Wnd, GWL_STYLE) and SBARS_SIZEGRIP <> 0 then
   begin
@@ -581,7 +584,7 @@ begin
     WM_PAINT, WM_PRINTCLIENT:
       if ((Control is TCustomTabControl) and (not (wsTab in NativeStyles) or
         (TCustomTabControl(Control).TabPosition in [tpLeft, tpRight]))) or
-        ((Control is TStatusBar) and not (wsStatus in NativeStyles)) then
+        (Control is TStatusBar) then
       begin
         Value := 0;
         Result := PaintCommonControl(Wnd, Control, Msg, W);

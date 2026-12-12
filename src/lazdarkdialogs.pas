@@ -13,7 +13,7 @@ procedure RefreshPopup(Wnd: HWND);
 
 implementation
 
-uses LazDarkNative, LazDarkTheme, LazDarkMenus, LazDarkDialogPaint, LazDarkEdges, LazDarkPaint;
+uses LazDark, LazDarkNative, LazDarkTheme, LazDarkMenus, LazDarkDialogPaint, LazDarkEdges, LazDarkPaint;
 
 const
   BS_TYPEMASK = $F;
@@ -74,6 +74,11 @@ begin
     PaintEdges(Wnd, Msg, W, L, False, True, True);
 end;
 
+function StyleEnabled(Kind: TDialogKind): Boolean;
+begin
+  Result := DarkActive and ((Kind <> dkFile) or (doStyleFileDialogs in GetVisualOptions));
+end;
+
 function StyleDialogChild(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
 var
   Name: array[0..63] of WideChar;
@@ -100,7 +105,7 @@ begin
       StyleTaskPart(Wnd, tpCommand);
     if ButtonType in [BS_CHECKBOX..BS_GROUPBOX, BS_AUTORADIOBUTTON] then
     begin
-      StyleIndicator(Wnd, DarkActive);
+      StyleIndicator(Wnd, StyleEnabled(TDialogKind(Param)));
       Style := wsIndicator;
     end
     else Style := wsButton;
@@ -118,10 +123,10 @@ begin
   else Exit;
   if (Style in [wsCombo, wsListBox]) or ((Style = wsEdit) and (TDialogKind(Param) = dkFont)) then
   begin
-    if DarkActive then InstallSubclass(Wnd, @DialogProc, DialogID, Param)
+    if StyleEnabled(TDialogKind(Param)) then InstallSubclass(Wnd, @DialogProc, DialogID, Param)
     else UninstallSubclass(Wnd, @DialogProc, DialogID);
   end;
-  StyleWindow(Wnd, Style, DarkActive);
+  StyleWindow(Wnd, Style, StyleEnabled(TDialogKind(Param)));
 end;
 
 procedure StyleDialog(Wnd: HWND);
@@ -132,17 +137,18 @@ begin
   if GetWindowLong(Wnd, GWL_STYLE) and WS_CHILD <> 0 then Exit;
   if QuerySubclass(Wnd, @DialogProc, DialogID, Data) then
   begin
-    if DarkActive then Exit;
     Kind := TDialogKind(Data);
+    if StyleEnabled(Kind) then Exit;
     UninstallSubclass(Wnd, @DialogProc, DialogID);
   end
   else
   begin
     if not DarkActive then Exit;
     Kind := DialogKind(Wnd);
-    if (Kind = dkUnknown) or not InstallSubclass(Wnd, @DialogProc, DialogID, Ord(Kind)) then Exit;
+    if (Kind = dkUnknown) or not StyleEnabled(Kind) or
+      not InstallSubclass(Wnd, @DialogProc, DialogID, Ord(Kind)) then Exit;
   end;
-  SetCaptionDark(Wnd, DarkActive);
+  SetCaptionDark(Wnd, StyleEnabled(Kind));
   if Kind = dkTask then StyleWindow(Wnd, wsExplorer, DarkActive);
   EnumChildWindows(Wnd, @StyleDialogChild, Ord(Kind));
   RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_ERASE or RDW_ALLCHILDREN);

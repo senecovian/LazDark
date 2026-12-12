@@ -100,6 +100,7 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 | `doFlatBevels` | Flattens raised and inset borders. |
 | `doOriginalColors` | Uses the original LazDark palette. |
 | `doHideMenuDivider` | Hides the gray line below the menu bar. |
+| `doStyleFileDialogs` | Applies LazDark to controls in modern Open, Save and folder dialogs. By default, Windows styles these dialogs. |
 
 To hide the tab line in the IDE, clear **Accent stripe on the selected tab**. In an application, clear **VisualOptions > doTabAccent** or call
 

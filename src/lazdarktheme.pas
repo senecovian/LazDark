@@ -195,6 +195,9 @@ begin
       if wsToolBar in NativeStyles then Name := 'DarkMode_DarkTheme::Toolbar'
       else Exit(0);
     teScrollBar: Name := 'DarkMode_Explorer::Scrollbar';
+    teStatus:
+      if wsStatus in NativeStyles then Name := 'DarkMode_DarkTheme::Status'
+      else Exit(0);
     teComboBox:
       if wsCombo in NativeStyles then Name := 'DarkMode_DarkTheme::ComboBox'
       else Name := 'DarkMode_CFD::ComboBox';

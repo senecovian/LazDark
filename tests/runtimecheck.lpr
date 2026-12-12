@@ -796,6 +796,33 @@ begin
   end;
 end;
 
+procedure CheckStatusBar;
+var
+  Image: TBitmap;
+  Bar: TStatusBar;
+  DC: HDC;
+  Body, Grip: COLORREF;
+  Simple: Boolean;
+begin
+  Bar := MainWindow.Status;
+  Image := TBitmap.Create;
+  try
+    for Simple := False to True do
+    begin
+      Bar.SimplePanel := Simple;
+      Image.SetSize(Bar.ClientWidth, Bar.ClientHeight);
+      DC := Image.Canvas.Handle;
+      SendMessage(Bar.Handle, WM_PRINTCLIENT, WPARAM(DC), PRF_CLIENT or PRF_ERASEBKGND);
+      Body := GetPixel(DC, Image.Width - 2 * Image.Height, Image.Height div 2);
+      Grip := GetPixel(DC, Image.Width - 12, Image.Height - 8);
+      Check((Body = $2C2C2C) and (Grip = Body), 'Status bar and resize grip backgrounds differ');
+    end;
+  finally
+    Bar.SimplePanel := False;
+    Image.Free;
+  end;
+end;
+
 procedure Run;
 var
   SystemDark: Boolean;
@@ -822,6 +849,7 @@ begin
   MainWindow.Left := Screen.DesktopLeft - MainWindow.Width - 100;
   MainWindow.Show;
   try
+    CheckStatusBar;
     CheckDockDrawing;
     CheckDesignerToolbar;
     CheckDesignerArrow;
