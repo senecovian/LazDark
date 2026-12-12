@@ -24,7 +24,7 @@ type
   TNativeControls = set of TNativeControl;
 
   TDarkOption = (doTabAccent, doEditAccent, doRoundedTools, doFlatBevels, doOriginalColors,
-    doHideMenuDivider, doStyleFileDialogs);
+    doHideMenuDivider, doStyleFileDialogs, doMatchMenuBar, doNoStatusBarFill);
   TDarkOptions = set of TDarkOption;
 
 const
@@ -284,6 +284,7 @@ begin
       if (Dark = DarkActive) and (Previous = NativeStyles) and
         (not Dark or (PreviousOptions = ActiveOptions)) then Continue;
       PaletteChanged := (Dark <> DarkActive) or
+        ((doMatchMenuBar in PreviousOptions) <> (doMatchMenuBar in ActiveOptions)) or
         ((doOriginalColors in PreviousOptions) <> (doOriginalColors in ActiveOptions));
       DarkActive := Dark;
       ThemeServices.UpdateThemes;

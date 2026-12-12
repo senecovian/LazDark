@@ -291,11 +291,17 @@ begin
     begin
       case Index of
         0: Options := ClassicOptions;
-        1: Options := [];
+        1: Options := [doMatchMenuBar];
         else Options := WindowsOptions;
       end;
       LazDark.SetVisualOptions(Options);
       Check(GetVisualOptions = Options, 'Lost individual visual options');
+      Bounds := Rect(0, 0, 80, 20);
+      ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(tmBarBackgroundActive), Bounds);
+      if doMatchMenuBar in Options then
+        Check(GetPixel(DC, 60, 10) = $2C2C2C, 'Menu bar does not match status bar')
+      else Check(GetPixel(DC, 60, 10) = $202020, 'Menu bar color was not restored');
+      Check(ColorToRGB(clMenu) = $202020, 'Popup menu color changed');
       if doOriginalColors in Options then
         Check(ColorToRGB(clWindow) = $383838, 'Original window color was not restored')
       else Check(ColorToRGB(clWindow) = $2D2D2D, 'Stale original window color');

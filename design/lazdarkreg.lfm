@@ -1,7 +1,7 @@
 object LazDarkOptionsFrame: TLazDarkOptionsFrame
-  Height = 478
+  Height = 526
   Width = 480
-  ClientHeight = 478
+  ClientHeight = 526
   ClientWidth = 480
   TabOrder = 0
   object AppearanceLabel: TLabel
@@ -149,7 +149,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     OnChange = SelectionChanged
     TabOrder = 9
   end
-  object StyleFileDialogs: TCheckBox
+  object MatchMenuBar: TCheckBox
     AnchorSideLeft.Control = OptionsLabel
     AnchorSideTop.Control = HideMenuDivider
     AnchorSideTop.Side = asrBottom
@@ -157,21 +157,45 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     Top = 336
     AutoSize = True
     BorderSpacing.Top = 4
-    Caption = 'Apply LazDark to Open, Save and folder dialogs'
+    Caption = 'Use the status bar fill color for the main menu bar'
     OnChange = SelectionChanged
     TabOrder = 10
+  end
+  object NoStatusBarFill: TCheckBox
+    AnchorSideLeft.Control = OptionsLabel
+    AnchorSideTop.Control = MatchMenuBar
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 360
+    AutoSize = True
+    BorderSpacing.Top = 4
+    Caption = 'No status bar fill (show parent background)'
+    OnChange = SelectionChanged
+    TabOrder = 11
+  end
+  object StyleFileDialogs: TCheckBox
+    AnchorSideLeft.Control = OptionsLabel
+    AnchorSideTop.Control = NoStatusBarFill
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 384
+    AutoSize = True
+    BorderSpacing.Top = 4
+    Caption = 'Apply LazDark to Open, Save and folder dialogs'
+    OnChange = SelectionChanged
+    TabOrder = 12
   end
   object LightGridDots: TCheckBox
     AnchorSideLeft.Control = OptionsLabel
     AnchorSideTop.Control = StyleFileDialogs
     AnchorSideTop.Side = asrBottom
     Left = 12
-    Top = 360
+    Top = 408
     AutoSize = True
     BorderSpacing.Top = 4
     Caption = 'Lighter form designer grid dots'
     OnChange = SelectionChanged
-    TabOrder = 11
+    TabOrder = 13
   end
   object SchemeLabel: TLabel
     AnchorSideLeft.Control = RendererBox
@@ -181,7 +205,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AnchorSideRight.Side = asrBottom
     Anchors = [akTop, akLeft, akRight]
     Left = 12
-    Top = 400
+    Top = 448
     Width = 456
     BorderSpacing.Top = 16
     BorderSpacing.Right = 12
@@ -193,11 +217,11 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AnchorSideTop.Control = SchemeLabel
     AnchorSideTop.Side = asrBottom
     Left = 12
-    Top = 442
+    Top = 490
     BorderSpacing.Top = 8
     AutoSize = True
     Caption = 'Editor &colors...'
     OnClick = OpenColors
-    TabOrder = 12
+    TabOrder = 14
   end
 end

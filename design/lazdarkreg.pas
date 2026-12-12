@@ -24,7 +24,7 @@ type
     ColorsButton, WindowsButton, ClassicButton: TButton;
     OptionsLabel: TLabel;
     TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
-    HideMenuDivider, StyleFileDialogs, LightGridDots: TCheckBox;
+    HideMenuDivider, StyleFileDialogs, MatchMenuBar, NoStatusBarFill, LightGridDots: TCheckBox;
     procedure ChoosePreset(Sender: TObject);
     procedure OpenColors(Sender: TObject);
     procedure SelectionChanged(Sender: TObject);
@@ -45,7 +45,8 @@ const
   ModeNames: array[TDarkMode] of string = ('System', 'Light', 'Dark');
   RendererNames: array[TIDERenderer] of string = ('Default', 'Native', 'Win32');
   OptionKeys: array[TDarkOption] of string = ('TabAccent', 'EditAccent',
-    'RoundedTools', 'FlatBevels', 'OriginalColors', 'HideMenuDivider', 'StyleFileDialogs');
+    'RoundedTools', 'FlatBevels', 'OriginalColors', 'HideMenuDivider', 'StyleFileDialogs',
+    'MatchMenuBar', 'NoStatusBarFill');
 
 var
   ModeCommands: array[TDarkMode] of TIDEMenuCommand;
@@ -174,6 +175,8 @@ begin
   FChecks[doOriginalColors] := OriginalColors;
   FChecks[doHideMenuDivider] := HideMenuDivider;
   FChecks[doStyleFileDialogs] := StyleFileDialogs;
+  FChecks[doMatchMenuBar] := MatchMenuBar;
+  FChecks[doNoStatusBarFill] := NoStatusBarFill;
   AppearanceBox.Clear;
   RendererBox.Clear;
   for M in TDarkMode do AppearanceBox.Items.Add(ModeNames[M]);
@@ -251,6 +254,11 @@ begin
     end;
 end;
 
+procedure OpenLazDarkOptions(Sender: TObject);
+begin
+  LazarusIDE.DoOpenIDEOptions(TLazDarkOptionsFrame);
+end;
+
 function Choice(Parent: TIDEMenuSection; const Name, Caption: string): TIDEMenuCommand;
 begin
   Result := RegisterIDEMenuCommand(Parent, Name, Caption, nil, @ChooseSetting);
@@ -260,7 +268,7 @@ end;
 
 procedure Register;
 var
-  Root, Renderers: TIDEMenuSection;
+  Root, RendererSection, Renderers: TIDEMenuSection;
   M: TDarkMode;
   R: TIDERenderer;
 begin
@@ -272,11 +280,13 @@ begin
   Root := RegisterIDESubMenu(itmSecondaryTools, 'LazDarkIDE', 'LazDark');
   for M in TDarkMode do
     ModeCommands[M] := Choice(Root, 'LazDarkMode' + ModeNames[M], ModeNames[M]);
-  Renderers := RegisterIDESubMenu(Root, 'LazDarkRenderer', 'Renderer');
+  RendererSection := RegisterIDEMenuSection(Root, 'LazDarkRendererSection');
+  Renderers := RegisterIDESubMenu(RendererSection, 'LazDarkRenderer', 'Renderer');
   for R := Low(TIDERenderer) to High(TIDERenderer) do
     RendererCommands[R] := Choice(Renderers, 'LazDarkRenderer' + RendererNames[R],
       RendererNames[R]);
   RegisterIDEMenuCommand(Root, 'LazDarkEditorColors', 'Editor colors...', nil, @EditorColors);
+  RegisterIDEMenuCommand(Root, 'LazDarkOptions', 'LazDark options...', nil, @OpenLazDarkOptions);
   try
     ReadSettings;
   except

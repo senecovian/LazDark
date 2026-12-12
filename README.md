@@ -18,7 +18,7 @@ Keep the source folder where Lazarus can find it. For applications, enable **Com
 2. Open [design/lazdarkdsgn.lpk](design/lazdarkdsgn.lpk) and choose **Use > Install**. Let Lazarus rebuild and restart.
 3. Open **Tools > Options > Environment > LazDark**. Choose **System**, **Light** or **Dark** and click **Apply**.
 
-Use **Tools > LazDark** to switch modes quickly. To reset the IDE settings, close Lazarus and rename `lazdark.ini` in its configuration directory.
+Use **Tools > LazDark** to switch modes or open **LazDark options...**. To reset the IDE settings, close Lazarus and rename `lazdark.ini` in its configuration directory.
 
 To remove the gray line under the main menu, check **Hide line below the menu bar**.
 
@@ -98,6 +98,8 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 | `doFlatBevels` | Flattens raised and inset borders. |
 | `doOriginalColors` | Uses the original LazDark palette. |
 | `doHideMenuDivider` | Hides the gray line below the menu bar. |
+| `doMatchMenuBar` | Gives the main menu bar the status bar color (`#2C2C2C`). Popup menus keep their usual color. |
+| `doNoStatusBarFill` | Shows the parent background behind the status bar text and resize grip. The menu bar color stays independent. |
 | `doStyleFileDialogs` | Applies LazDark to controls in modern Open, Save and folder dialogs. By default, Windows styles these dialogs. |
 
 To hide the tab line in the IDE, clear **Accent stripe on the selected tab**. In an application, clear **VisualOptions > doTabAccent** or call

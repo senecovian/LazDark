@@ -395,28 +395,50 @@ begin
   end;
 end;
 
+procedure DrawStatusGrip(DC: HDC; const Bounds: TRect; Dpi: UINT);
+var
+  Row, Col, X, Y, Dot: Integer;
+  R: TRect;
+begin
+  { Anchor the six dots to the corner regardless of the status bar height. }
+  Dot := MulDiv(2, Dpi, 96);
+  SetBkColor(DC, DisabledText);
+  for Row := 0 to 2 do
+  begin
+    Y := Bounds.Bottom - MulDiv(2 + Row * 3, Dpi, 96);
+    for Col := 0 to 2 - Row do
+    begin
+      X := Bounds.Right - MulDiv(2 + Col * 3, Dpi, 96);
+      R := Rect(X - Dot, Y - Dot, X, Y);
+      ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @R, nil, 0, nil);
+    end;
+  end;
+end;
+
 procedure DrawStatus(Wnd: HWND; Bar: TStatusBar; DC: HDC);
 const
   AlignFlags: array[TAlignment] of UINT = (DT_LEFT, DT_RIGHT, DT_CENTER);
 var
   Bounds, R: TRect;
   I, Index, Pad: Integer;
-  Flags: UINT;
+  Flags, Dpi: UINT;
   Text: UnicodeString;
   Panel: TStatusPanel;
 begin
   GetClientRect(Wnd, Bounds);
-  { Windows paints the grip on #2C2C2C but ignores SB_SETBKCOLOR for the
-    themed body. Give both parts the same background. }
-  SetBkColor(DC, $2C2C2C);
-  ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @Bounds, nil, 0, nil);
-  Pad := Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Win32Int.GetDpiForWindow(Wnd));
+  if doNoStatusBarFill in GetVisualOptions then
+    ThemeServices.DrawParentBackground(Wnd, DC, nil, False, @Bounds)
+  else
+  begin
+    SetBkColor(DC, StatusBarColor);
+    ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @Bounds, nil, 0, nil);
+  end;
+  Dpi := Win32Int.GetDpiForWindow(Wnd);
+  Pad := Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Dpi);
   if GetWindowLong(Wnd, GWL_STYLE) and SBARS_SIZEGRIP <> 0 then
   begin
-    R := Bounds;
-    R.Left := R.Right - R.Height;
-    ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(tsGripper), R);
-    Bounds.Right := R.Left;
+    DrawStatusGrip(DC, Bounds, Dpi);
+    Dec(Bounds.Right, Bounds.Height);
   end;
   Flags := DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS;
   if Bar.UseRightToLeftReading then Flags := Flags or DT_RTLREADING;

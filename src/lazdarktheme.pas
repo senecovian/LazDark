@@ -10,6 +10,7 @@ uses Windows, Graphics, Themes, Win32Themes, LazVersion;
 
 const
   Surface = $202020;
+  StatusBarColor = $2C2C2C;
   HotEdge = $9B9B9B;
   DisabledEdge = $484848;
   Accent = $FFCD60;
@@ -90,7 +91,10 @@ function DarkColor(Index: Integer; out Color: DWORD): Boolean;
 begin
   Result := True;
   case Index of
-    COLOR_FORM, COLOR_BTNFACE, COLOR_MENU, COLOR_MENUBAR, COLOR_3DLIGHT,
+    COLOR_MENUBAR:
+      if doMatchMenuBar in GetVisualOptions then Color := StatusBarColor
+      else Color := Surface;
+    COLOR_FORM, COLOR_BTNFACE, COLOR_MENU, COLOR_3DLIGHT,
     COLOR_APPWORKSPACE, COLOR_SCROLLBAR: Color := Surface;
     COLOR_WINDOW, COLOR_INFOBK: Color := FieldColor;
     COLOR_WINDOWTEXT, COLOR_BTNTEXT, COLOR_INFOTEXT, COLOR_MENUTEXT,
@@ -109,12 +113,16 @@ end;
 function DarkBrush(Index: Integer): HBRUSH;
 var
   Color: DWORD;
+  VariantIndex: Boolean;
 begin
   Result := 0;
   if not DarkColor(Index, Color) then Exit;
-  if Brushes[OriginalColors, Index] = 0 then
-    Brushes[OriginalColors, Index] := CreateSolidBrush(Color);
-  Result := Brushes[OriginalColors, Index];
+  { The menu bar has two colors independent of the selected palette. }
+  if Index = COLOR_MENUBAR then VariantIndex := Color = StatusBarColor
+  else VariantIndex := OriginalColors;
+  if Brushes[VariantIndex, Index] = 0 then
+    Brushes[VariantIndex, Index] := CreateSolidBrush(Color);
+  Result := Brushes[VariantIndex, Index];
 end;
 
 function OwnsBrush(Handle: HGDIOBJ): Boolean;
@@ -417,7 +425,9 @@ begin
       if Details.Part = MENU_BARITEM then
         case Details.State of
           MBI_HOT: Fill := COLOR_MENUHILIGHT;
-          MBI_PUSHED: Fill := COLOR_WINDOW;
+          MBI_PUSHED:
+            if doMatchMenuBar in GetVisualOptions then Fill := COLOR_MENUHILIGHT
+            else Fill := COLOR_WINDOW;
         end;
       Windows.FillRect(DC, Bounds, DarkBrush(Fill));
       Exit;

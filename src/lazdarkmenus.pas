@@ -215,7 +215,7 @@ begin
         Windows.OffsetRect(Item, -Bounds.Left, -Bounds.Top);
         ExcludeClipRect(DC, Item.Left, Item.Top, Item.Right, Item.Bottom);
       end;
-    Windows.FillRect(DC, Info.rcBar, DarkBrush(COLOR_MENU));
+    Windows.FillRect(DC, Info.rcBar, DarkBrush(COLOR_MENUBAR));
   finally
     RestoreDC(DC, Saved);
   end;
@@ -235,8 +235,11 @@ begin
   R := Draw.rcItem;
   Bar := Item.IsInMenuBar;
   Hot := Draw.itemState and (ODS_SELECTED or ODS_HOTLIGHT) <> 0;
-  if Bar and (Draw.itemState and ODS_SELECTED <> 0) then Fill := COLOR_WINDOW
-  else if Hot and Item.Enabled then Fill := COLOR_MENUHILIGHT else Fill := COLOR_MENU;
+  if Bar and (Draw.itemState and ODS_SELECTED <> 0) and
+    not (doMatchMenuBar in GetVisualOptions) then Fill := COLOR_WINDOW
+  else if Hot and Item.Enabled then Fill := COLOR_MENUHILIGHT
+  else if Bar then Fill := COLOR_MENUBAR
+  else Fill := COLOR_MENU;
   Windows.FillRect(DC, R, DarkBrush(Fill));
   Pad := Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Dpi) * 2;
   Gutter := Win32Int.GetSystemMetricsForDpi(SM_CXMENUCHECK, Dpi) + 2 * Pad;
