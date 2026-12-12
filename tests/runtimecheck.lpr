@@ -102,6 +102,9 @@ begin
     Hot := GetPixel(DC, 6, 3);
     Check((Hot <> Normal) and (GetGValue(Hot) < 128) and (GetPixel(DC, 18, 3) = Normal),
       'Dock hover color or clip bounds incorrect');
+    Bounds := Rect(0, 0, 80, 20);
+    ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(tmBarBackgroundActive), Bounds);
+    Check(GetGValue(GetPixel(DC, 60, 10)) < 128, 'Light designer menu bar');
   finally
     Image.Free;
   end;
@@ -384,11 +387,23 @@ var
   MenuStep: Integer;
   MenuFailure: string;
 
+function MenuBackground(Menu: HMENU): HBRUSH;
+var
+  Info: Windows.TMenuInfo;
+begin
+  Info := Default(Windows.TMenuInfo);
+  Info.cbSize := SizeOf(Info);
+  Info.fMask := MIM_BACKGROUND;
+  Check(GetMenuInfo(Menu, @Info), 'Could not read popup background');
+  Result := Info.hbrBack;
+end;
+
 function MenuWindow(Menu: HMENU; Index: Integer; out R: TRect): HWND;
 var
   P: TPoint;
 begin
   Check(GetMenuItemRect(0, Menu, Index, @R), 'Popup row not found');
+  Check(MenuBackground(Menu) <> 0, 'Popup still uses the default background');
   P := R.CenterPoint;
   Result := WindowFromPoint(P);
   Check((GetWindowThreadProcessId(Result, nil) = GetCurrentThreadId) and
@@ -468,6 +483,8 @@ begin
   end;
   Check(MenuFailure = '', MenuFailure);
   Check(MenuStep = 3, 'Popup closed before the child opened');
+  Check((MenuBackground(MainWindow.DialogMenu.Handle) = 0) and
+    (MenuBackground(MainWindow.AppearanceItem.Handle) = 0), 'Popup brush was not restored');
   WriteLn('PASS  Submenu arrow, keyboard highlight and child popup');
 end;
 

@@ -151,8 +151,8 @@ begin
   end;
 end;
 
-{ Common dialogs and native popup menus do not publish an LCL WinControl.
-  Observe only their initial show on the creating GUI thread. }
+{ Install menu painting before Windows captures the opening animation.
+  The show notifications also cover reused popup windows. }
 function BeforeMessage(Code: Integer; W: WPARAM; L: LPARAM): LRESULT; stdcall;
 var
   Event: PCWPStruct;
@@ -160,7 +160,10 @@ begin
   if (Code = HC_ACTION) and DarkActive then
   begin
     Event := PCWPStruct(L);
-    if ((Event^.message = WM_SHOWWINDOW) and (Event^.wParam <> 0)) or
+    if (Event^.message = WM_CREATE) and
+      (GetClassLongW(Event^.hwnd, GCW_ATOM) = MenuAtom) then
+      StylePopup(Event^.hwnd)
+    else if ((Event^.message = WM_SHOWWINDOW) and (Event^.wParam <> 0)) or
        ((Event^.message = WM_WINDOWPOSCHANGING) and (Event^.lParam <> 0) and
         (PWindowPos(Event^.lParam)^.flags and SWP_SHOWWINDOW <> 0)) then
       RefreshPopup(Event^.hwnd);

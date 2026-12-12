@@ -405,6 +405,20 @@ var
 begin
   if DarkActive and ThemesEnabled then
   begin
+    { The Lazarus menu designer draws its bar through theme services. }
+    if (Details.Element = teMenu) and (Details.Part in [MENU_BARBACKGROUND, MENU_BARITEM]) then
+    begin
+      Bounds := R;
+      if Assigned(ClipRect) and not IntersectRect(Bounds, R, ClipRect^) then Exit;
+      Fill := COLOR_MENUBAR;
+      if Details.Part = MENU_BARITEM then
+        case Details.State of
+          MBI_HOT: Fill := COLOR_MENUHILIGHT;
+          MBI_PUSHED: Fill := COLOR_WINDOW;
+        end;
+      Windows.FillRect(DC, Bounds, DarkBrush(Fill));
+      Exit;
+    end;
     if (Details.Element = teWindow) and (Details.Part in
       [WP_CLOSEBUTTON, WP_SMALLCLOSEBUTTON, WP_MDICLOSEBUTTON, WP_MINBUTTON,
        WP_MDIMINBUTTON, WP_MAXBUTTON, WP_RESTOREBUTTON, WP_MDIRESTOREBUTTON,
@@ -513,7 +527,9 @@ begin
   if Saved = 0 then Exit;
   try
     SetBkMode(DC, TRANSPARENT);
-    if IsDisabled(Details) then SetTextColor(DC, DisabledText)
+    if IsDisabled(Details) or ((Details.Element = teMenu) and
+      (Details.Part = MENU_BARITEM) and (Details.State in [MBI_DISABLED..MBI_DISABLEDPUSHED])) then
+      SetTextColor(DC, DisabledText)
     else if (Details.Element = teHeader) or
       ((Details.Element = teToolBar) and (Details.State = TS_NORMAL)) then SetTextColor(DC, ItemText)
     else SetTextColor(DC, Foreground);

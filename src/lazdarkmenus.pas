@@ -10,6 +10,7 @@ uses Windows, Menus;
 
 function PaintMenuItem(Wnd: HWND; Menu: TMenu; L: LPARAM): Boolean;
 procedure StylePopup(Wnd: HWND);
+procedure UpdatePopupBackground(Msg: UINT; Menu: HMENU; L: LPARAM);
 procedure PaintMenuDivider(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
 
 implementation
@@ -56,11 +57,43 @@ begin
   end;
 end;
 
-procedure DrawPopupFrame(Wnd: HWND; DC: HDC);
+procedure UpdatePopupBackground(Msg: UINT; Menu: HMENU; L: LPARAM);
+var
+  Info: Windows.TMenuInfo;
+  I: Integer;
+  Item: Windows.TMenuItemInfoW;
+begin
+  Info := Default(Windows.TMenuInfo);
+  Info.cbSize := SizeOf(Info);
+  Info.fMask := MIM_BACKGROUND;
+  if not GetMenuInfo(Menu, @Info) then Exit;
+  if Msg = WM_UNINITMENUPOPUP then
+  begin
+    if not OwnsBrush(Info.hbrBack) then Exit;
+    Info.hbrBack := 0;
+  end
+  else
+  begin
+    { USER32 fills the gaps around owner-drawn rows before WM_DRAWITEM.
+      Leave system menus, native text and application brushes alone. }
+    if not DarkActive or (HiWord(L) <> 0) or (Info.hbrBack <> 0) then Exit;
+    Item := Default(Windows.TMenuItemInfoW);
+    Item.cbSize := SizeOf(Item);
+    Item.fMask := MIIM_FTYPE;
+    for I := 0 to GetMenuItemCount(Menu) - 1 do
+      if not GetMenuItemInfoW(Menu, I, True, @Item) or
+        (Item.fType and (MFT_OWNERDRAW or MFT_SEPARATOR) = 0) then Exit;
+    Info.hbrBack := DarkBrush(COLOR_MENU);
+  end;
+  SetMenuInfo(Menu, @Info);
+end;
+
+function DrawPopupFrame(Wnd: HWND; DC: HDC): Boolean;
 var
   Info: TWindowInfo;
   Saved: Integer;
 begin
+  Result := False;
   Info := Default(TWindowInfo);
   Info.cbSize := SizeOf(Info);
   if not GetWindowInfo(Wnd, @Info) then Exit;
@@ -74,6 +107,7 @@ begin
       ExcludeClipRect(DC, rcClient.Left, rcClient.Top, rcClient.Right, rcClient.Bottom);
       Windows.FillRect(DC, rcWindow, DarkBrush(COLOR_MENU));
       Windows.FrameRect(DC, rcWindow, DarkBrush(COLOR_BTNSHADOW));
+      Result := True;
     end;
   finally
     RestoreDC(DC, Saved);
@@ -107,6 +141,16 @@ var
   Previous: PArrowList;
 begin
   if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkMenus.PopupProc, ID);
+  if DarkActive and (Msg = WM_NCPAINT) then
+  begin
+    DC := GetWindowDC(Wnd);
+    if DC <> 0 then
+    try
+      if DrawPopupFrame(Wnd, DC) then Exit(0);
+    finally
+      ReleaseDC(Wnd, DC);
+    end;
+  end;
   { Selection, scrolling and opening a submenu can all draw rows outside
     WM_PAINT. Collect only synchronous draw requests for this popup. }
   Previous := PendingArrows;
@@ -132,17 +176,7 @@ begin
     end;
   end;
   if (Msg = WM_PRINT) and (L and PRF_NONCLIENT <> 0) then
-    DrawPopupFrame(Wnd, HDC(W))
-  else if Msg = WM_NCPAINT then
-  begin
-    DC := GetWindowDC(Wnd);
-    if DC <> 0 then
-    try
-      DrawPopupFrame(Wnd, DC);
-    finally
-      ReleaseDC(Wnd, DC);
-    end;
-  end;
+    DrawPopupFrame(Wnd, HDC(W));
 end;
 
 procedure StylePopup(Wnd: HWND);

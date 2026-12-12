@@ -39,6 +39,8 @@ begin
   else if DarkActive and (Msg = WM_DRAWITEM) and (W = 0) and
     PaintMenuItem(Wnd, nil, L) then Exit(1);
   Result := NextSubclass(Wnd, Msg, W, L);
+  if (Msg = WM_INITMENUPOPUP) or (Msg = WM_UNINITMENUPOPUP) then
+    UpdatePopupBackground(Msg, HMENU(W), L);
   if Assigned(AppearanceChanged) and
     ((Msg = WM_SETTINGCHANGE) or (Msg = WM_THEMECHANGED) or
      (Msg = WM_SYSCOLORCHANGE)) then AppearanceChanged();
@@ -307,6 +309,8 @@ begin
     end;
   end;
   Result := NextSubclass(Wnd, Msg, W, L);
+  if (Msg = WM_INITMENUPOPUP) or (Msg = WM_UNINITMENUPOPUP) then
+    UpdatePopupBackground(Msg, HMENU(W), L);
   if not DarkActive then Exit;
   if Scrolling and IsWindow(Wnd) then PaintEdges(Wnd, Msg, W, L, Standalone, Border, Edit);
   if ((Msg = WM_NCPAINT) or (Msg = WM_NCACTIVATE) or (Msg = WM_PRINT)) and
