@@ -304,9 +304,12 @@ begin
     begin
       if Details.State = TS_DISABLED then Glyph := DarkBrush(COLOR_GRAYTEXT)
       else Glyph := DarkBrush(COLOR_BTNTEXT);
+      if (R.Width < 3) or (R.Height < 2) then Exit;
       Half := MulDiv(3, Dpi, 96);
-      X := (R.Left + R.Right) div 2;
-      Y := (R.Top + R.Bottom - Half) div 2;
+      if Half > (R.Width - 1) div 2 then Half := (R.Width - 1) div 2;
+      if Half >= R.Height then Half := R.Height - 1;
+      X := R.Left + (R.Width - 1) div 2;
+      Y := R.Top + (R.Height - Half - 1) div 2;
       for I := 0 to Half do
       begin
         Line := Types.Rect(X - Half + I, Y + I, X + Half - I + 1, Y + I + 1);
@@ -418,8 +421,15 @@ begin
       end;
       Exit;
     end;
-    if (Details.Element = teToolBar) and (Details.Part in
-      [TP_BUTTON, TP_DROPDOWNBUTTON, TP_SPLITBUTTON, TP_SPLITBUTTONDROPDOWN]) then
+    { Lazarus paints the arrow separately for both dropdown styles. The
+      native dark split part can return success with only a solid strip. }
+    if (Details.Element = teToolBar) and
+      (Details.Part in [TP_SPLITBUTTON, TP_SPLITBUTTONDROPDOWN]) then
+    begin
+      DrawToolButton(DC, Details, R, ClipRect);
+      Exit;
+    end;
+    if (Details.Element = teToolBar) and (Details.Part in [TP_BUTTON, TP_DROPDOWNBUTTON]) then
     begin
       ThemeHandle := ElementTheme(DC, teToolBar);
       if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC, Details.Part,
