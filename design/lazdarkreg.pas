@@ -24,7 +24,7 @@ type
     ColorsButton, WindowsButton, ClassicButton: TButton;
     OptionsLabel: TLabel;
     TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
-    HideMenuDivider: TCheckBox;
+    HideMenuDivider, LightGridDots: TCheckBox;
     procedure ChoosePreset(Sender: TObject);
     procedure OpenColors(Sender: TObject);
     procedure SelectionChanged(Sender: TObject);
@@ -70,6 +70,7 @@ begin
   if not FileExists(SettingsFile) then Exit;
   Config := TMemIniFile.Create(SettingsFile);
   try
+    LightDesignerGrid := Config.ReadBool('IDE', 'LightDesignerGrid', True);
     Value := Config.ReadString('IDE', 'Mode', '');
     for M in TDarkMode do
       if SameText(Value, ModeNames[M]) then IDEMode := M;
@@ -93,6 +94,7 @@ begin
   Config := TMemIniFile.Create(SettingsFile);
   try
     Config.WriteString('IDE', 'Mode', ModeNames[IDEMode]);
+    Config.WriteBool('IDE', 'LightDesignerGrid', LightDesignerGrid);
     Config.WriteString('IDE', 'Renderer', RendererNames[IDERenderer]);
     for Option in TDarkOption do
       Config.WriteBool('VisualOptions', OptionKeys[Option], Option in IDEVisualOptions);
@@ -114,13 +116,23 @@ begin
     RendererCommands[R].Checked := R = IDERenderer;
 end;
 
-procedure ChangeSettings(Mode: TDarkMode; Renderer: TIDERenderer; Options: TDarkOptions);
+procedure ChangeSettings(Mode: TDarkMode; Renderer: TIDERenderer; Options: TDarkOptions;
+  LightGrid: Boolean);
 begin
-  if (Mode = IDEMode) and (Renderer = IDERenderer) and (Options = IDEVisualOptions) then Exit;
-  IDEVisualOptions := Options;
-  IDEMode := Mode;
-  IDERenderer := Renderer;
-  ApplySettings;
+  if (Mode = IDEMode) and (Renderer = IDERenderer) and (Options = IDEVisualOptions) then
+  begin
+    if LightGrid = LightDesignerGrid then Exit;
+    LightDesignerGrid := LightGrid;
+    if LazDark.IsDark then RefreshWindows;
+  end
+  else
+  begin
+    LightDesignerGrid := LightGrid;
+    IDEVisualOptions := Options;
+    IDEMode := Mode;
+    IDERenderer := Renderer;
+    ApplySettings;
+  end;
   try
     SaveSettings;
   except
@@ -134,9 +146,9 @@ var
   R: TIDERenderer;
 begin
   for M in TDarkMode do
-    if Sender = ModeCommands[M] then ChangeSettings(M, IDERenderer, IDEVisualOptions);
+    if Sender = ModeCommands[M] then ChangeSettings(M, IDERenderer, IDEVisualOptions, LightDesignerGrid);
   for R := Low(TIDERenderer) to High(TIDERenderer) do
-    if Sender = RendererCommands[R] then ChangeSettings(IDEMode, R, IDEVisualOptions);
+    if Sender = RendererCommands[R] then ChangeSettings(IDEMode, R, IDEVisualOptions, LightDesignerGrid);
 end;
 
 function TLazDarkOptionsFrame.GetTitle: string;
@@ -175,6 +187,7 @@ begin
   AppearanceBox.ItemIndex := Ord(IDEMode) - Ord(Low(TDarkMode));
   RendererBox.ItemIndex := Ord(IDERenderer) - Ord(Low(TIDERenderer));
   DisplayOptions(IDEVisualOptions);
+  LightGridDots.Checked := LightDesignerGrid;
 end;
 
 procedure TLazDarkOptionsFrame.DisplayOptions(Options: TDarkOptions);
@@ -211,7 +224,7 @@ begin
   for Option in TDarkOption do
     if FChecks[Option].Checked then Include(Options, Option);
   ChangeSettings(TDarkMode(AppearanceBox.ItemIndex + Ord(Low(TDarkMode))),
-    TIDERenderer(RendererBox.ItemIndex + Ord(Low(TIDERenderer))), Options);
+    TIDERenderer(RendererBox.ItemIndex + Ord(Low(TIDERenderer))), Options, LightGridDots.Checked);
 end;
 
 procedure TLazDarkOptionsFrame.OpenColors(Sender: TObject);
@@ -253,6 +266,7 @@ begin
   RegisterComponents('LazDark', [TLazDark]);
   if (LazarusIDE = nil) or (itmSecondaryTools = nil) or not LazDark.IsSupported then Exit;
   StyleDesigner := True;
+  LightDesignerGrid := True;
   RegisterIDEOptionsEditor(GroupEnvironment, TLazDarkOptionsFrame, 1000);
   Root := RegisterIDESubMenu(itmSecondaryTools, 'LazDarkIDE', 'LazDark');
   for M in TDarkMode do

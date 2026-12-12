@@ -13,6 +13,7 @@ type
 
 var
   StyleDesigner: Boolean;
+  LightDesignerGrid: Boolean = False;
 
 threadvar
   PaintingDesignerControl: TCustomControl;

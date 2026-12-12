@@ -78,6 +78,7 @@ type
     function DeleteObject(GDIObject: HGDIOBJ): Boolean; override;
     function Polygon(DC: HDC; Points: PPoint; NumPts: Integer; Winding: Boolean): Boolean; override;
     function FrameRect(DC: HDC; const ARect: TRect; hBr: HBRUSH): Integer; override;
+    procedure DrawGrid(DC: HDC; const R: TRect; DX, DY: Integer); override;
     function DrawEdge(DC: HDC; var Rect: TRect; Edge, GrfFlags: Cardinal): Boolean; override;
     function SetProp(Handle: HWND; Str: PChar; Data: Pointer): Boolean; override;
     function RemoveProp(Handle: HWND; Str: PChar): THandle; override;
@@ -374,6 +375,34 @@ begin
   if not DarkActive or (PaintingDesignerControl = nil) then Exit;
   Result := PaintingDesignerControl.Canvas;
   if not Result.HandleAllocated or (Result.Handle <> DC) then Result := nil;
+end;
+
+procedure TDarkWidgetSet.DrawGrid(DC: HDC; const R: TRect; DX, DY: Integer);
+var
+  Info: Windows.TLogPen;
+  GridPen, OldPen: HPEN;
+begin
+  { The IDE defaults to black dots. Respect other designer grid colors. }
+  if not LightDesignerGrid or not DarkActive or
+    (Windows.GetObject(GetCurrentObject(DC, OBJ_PEN), SizeOf(Info), @Info) <> SizeOf(Info)) or
+    (Info.lopnColor <> 0) then
+  begin
+    inherited;
+    Exit;
+  end;
+  GridPen := Windows.CreatePen(PS_SOLID, 1, $585858);
+  if GridPen = 0 then
+  begin
+    inherited;
+    Exit;
+  end;
+  OldPen := Windows.SelectObject(DC, GridPen);
+  try
+    inherited;
+  finally
+    if OldPen <> 0 then Windows.SelectObject(DC, OldPen);
+    Windows.DeleteObject(GridPen);
+  end;
 end;
 
 function TDarkWidgetSet.FrameRect(DC: HDC; const ARect: TRect; hBr: HBRUSH): Integer;

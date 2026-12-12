@@ -1,7 +1,7 @@
 object LazDarkOptionsFrame: TLazDarkOptionsFrame
-  Height = 430
+  Height = 454
   Width = 480
-  ClientHeight = 430
+  ClientHeight = 454
   ClientWidth = 480
   TabOrder = 0
   object AppearanceLabel: TLabel
@@ -149,15 +149,27 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     OnChange = SelectionChanged
     TabOrder = 9
   end
+  object LightGridDots: TCheckBox
+    AnchorSideLeft.Control = OptionsLabel
+    AnchorSideTop.Control = HideMenuDivider
+    AnchorSideTop.Side = asrBottom
+    Left = 12
+    Top = 336
+    AutoSize = True
+    BorderSpacing.Top = 4
+    Caption = 'Lighter form designer grid dots'
+    OnChange = SelectionChanged
+    TabOrder = 10
+  end
   object SchemeLabel: TLabel
     AnchorSideLeft.Control = RendererBox
-    AnchorSideTop.Control = HideMenuDivider
+    AnchorSideTop.Control = LightGridDots
     AnchorSideTop.Side = asrBottom
     AnchorSideRight.Control = Owner
     AnchorSideRight.Side = asrBottom
     Anchors = [akTop, akLeft, akRight]
     Left = 12
-    Top = 352
+    Top = 376
     Width = 456
     BorderSpacing.Top = 16
     BorderSpacing.Right = 12
@@ -169,11 +181,11 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AnchorSideTop.Control = SchemeLabel
     AnchorSideTop.Side = asrBottom
     Left = 12
-    Top = 394
+    Top = 418
     BorderSpacing.Top = 8
     AutoSize = True
     Caption = 'Editor &colors...'
     OnClick = OpenColors
-    TabOrder = 10
+    TabOrder = 11
   end
 end
