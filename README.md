@@ -71,6 +71,7 @@ The [LazDark editor scheme](editor/LazDark.xml) works independently of the IDE p
 For a custom Lazarus configuration directory, run `editor\install.bat "D:\Lazarus Config"` from the repository root.
 
 ![Showcase source in the Lazarus IDE with the LazDark editor scheme](docs/editor.png)
+![Showcase form in the Lazarus IDE with the LazDark editor scheme](docs/editor-form.png)
 
 ## Renderers
 
