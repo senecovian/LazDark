@@ -6,6 +6,8 @@ unit LazDarkPaint;
 
 interface
 
+{$IFDEF LCLWin32}
+
 uses Windows, Controls;
 
 function HandleDarkMessage(Wnd: HWND; Control: TWinControl; Msg: UINT;
@@ -13,7 +15,11 @@ function HandleDarkMessage(Wnd: HWND; Control: TWinControl; Msg: UINT;
 procedure StyleIndicator(Wnd: HWND; Enable: Boolean);
 procedure StyleUpDown(Wnd: HWND; Enable: Boolean);
 
+{$ENDIF}
+
 implementation
+
+{$IFDEF LCLWin32}
 
 uses Classes, Forms, ComCtrls, CommCtrl, Graphics, Themes, Win32Int, Win32WSComCtrls,
   LazUTF8, LazDarkTheme, LazDarkMenus, LazDarkNative, LazDark;
@@ -629,5 +635,7 @@ begin
       end;
   end;
 end;
+
+{$ENDIF}
 
 end.

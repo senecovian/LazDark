@@ -6,6 +6,8 @@ unit LazDarkNative;
 
 interface
 
+{$IFDEF LCLWin32}
+
 uses Windows, CommCtrl, Graphics;
 
 type
@@ -31,7 +33,11 @@ procedure SetCaptionDark(Wnd: HWND; Dark: Boolean);
 procedure SetPopupBorder(Wnd: HWND; Dark: Boolean; Color: COLORREF);
 procedure StyleWindow(Wnd: HWND; Style: TWindowStyle; Dark: Boolean);
 
+{$ENDIF}
+
 implementation
+
+{$IFDEF LCLWin32}
 
 uses UxTheme, LCLProc;
 
@@ -300,4 +306,6 @@ end;
 initialization
   { With Interfaces first the application can outlive this unit's finalization. }
   RegisterInterfaceFinalizationHandler(@ReleaseSupport);
+{$ENDIF}
+
 end.

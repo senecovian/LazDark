@@ -6,6 +6,8 @@ unit LazDarkTheme;
 
 interface
 
+{$IFDEF LCLWin32}
+
 uses Windows, Graphics, Themes, Win32Themes, LazVersion;
 
 const
@@ -54,7 +56,11 @@ function OwnsBrush(Handle: HGDIOBJ): Boolean;
 procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
   Color: COLORREF; Size: Integer);
 
+{$ENDIF}
+
 implementation
+
+{$IFDEF LCLWin32}
 
 uses Types, LCLType, LCLProc, Win32Int, LazUTF8, UxTheme, LazDarkNative, LazDark, Math;
 
@@ -658,4 +664,6 @@ end;
 initialization
   SelectColors(False);
   RegisterInterfaceFinalizationHandler(@ReleaseBrushes);
+{$ENDIF}
+
 end.

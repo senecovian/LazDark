@@ -6,6 +6,8 @@ unit LazDarkMenus;
 
 interface
 
+{$IFDEF LCLWin32}
+
 uses Windows, Menus;
 
 function PaintMenuItem(Wnd: HWND; Menu: TMenu; L: LPARAM): Boolean;
@@ -13,7 +15,11 @@ procedure StylePopup(Wnd: HWND);
 procedure UpdatePopupBackground(Msg: UINT; Menu: HMENU; L: LPARAM);
 procedure PaintMenuDivider(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
 
+{$ENDIF}
+
 implementation
+
+{$IFDEF LCLWin32}
 
 uses Forms, Graphics, LCLProc, LazUTF8, Win32Int, Win32WSMenus,
   LazDarkTheme, LazDarkNative, LazDark;
@@ -369,5 +375,7 @@ begin
     Font.Free;
   end;
 end;
+
+{$ENDIF}
 
 end.

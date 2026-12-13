@@ -6,6 +6,8 @@ unit LazDarkEdges;
 
 interface
 
+{$IFDEF LCLWin32}
+
 uses Windows;
 
 function EdgeMessage(Msg: UINT): Boolean;
@@ -13,7 +15,11 @@ procedure PaintEdges(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   Standalone, Border: Boolean; Edit: Boolean);
 procedure PaintBevel(DC: HDC; var Bounds: TRect; Edge, Sides: Cardinal);
 
+{$ENDIF}
+
 implementation
+
+{$IFDEF LCLWin32}
 
 uses Types, Themes, LazDarkNative, LazDarkTheme, LazDark;
 
@@ -241,5 +247,7 @@ begin
     if OwnDC then ReleaseDC(Wnd, DC);
   end;
 end;
+
+{$ENDIF}
 
 end.

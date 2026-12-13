@@ -6,6 +6,8 @@ unit LazDarkControls;
 
 interface
 
+{$IFDEF LCLWin32}
+
 uses Windows, Classes, Controls;
 
 type
@@ -30,7 +32,11 @@ procedure AttachControl(Wnd: HWND; Control: TWinControl);
 procedure DetachControl(Wnd: HWND);
 procedure RefreshWindows;
 
+{$ENDIF}
+
 implementation
+
+{$IFDEF LCLWin32}
 
 uses Forms, StdCtrls, ComCtrls, Spin, Graphics, Win32Proc, CommCtrl, Buttons, Win32WSButtons,
   LazDarkNative, LazDarkTheme, LazDarkPaint, LazDarkMenus, LazDarkDialogs,
@@ -486,5 +492,7 @@ begin
   if AppWindow <> 0 then WatchPopups(DarkActive);
   EnumThreadWindows(MainThreadID, @RefreshRoot, 0);
 end;
+
+{$ENDIF}
 
 end.

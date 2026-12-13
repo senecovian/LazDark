@@ -10,6 +10,8 @@ procedure Register;
 
 implementation
 
+{$IFDEF LCLWin32}
+
 uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
   IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls,
   SrcEditorIntf, SynEdit, SynGutter, Controls, Windows, UxTheme, Win32Int,
@@ -487,5 +489,19 @@ finalization
   FreeAndNil(NativeGlyphTrees);
   FreeAndNil(NativeGlyphThemes);
   InspectorGridClass := nil;
+
+{$ELSE}
+
+uses Classes, LResources, LazDarkComponent;
+
+procedure Register;
+begin
+  RegisterComponents('LazDark', [TLazDark]);
+end;
+
+initialization
+  {$I tlazdark.lrs}
+
+{$ENDIF}
 
 end.
