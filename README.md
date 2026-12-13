@@ -5,7 +5,8 @@ Dark mode for the Lazarus IDE and LCL applications on Windows. LazDark follows t
 > [!NOTE]
 > LazDark is still under active development.
 > While most features are already functional, some bugs and inconsistencies may still occur.<br>
-> Most issues are on Windows 10. To mitigate this, for the time being, there's an option to disable theming on Windows 10 for your applications.
+>
+> Most issues are on Windows 10. For the time being, to mitigate this, there's an option to disable theming on Windows 10 for your applications.
 > 
 > LazDark aims to provide a Windows 11 inspired dark appearance for traditional Win32 controls prioritizing native Windows styling wherever possible.
 > It is not intended to be a fully custom drawn renderer like MetaDarkStyle but rather a more native approach to theming Lazarus applications.
