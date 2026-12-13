@@ -57,7 +57,6 @@ function DialogProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
 var
   Color: Integer;
-  Name: array[0..63] of WideChar;
 begin
   if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkDialogs.DialogProc, ID)
   else if DarkActive then
@@ -77,22 +76,13 @@ begin
         end;
     end;
   Result := NextSubclass(Wnd, Msg, W, L);
-  if not DarkActive or not EdgeMessage(Msg) or not IsWindow(Wnd) then Exit;
-  if TDialogKind(Data) = dkFont then
-    PaintEdges(Wnd, Msg, W, L, False, True, True)
-  else if (TDialogKind(Data) = dkFile) and not (wsEdit in NativeStyles) and
-    (GetClassNameW(Wnd, @Name[0], Length(Name)) <> 0) then
-  begin
-    if lstrcmpiW(Name, 'Edit') = 0 then PaintEdges(Wnd, Msg, W, L, False, True, True)
-    else if lstrcmpiW(Name, 'ComboBox') = 0 then
-      PaintEdges(Wnd, Msg, W, L, False, True, False);
-  end;
+  if DarkActive and (TDialogKind(Data) = dkFont) and EdgeMessage(Msg) then
+    PaintEdges(Wnd, Msg, W, L, False, True, True);
 end;
 
 function StyleEnabled(Kind: TDialogKind): Boolean;
 begin
-  Result := DarkActive and ((Kind <> dkFile) or (doStyleFileDialogs in GetVisualOptions) or
-    not (wsEdit in NativeStyles));
+  Result := DarkActive and ((Kind <> dkFile) or (doStyleFileDialogs in GetVisualOptions));
 end;
 
 function StyleDialogChild(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
@@ -136,16 +126,8 @@ begin
     StyleTaskPart(Wnd, tpPanel);
     Exit;
   end
-  else if (TDialogKind(Param) = dkFile) and
-    ((lstrcmpiW(Name, 'DUIViewWndClassName') = 0) or (lstrcmpiW(Name, 'DirectUIHWND') = 0) or
-     (lstrcmpiW(Name, 'SHELLDLL_DefView') = 0) or (lstrcmpiW(Name, 'NamespaceTreeControl') = 0) or
-     (lstrcmpiW(Name, 'SysTreeView32') = 0) or (lstrcmpiW(Name, 'SysListView32') = 0) or
-     (lstrcmpiW(Name, 'SysHeader32') = 0) or (lstrcmpiW(Name, 'ToolbarWindow32') = 0) or
-     (lstrcmpiW(Name, 'ReBarWindow32') = 0) or (lstrcmpiW(Name, 'ComboBoxEx32') = 0)) then
-    Style := wsExplorer
   else Exit;
-  if (Style in [wsCombo, wsListBox]) or ((Style = wsEdit) and
-    (TDialogKind(Param) in [dkFont, dkFile])) then
+  if (Style in [wsCombo, wsListBox]) or ((Style = wsEdit) and (TDialogKind(Param) = dkFont)) then
   begin
     if StyleEnabled(TDialogKind(Param)) then InstallSubclass(Wnd, @DialogProc, DialogID, Param)
     else UninstallSubclass(Wnd, @DialogProc, DialogID);
@@ -173,7 +155,7 @@ begin
       not InstallSubclass(Wnd, @DialogProc, DialogID, Ord(Kind)) then Exit;
   end;
   SetCaptionDark(Wnd, StyleEnabled(Kind));
-  if Kind in [dkTask, dkFile] then StyleWindow(Wnd, wsExplorer, StyleEnabled(Kind));
+  if Kind = dkTask then StyleWindow(Wnd, wsExplorer, DarkActive);
   EnumChildWindows(Wnd, @StyleDialogChild, Ord(Kind));
   RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_ERASE or RDW_ALLCHILDREN);
 end;
