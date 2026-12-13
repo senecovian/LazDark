@@ -124,13 +124,15 @@ begin
       NativeGlyphTrees.Add(Tree);
       Tree.FreeNotification(NativeTreeTracker);
     end;
-    Options.PaintOptions := Options.PaintOptions + [toUseExplorerTheme];
+    if not (tsUseExplorerTheme in Tree.TreeStates) then
+      Tree.TreeStates := Tree.TreeStates + [tsUseExplorerTheme];
   end
   else if Index >= 0 then
   begin
     NativeGlyphTrees.Delete(Index);
     Tree.RemoveFreeNotification(NativeTreeTracker);
-    Options.PaintOptions := Options.PaintOptions - [toUseExplorerTheme];
+    if not (toUseExplorerTheme in Options.PaintOptions) then
+      Tree.TreeStates := Tree.TreeStates - [tsUseExplorerTheme];
   end;
 end;
 
