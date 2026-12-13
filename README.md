@@ -2,6 +2,12 @@
 
 Dark mode for the Lazarus IDE and LCL applications on Windows. LazDark follows the Windows app theme by default. You can also switch between light and dark at runtime.
 
+> [!NOTE]
+> LazDark is still under active development. While most features are already functional, some bugs and inconsistencies may still occur.
+> 
+> LazDark aims to provide a Windows 11 inspired dark appearance for traditional Win32 controls, prioritizing native Windows styling wherever possible.
+> It is not intended to be a fully custom drawn renderer like MetaDarkStyle, but rather a more native approach to theming Lazarus applications.
+
 ![The showcase running on Windows 11](docs/showcase.png)
 
 ## Getting started
