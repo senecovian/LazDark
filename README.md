@@ -1,6 +1,6 @@
 # LazDark
 
-Dark mode for the Lazarus IDE and LCL applications on Windows. On Windows 11, LazDark follows the Windows app theme by default. Windows 10 dark mode is opt-in. You can also switch between light and dark at runtime.
+Dark mode for the Lazarus IDE and LCL applications on Windows. LazDark follows the Windows app theme by default. You can also switch between light and dark at runtime.
 
 ![The showcase running on Windows 11](docs/showcase.png)
 
@@ -94,7 +94,7 @@ Dark mode on Windows 10 is disabled by default. Enable `Windows10Compatibility` 
 LazDark.Initialize(dmSystem, DefaultNativeControls, WindowsOptions, True);
 ```
 
-In the IDE, check **Enable Windows 10 dark mode compatibility** in LazDark options. This setting does not affect Windows 11 or change the compiled executable's code size. Windows 10 dark rendering has not been fully tested.
+In the IDE, check **Enable Windows 10 dark mode compatibility** in LazDark options. This setting does not affect Windows 11.
 
 ## Visual options
 
