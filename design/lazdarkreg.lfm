@@ -1,7 +1,7 @@
 object LazDarkOptionsFrame: TLazDarkOptionsFrame
-  Height = 434
+  Height = 458
   Width = 480
-  ClientHeight = 434
+  ClientHeight = 458
   ClientWidth = 480
   TabOrder = 0
   object AppearanceLabel: TLabel
@@ -146,6 +146,18 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     OnChange = SelectionChanged
     TabOrder = 8
   end
+  object BoldCheckBoxMark: TCheckBox
+    Left = 12
+    Top = 256
+    AnchorSideLeft.Control = ControlsLabel
+    AnchorSideTop.Control = OriginalColors
+    AnchorSideTop.Side = asrBottom
+    BorderSpacing.Top = 5
+    AutoSize = True
+    Caption = 'Use bold checkbox marks'
+    OnChange = SelectionChanged
+    TabOrder = 9
+  end
   object BarsLabel: TLabel
     Left = 220
     Top = 112
@@ -165,7 +177,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AutoSize = True
     Caption = 'Use a lighter menu bar'
     OnChange = SelectionChanged
-    TabOrder = 9
+    TabOrder = 10
   end
   object HideMenuDivider: TCheckBox
     Left = 248
@@ -177,7 +189,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AutoSize = True
     Caption = 'Hide the menu divider'
     OnChange = SelectionChanged
-    TabOrder = 10
+    TabOrder = 11
   end
   object NoStatusBarFill: TCheckBox
     Left = 248
@@ -189,12 +201,12 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AutoSize = True
     Caption = 'Remove the status bar fill'
     OnChange = SelectionChanged
-    TabOrder = 11
+    TabOrder = 12
   end
   object OtherLabel: TLabel
     Left = 12
-    Top = 270
-    AnchorSideTop.Control = OriginalColors
+    Top = 294
+    AnchorSideTop.Control = BoldCheckBoxMark
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 18
     Caption = 'File dialogs and IDE'
@@ -203,7 +215,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
   end
   object StyleFileDialogs: TCheckBox
     Left = 12
-    Top = 294
+    Top = 318
     AnchorSideLeft.Control = OtherLabel
     AnchorSideTop.Control = OtherLabel
     AnchorSideTop.Side = asrBottom
@@ -211,11 +223,11 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AutoSize = True
     Caption = 'Apply LazDark to Open, Save and folder dialogs'
     OnChange = SelectionChanged
-    TabOrder = 12
+    TabOrder = 13
   end
   object LightGridDots: TCheckBox
     Left = 12
-    Top = 318
+    Top = 342
     AnchorSideLeft.Control = OtherLabel
     AnchorSideTop.Control = StyleFileDialogs
     AnchorSideTop.Side = asrBottom
@@ -223,11 +235,11 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AutoSize = True
     Caption = 'Use lighter grid dots in the form designer'
     OnChange = SelectionChanged
-    TabOrder = 13
+    TabOrder = 14
   end
   object InspectorTeal: TCheckBox
     Left = 12
-    Top = 342
+    Top = 366
     AnchorSideLeft.Control = OtherLabel
     AnchorSideTop.Control = LightGridDots
     AnchorSideTop.Side = asrBottom
@@ -235,22 +247,22 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AutoSize = True
     Caption = 'Use light teal Object Inspector text'
     OnChange = SelectionChanged
-    TabOrder = 14
+    TabOrder = 15
   end
   object ColorsButton: TButton
     Left = 12
-    Top = 384
+    Top = 408
     AnchorSideTop.Control = InspectorTeal
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 18
     AutoSize = True
     Caption = 'Editor &colors...'
     OnClick = OpenColors
-    TabOrder = 15
+    TabOrder = 16
   end
   object SchemeLabel: TLabel
     Left = 136
-    Top = 389
+    Top = 413
     AnchorSideLeft.Control = ColorsButton
     AnchorSideLeft.Side = asrBottom
     BorderSpacing.Left = 10

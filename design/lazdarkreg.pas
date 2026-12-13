@@ -43,7 +43,7 @@ type
     OptionsLabel, ControlsLabel, BarsLabel, OtherLabel: TLabel;
     TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
     HideMenuDivider, StyleFileDialogs, MatchMenuBar, NoStatusBarFill, LightGridDots: TCheckBox;
-    InspectorTeal: TCheckBox;
+    InspectorTeal, BoldCheckBoxMark: TCheckBox;
     procedure ChoosePreset(Sender: TObject);
     procedure OpenColors(Sender: TObject);
     procedure SelectionChanged(Sender: TObject);
@@ -65,7 +65,7 @@ const
   RendererNames: array[TIDERenderer] of string = ('Default', 'Native', 'Win32');
   OptionKeys: array[TDarkOption] of string = ('TabAccent', 'EditAccent',
     'RoundedTools', 'FlatBevels', 'OriginalColors', 'HideMenuDivider', 'StyleFileDialogs',
-    'MatchMenuBar', 'NoStatusBarFill');
+    'MatchMenuBar', 'NoStatusBarFill', 'BoldCheckBoxMark');
 
 var
   ModeCommands: array[TDarkMode] of TIDEMenuCommand;
@@ -334,6 +334,7 @@ begin
   FChecks[doStyleFileDialogs] := StyleFileDialogs;
   FChecks[doMatchMenuBar] := MatchMenuBar;
   FChecks[doNoStatusBarFill] := NoStatusBarFill;
+  FChecks[doBoldCheckBoxMark] := BoldCheckBoxMark;
   AppearanceBox.Clear;
   RendererBox.Clear;
   for M in TDarkMode do AppearanceBox.Items.Add(ModeNames[M]);
