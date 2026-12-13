@@ -6,12 +6,18 @@ unit LazDarkDialogs;
 
 interface
 
+{$IFDEF LCLWin32}
+
 uses Windows;
 
 procedure WatchPopups(Enable: Boolean);
 procedure RefreshPopup(Wnd: HWND);
 
+{$ENDIF}
+
 implementation
+
+{$IFDEF LCLWin32}
 
 uses LazDark, LazDarkNative, LazDarkTheme, LazDarkMenus, LazDarkDialogPaint, LazDarkEdges, LazDarkPaint;
 
@@ -192,5 +198,7 @@ begin
     Observer := 0;
   end;
 end;
+
+{$ENDIF}
 
 end.

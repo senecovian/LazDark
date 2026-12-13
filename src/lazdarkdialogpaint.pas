@@ -6,6 +6,8 @@ unit LazDarkDialogPaint;
 
 interface
 
+{$IFDEF LCLWin32}
+
 uses Windows;
 
 type
@@ -17,7 +19,11 @@ function DrawFontChoice(Wnd: HWND; W: WPARAM; L: LPARAM; out Value: LRESULT): Bo
 procedure StyleTaskPart(Wnd: HWND; Part: TTaskPart);
 procedure StyleTaskSink(Wnd: HWND);
 
+{$ENDIF}
+
 implementation
+
+{$IFDEF LCLWin32}
 
 uses Types, SysUtils, Variants, Themes, UxTheme, Win32Int, LazDarkNative, LazDarkTheme;
 
@@ -498,5 +504,7 @@ begin
   if DarkActive then InstallSubclass(Wnd, @TaskProc, 1, Ord(Part))
   else UninstallSubclass(Wnd, @TaskProc, 1);
 end;
+
+{$ENDIF}
 
 end.

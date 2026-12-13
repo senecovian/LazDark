@@ -3,16 +3,19 @@
 unit LazDark;
 
 {$mode objfpc}{$H+}
-{$if not defined(Windows) or not defined(LCLWin32)}
-  {$fatal LazDark requires the Lazarus Win32 widgetset on Windows}
-{$endif}
+{$IFDEF LCLWin32}
 {$if FPC_FULLVERSION < 30202}
   {$fatal LazDark requires Free Pascal 3.2.2 or newer}
 {$endif}
+{$ENDIF}
 
 interface
 
-uses LazUTF8, InterfaceBase, Graphics;
+uses
+  {$IFDEF LCLWin32}
+  LazUTF8, InterfaceBase,
+  {$ENDIF}
+  Graphics;
 
 type
   TDarkMode = (dmSystem, dmLight, dmDark);
@@ -49,6 +52,8 @@ procedure SetDarkFrame(Corners: TDarkCorners; Border: TColor = clDefault;
   Caption: TColor = clDefault; Text: TColor = clDefault);
 
 implementation
+
+{$IFDEF LCLWin32}
 
 uses Windows, SysUtils, Classes, LCLType, Themes, Forms, Controls, ComCtrls, Win32Int, Win32Def,
   LazVersion, LCLResCache, AVL_Tree, LazDarkNative, LazDarkTheme, LazDarkControls, LazDarkEdges;
@@ -584,4 +589,58 @@ finalization
     ReleaseSystemPens;
     if OwnsInterface then FreeWidgetSet;
   end;
+
+{$ELSE}
+
+var
+  Requested: TDarkMode;
+  RequestedOptions: TDarkOptions = WindowsOptions;
+
+procedure Initialize(Mode: TDarkMode; NativeControls: TNativeControls;
+  Options: TDarkOptions);
+begin
+  Requested := Mode;
+  RequestedOptions := Options;
+end;
+
+procedure SetMode(Mode: TDarkMode);
+begin
+  Requested := Mode;
+end;
+
+procedure SetVisualOptions(Options: TDarkOptions);
+begin
+  RequestedOptions := Options;
+end;
+
+procedure SetTealInspectorText(Value: Boolean);
+begin
+end;
+
+function GetVisualOptions: TDarkOptions;
+begin
+  Result := RequestedOptions;
+end;
+
+function GetMode: TDarkMode;
+begin
+  Result := Requested;
+end;
+
+function IsDark: Boolean;
+begin
+  Result := False;
+end;
+
+function IsSupported: Boolean;
+begin
+  Result := False;
+end;
+
+procedure SetDarkFrame(Corners: TDarkCorners; Border, Caption, Text: TColor);
+begin
+end;
+
+{$ENDIF}
+
 end.
