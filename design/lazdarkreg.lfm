@@ -1,7 +1,7 @@
 object LazDarkOptionsFrame: TLazDarkOptionsFrame
-  Height = 458
+  Height = 434
   Width = 480
-  ClientHeight = 458
+  ClientHeight = 434
   ClientWidth = 480
   TabOrder = 0
   object AppearanceLabel: TLabel
@@ -209,11 +209,11 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AnchorSideTop.Control = BoldCheckBoxMark
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 18
-    Caption = 'File dialogs and IDE'
+    Caption = 'IDE'
     Font.Style = [fsBold]
     ParentFont = False
   end
-  object StyleFileDialogs: TCheckBox
+  object LightGridDots: TCheckBox
     Left = 12
     Top = 318
     AnchorSideLeft.Control = OtherLabel
@@ -221,25 +221,13 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 8
     AutoSize = True
-    Caption = 'Apply LazDark to Open, Save and folder dialogs'
+    Caption = 'Use lighter grid dots in the form designer'
     OnChange = SelectionChanged
     TabOrder = 13
   end
-  object LightGridDots: TCheckBox
-    Left = 12
-    Top = 342
-    AnchorSideLeft.Control = OtherLabel
-    AnchorSideTop.Control = StyleFileDialogs
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 5
-    AutoSize = True
-    Caption = 'Use lighter grid dots in the form designer'
-    OnChange = SelectionChanged
-    TabOrder = 14
-  end
   object InspectorTeal: TCheckBox
     Left = 12
-    Top = 366
+    Top = 342
     AnchorSideLeft.Control = OtherLabel
     AnchorSideTop.Control = LightGridDots
     AnchorSideTop.Side = asrBottom
@@ -247,22 +235,22 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AutoSize = True
     Caption = 'Use light teal Object Inspector text'
     OnChange = SelectionChanged
-    TabOrder = 15
+    TabOrder = 14
   end
   object ColorsButton: TButton
     Left = 12
-    Top = 408
+    Top = 384
     AnchorSideTop.Control = InspectorTeal
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 18
     AutoSize = True
     Caption = 'Editor &colors...'
     OnClick = OpenColors
-    TabOrder = 16
+    TabOrder = 15
   end
   object SchemeLabel: TLabel
     Left = 136
-    Top = 413
+    Top = 389
     AnchorSideLeft.Control = ColorsButton
     AnchorSideLeft.Side = asrBottom
     BorderSpacing.Left = 10

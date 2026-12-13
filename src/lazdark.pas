@@ -27,7 +27,7 @@ type
   TNativeControls = set of TNativeControl;
 
   TDarkOption = (doTabAccent, doEditAccent, doRoundedTools, doFlatBevels, doOriginalColors,
-    doHideMenuDivider, doStyleFileDialogs, doMatchMenuBar, doNoStatusBarFill, doBoldCheckBoxMark);
+    doHideMenuDivider, doMatchMenuBar, doNoStatusBarFill, doBoldCheckBoxMark);
   TDarkOptions = set of TDarkOption;
 
 const
@@ -97,7 +97,6 @@ var
   RequestedOptions: TDarkOptions = WindowsOptions;
   ActiveOptions: TDarkOptions = WindowsOptions;
   Started, Updating, Pending, OwnsInterface: Boolean;
-  FileDialogsStyled: Boolean;
   SystemPens: array of TSystemPen;
   { Low-byte filters keep unrelated GDI selections out of the cache lock.
     Always compare the full handle before substituting a pen. }
@@ -265,7 +264,7 @@ end;
 
 procedure UpdateAppearance;
 var
-  Accessible, Dark, PaletteChanged, SystemIsDark, StyleFileDialogs, FileDialogsChanged: Boolean;
+  Accessible, Dark, PaletteChanged: Boolean;
   Previous: TWindowStyles;
   PreviousOptions: TDarkOptions;
   Mode: TDarkMode;
@@ -282,18 +281,14 @@ begin
       Pending := False;
       Mode := Requested;
       Accessible := HighContrast or not VisualStylesActive;
-      SystemIsDark := SystemDark;
       Dark := not Accessible and ((Mode = dmDark) or
-        ((Mode = dmSystem) and SystemIsDark));
+        ((Mode = dmSystem) and SystemDark));
       Previous := NativeStyles;
       PreviousOptions := ActiveOptions;
       ActiveOptions := RequestedOptions;
-      StyleFileDialogs := Dark and SystemIsDark and (doStyleFileDialogs in ActiveOptions);
-      FileDialogsChanged := StyleFileDialogs <> FileDialogsStyled;
-      FileDialogsStyled := StyleFileDialogs;
       SelectColors(doOriginalColors in ActiveOptions);
       SetAppAppearance(Dark, Mode = dmSystem, Accessible, PreferredStyles);
-      if (Dark = DarkActive) and (Previous = NativeStyles) and not FileDialogsChanged and
+      if (Dark = DarkActive) and (Previous = NativeStyles) and
         (not Dark or (PreviousOptions = ActiveOptions)) then Continue;
       PaletteChanged := (Dark <> DarkActive) or
         ((doMatchMenuBar in PreviousOptions) <> (doMatchMenuBar in ActiveOptions)) or

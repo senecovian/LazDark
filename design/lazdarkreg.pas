@@ -44,7 +44,7 @@ type
     ColorsButton, WindowsButton, ClassicButton: TButton;
     OptionsLabel, ControlsLabel, BarsLabel, OtherLabel: TLabel;
     TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
-    HideMenuDivider, StyleFileDialogs, MatchMenuBar, NoStatusBarFill, LightGridDots: TCheckBox;
+    HideMenuDivider, MatchMenuBar, NoStatusBarFill, LightGridDots: TCheckBox;
     InspectorTeal, BoldCheckBoxMark: TCheckBox;
     procedure ChoosePreset(Sender: TObject);
     procedure OpenColors(Sender: TObject);
@@ -66,7 +66,7 @@ const
   ModeNames: array[TDarkMode] of string = ('System', 'Light', 'Dark');
   RendererNames: array[TIDERenderer] of string = ('Default', 'Native', 'Win32');
   OptionKeys: array[TDarkOption] of string = ('TabAccent', 'EditAccent',
-    'RoundedTools', 'FlatBevels', 'OriginalColors', 'HideMenuDivider', 'StyleFileDialogs',
+    'RoundedTools', 'FlatBevels', 'OriginalColors', 'HideMenuDivider',
     'MatchMenuBar', 'NoStatusBarFill', 'BoldCheckBoxMark');
 
 var
@@ -333,7 +333,6 @@ begin
   FChecks[doFlatBevels] := FlatBevels;
   FChecks[doOriginalColors] := OriginalColors;
   FChecks[doHideMenuDivider] := HideMenuDivider;
-  FChecks[doStyleFileDialogs] := StyleFileDialogs;
   FChecks[doMatchMenuBar] := MatchMenuBar;
   FChecks[doNoStatusBarFill] := NoStatusBarFill;
   FChecks[doBoldCheckBoxMark] := BoldCheckBoxMark;

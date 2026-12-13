@@ -27,7 +27,7 @@ Call `LazDark.Initialize(Mode, NativeControls, VisualOptions)` before `Applicati
 - [Tabs](src/lazdarkpaint.pas) use custom drawing for vertical labels and the selected tab line. Disable the line to allow native horizontal tabs.
 - [Trees, lists and grids](src/lazdarkcontrols.pas) regain their original colors when dark mode ends, unless the application changed them. LazDark cannot distinguish a color set explicitly to the temporary dark value.
 - [Menus](src/lazdarkmenus.pas) keep standard keyboard navigation and application draw handlers. LazDark draws standard items, separators, checks and submenu arrows.
-- [Dialogs](src/lazdarkdialogpaint.pas) keep native icons, callbacks and return values. Task dialogs fall back to Windows drawing if LazDark cannot read the labels or theme. Windows handles modern file and folder dialogs unless you enable `doStyleFileDialogs`. The Shell view stays native either way.
+- [Dialogs](src/lazdarkdialogpaint.pas) keep native icons, callbacks and return values. Task dialogs fall back to Windows drawing if LazDark cannot read the labels or theme. Windows handles the appearance of modern file and folder dialogs.
 
 ## Limitations
 

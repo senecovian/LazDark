@@ -100,7 +100,6 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 | `doHideMenuDivider` | Hides the gray line below the menu bar. |
 | `doMatchMenuBar` | Gives the main menu bar the status bar color (`#2C2C2C`). Popup menus keep their usual color. |
 | `doNoStatusBarFill` | Shows the parent background behind the status bar text and resize grip. The menu bar color stays independent. |
-| `doStyleFileDialogs` | Applies LazDark to controls in modern Open, Save and folder dialogs. By default, Windows styles these dialogs. |
 
 To hide the tab line in the IDE, clear **Accent the selected tab** under **Controls**. In an application, clear **VisualOptions > doTabAccent** or call
 
