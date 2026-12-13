@@ -13,7 +13,7 @@ implementation
 uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
   IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls,
   SrcEditorIntf, SynEdit, SynGutter, Controls, Windows, UxTheme, Win32Int,
-  Laz.VirtualTrees, ObjectInspector;
+  Laz.VirtualTrees, ObjectInspector, TmSchema;
 
 {$R lazdarkreg.lfm}
 
@@ -73,9 +73,12 @@ var
   IDEMode: TDarkMode = dmSystem;
   IDERenderer: TIDERenderer = drDefault;
   IDEVisualOptions: TDarkOptions = WindowsOptions;
-  NativeGlyphTrees: TFPList;
+  NativeGlyphTrees, NativeGlyphThemes: TFPList;
   NativeTreeTracker: TNativeTreeTracker;
   PreviousOpenTheme: function(Wnd: HWND; ClassName: LPCWSTR): HTHEME; stdcall;
+  PreviousCloseTheme: function(Theme: HTHEME): HRESULT; stdcall;
+  PreviousDrawTheme: function(Theme: HTHEME; DC: HDC; Part, State: Integer;
+    const R: TRect; ClipRect: PRect): HRESULT; stdcall;
 
 procedure TNativeTreeTracker.Notification(AComponent: TComponent; Operation: TOperation);
 begin
@@ -93,14 +96,48 @@ begin
   begin
     Control := FindControl(Wnd);
     if (NativeGlyphTrees <> nil) and (Control <> nil) and
-      (NativeGlyphTrees.IndexOf(Control) >= 0) then
+      (NativeGlyphTrees.IndexOf(Control) >= 0) and
+      (tsPainting in TVirtualTreeAccess(Control).TreeStates) then
     begin
       Result := Win32Int.OpenThemeDataForDpi(0, 'DarkMode_Explorer::TreeView',
         Win32Int.GetDpiForWindow(Wnd));
-      if Result <> 0 then Exit;
+      if Result <> 0 then
+      begin
+        NativeGlyphThemes.Add(Pointer(PtrUInt(Result)));
+        Exit;
+      end;
     end;
   end;
   Result := PreviousOpenTheme(Wnd, ClassName);
+end;
+
+function CloseNativeTreeTheme(Theme: HTHEME): HRESULT; stdcall;
+begin
+  Result := PreviousCloseTheme(Theme);
+  if (Result = S_OK) and (GetCurrentThreadId = MainThreadID) then
+    NativeGlyphThemes.Remove(Pointer(PtrUInt(Theme)));
+end;
+
+function DrawNativeTreeTheme(Theme: HTHEME; DC: HDC; Part, State: Integer;
+  const R: TRect; ClipRect: PRect): HRESULT; stdcall;
+var
+  Bounds: TRect;
+  Size: TSize;
+begin
+  Bounds := R;
+  if LazDark.IsDark and (GetCurrentThreadId = MainThreadID) and
+    (Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
+    (State in [GLPS_CLOSED, GLPS_OPENED]) and
+    (NativeGlyphThemes.IndexOf(Pointer(PtrUInt(Theme))) >= 0) and
+    (GetThemePartSize(Theme, DC, Part, State, nil, TS_TRUE, Size) = S_OK) and
+    (Size.cx > 0) and (Size.cy > 0) then
+  begin
+    Bounds.Left := R.Left + (R.Right - R.Left - Size.cx) div 2;
+    Bounds.Top := R.Top + (R.Bottom - R.Top - Size.cy) div 2;
+    Bounds.Right := Bounds.Left + Size.cx;
+    Bounds.Bottom := Bounds.Top + Size.cy;
+  end;
+  Result := PreviousDrawTheme(Theme, DC, Part, State, Bounds, ClipRect);
 end;
 
 procedure StyleVirtualTreeGlyphs(Control: TWinControl; Dark: Boolean);
@@ -399,14 +436,20 @@ begin
   if (LazarusIDE = nil) or (itmSecondaryTools = nil) or not LazDark.IsSupported then Exit;
   StyleDesigner := True;
   InspectorGridClass := TOICustomPropertyGrid;
-  NativeGlyphTrees := TFPList.Create;
-  NativeTreeTracker := TNativeTreeTracker.Create(nil);
-  if Assigned(UxTheme.OpenThemeData) then
+  if Assigned(UxTheme.OpenThemeData) and Assigned(UxTheme.CloseThemeData) and
+    Assigned(UxTheme.DrawThemeBackground) and Assigned(UxTheme.GetThemePartSize) then
   begin
+    NativeGlyphTrees := TFPList.Create;
+    NativeGlyphThemes := TFPList.Create;
+    NativeTreeTracker := TNativeTreeTracker.Create(nil);
     PreviousOpenTheme := UxTheme.OpenThemeData;
+    PreviousCloseTheme := UxTheme.CloseThemeData;
+    PreviousDrawTheme := UxTheme.DrawThemeBackground;
     UxTheme.OpenThemeData := @OpenNativeTreeTheme;
+    UxTheme.CloseThemeData := @CloseNativeTreeTheme;
+    UxTheme.DrawThemeBackground := @DrawNativeTreeTheme;
+    UpdateVirtualTreeGlyphs := @StyleVirtualTreeGlyphs;
   end;
-  UpdateVirtualTreeGlyphs := @StyleVirtualTreeGlyphs;
   if SourceEditorManagerIntf <> nil then TEditorGutterFix.Create(SourceEditorManagerIntf);
   LightDesignerGrid := True;
   RegisterIDEOptionsEditor(GroupEnvironment, TLazDarkOptionsFrame, 1000);
@@ -435,8 +478,13 @@ finalization
   UpdateVirtualTreeGlyphs := nil;
   if Pointer(UxTheme.OpenThemeData) = Pointer(@OpenNativeTreeTheme) then
     UxTheme.OpenThemeData := PreviousOpenTheme;
+  if Pointer(UxTheme.CloseThemeData) = Pointer(@CloseNativeTreeTheme) then
+    UxTheme.CloseThemeData := PreviousCloseTheme;
+  if Pointer(UxTheme.DrawThemeBackground) = Pointer(@DrawNativeTreeTheme) then
+    UxTheme.DrawThemeBackground := PreviousDrawTheme;
   FreeAndNil(NativeTreeTracker);
   FreeAndNil(NativeGlyphTrees);
+  FreeAndNil(NativeGlyphThemes);
   InspectorGridClass := nil;
 
 end.
