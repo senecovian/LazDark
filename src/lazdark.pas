@@ -97,6 +97,7 @@ var
   RequestedOptions: TDarkOptions = WindowsOptions;
   ActiveOptions: TDarkOptions = WindowsOptions;
   Started, Updating, Pending, OwnsInterface: Boolean;
+  FileDialogsStyled: Boolean;
   SystemPens: array of TSystemPen;
   { Low-byte filters keep unrelated GDI selections out of the cache lock.
     Always compare the full handle before substituting a pen. }
@@ -264,7 +265,7 @@ end;
 
 procedure UpdateAppearance;
 var
-  Accessible, Dark, PaletteChanged: Boolean;
+  Accessible, Dark, PaletteChanged, SystemIsDark, StyleFileDialogs, FileDialogsChanged: Boolean;
   Previous: TWindowStyles;
   PreviousOptions: TDarkOptions;
   Mode: TDarkMode;
@@ -281,14 +282,18 @@ begin
       Pending := False;
       Mode := Requested;
       Accessible := HighContrast or not VisualStylesActive;
+      SystemIsDark := SystemDark;
       Dark := not Accessible and ((Mode = dmDark) or
-        ((Mode = dmSystem) and SystemDark));
+        ((Mode = dmSystem) and SystemIsDark));
       Previous := NativeStyles;
       PreviousOptions := ActiveOptions;
       ActiveOptions := RequestedOptions;
+      StyleFileDialogs := Dark and SystemIsDark and (doStyleFileDialogs in ActiveOptions);
+      FileDialogsChanged := StyleFileDialogs <> FileDialogsStyled;
+      FileDialogsStyled := StyleFileDialogs;
       SelectColors(doOriginalColors in ActiveOptions);
       SetAppAppearance(Dark, Mode = dmSystem, Accessible, PreferredStyles);
-      if (Dark = DarkActive) and (Previous = NativeStyles) and
+      if (Dark = DarkActive) and (Previous = NativeStyles) and not FileDialogsChanged and
         (not Dark or (PreviousOptions = ActiveOptions)) then Continue;
       PaletteChanged := (Dark <> DarkActive) or
         ((doMatchMenuBar in PreviousOptions) <> (doMatchMenuBar in ActiveOptions)) or

@@ -82,7 +82,8 @@ end;
 
 function StyleEnabled(Kind: TDialogKind): Boolean;
 begin
-  Result := DarkActive and ((Kind <> dkFile) or (doStyleFileDialogs in GetVisualOptions));
+  Result := DarkActive and ((Kind <> dkFile) or
+    ((doStyleFileDialogs in GetVisualOptions) and SystemDark));
 end;
 
 function StyleDialogChild(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
