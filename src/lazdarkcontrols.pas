@@ -14,10 +14,15 @@ type
 var
   StyleDesigner: Boolean;
   LightDesignerGrid: Boolean = False;
+  InspectorGridClass: TClass;
+  TealInspectorText: Boolean = True;
   UpdateVirtualTreeGlyphs: procedure(Control: TWinControl; Dark: Boolean);
 
 threadvar
   PaintingDesignerControl: TCustomControl;
+  PaintingInspector: TCustomControl;
+
+function InspectorTextColor(Color, Background: COLORREF): COLORREF;
 
 procedure ObserveApplication(Wnd: HWND; Changed: TAppearanceEvent);
 procedure StopObserving;
@@ -308,6 +313,13 @@ begin
   if View.IsEnabled then Draw^.clrText := ViewText else Draw^.clrText := DisabledText;
 end;
 
+function InspectorTextColor(Color, Background: COLORREF): COLORREF;
+begin
+  Result := Color;
+  if DarkActive and TealInspectorText and (Color = clMaroon) and
+    (ColorToGray(Background) < 128) then Result := clTeal;
+end;
+
 function DesignerPaintTarget(Control: TWinControl): Boolean;
 begin
   if Control is TToolBar then Exit(csDesigning in Control.ComponentState);
@@ -365,11 +377,27 @@ begin
       Scrolling := Standalone or Border or (Child is TCustomMemo);
     end;
   end;
-  Result := NextSubclass(Wnd, Msg, W, L);
+  if DarkActive and TealInspectorText and (InspectorGridClass <> nil) and
+    ((Msg = WM_PAINT) or (Msg = WM_PRINT) or (Msg = WM_PRINTCLIENT)) and
+    (TWinControl(Data) is InspectorGridClass) then
+  begin
+    PreviousControl := PaintingInspector;
+    PaintingInspector := TCustomControl(Data);
+    try
+      Result := NextSubclass(Wnd, Msg, W, L);
+    finally
+      PaintingInspector := PreviousControl;
+    end;
+  end
+  else Result := NextSubclass(Wnd, Msg, W, L);
   if (Msg = WM_INITMENUPOPUP) or (Msg = WM_UNINITMENUPOPUP) then
     UpdatePopupBackground(Msg, HMENU(W), L);
   if not DarkActive then Exit;
   if Msg = WM_NOTIFY then FixListText(PNMHdr(L), Result);
+  if TealInspectorText and (InspectorGridClass <> nil) and
+    ((Msg = WM_CTLCOLOREDIT) or (Msg = WM_CTLCOLORSTATIC)) and
+    (TWinControl(Data) is InspectorGridClass) and (GetTextColor(HDC(W)) = clMaroon) then
+    Windows.SetTextColor(HDC(W), InspectorTextColor(clMaroon, GetBkColor(HDC(W))));
   if Scrolling and IsWindow(Wnd) then PaintEdges(Wnd, Msg, W, L, Standalone, Border, Edit);
   if ((Msg = WM_NCPAINT) or (Msg = WM_NCACTIVATE) or (Msg = WM_PRINT)) and
     (GetMenu(Wnd) <> 0) then PaintMenuDivider(Wnd, Msg, W, L);

@@ -1,7 +1,7 @@
 object LazDarkOptionsFrame: TLazDarkOptionsFrame
-  Height = 410
+  Height = 434
   Width = 480
-  ClientHeight = 410
+  ClientHeight = 434
   ClientWidth = 480
   TabOrder = 0
   object AppearanceLabel: TLabel
@@ -197,7 +197,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AnchorSideTop.Control = OriginalColors
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 18
-    Caption = 'File dialogs and form designer'
+    Caption = 'File dialogs and IDE'
     Font.Style = [fsBold]
     ParentFont = False
   end
@@ -225,20 +225,32 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     OnChange = SelectionChanged
     TabOrder = 13
   end
+  object InspectorTeal: TCheckBox
+    Left = 12
+    Top = 342
+    AnchorSideLeft.Control = OtherLabel
+    AnchorSideTop.Control = LightGridDots
+    AnchorSideTop.Side = asrBottom
+    BorderSpacing.Top = 5
+    AutoSize = True
+    Caption = 'Use teal Object Inspector text'
+    OnChange = SelectionChanged
+    TabOrder = 14
+  end
   object ColorsButton: TButton
     Left = 12
-    Top = 360
-    AnchorSideTop.Control = LightGridDots
+    Top = 384
+    AnchorSideTop.Control = InspectorTeal
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 18
     AutoSize = True
     Caption = 'Editor &colors...'
     OnClick = OpenColors
-    TabOrder = 14
+    TabOrder = 15
   end
   object SchemeLabel: TLabel
     Left = 136
-    Top = 365
+    Top = 389
     AnchorSideLeft.Control = ColorsButton
     AnchorSideLeft.Side = asrBottom
     BorderSpacing.Left = 10

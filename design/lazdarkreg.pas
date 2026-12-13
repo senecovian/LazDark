@@ -13,7 +13,7 @@ implementation
 uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
   IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls,
   SrcEditorIntf, SynEdit, SynGutter, Controls, Graphics, Types, Math,
-  Laz.VirtualTrees, LazDarkTheme;
+  Laz.VirtualTrees, LazDarkTheme, ObjectInspector;
 
 {$R lazdarkreg.lfm}
 
@@ -38,6 +38,7 @@ type
     OptionsLabel, ControlsLabel, BarsLabel, OtherLabel: TLabel;
     TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
     HideMenuDivider, StyleFileDialogs, MatchMenuBar, NoStatusBarFill, LightGridDots: TCheckBox;
+    InspectorTeal: TCheckBox;
     procedure ChoosePreset(Sender: TObject);
     procedure OpenColors(Sender: TObject);
     procedure SelectionChanged(Sender: TObject);
@@ -200,6 +201,7 @@ begin
   Config := TMemIniFile.Create(SettingsFile);
   try
     LightDesignerGrid := Config.ReadBool('IDE', 'LightDesignerGrid', True);
+    TealInspectorText := Config.ReadBool('IDE', 'TealInspectorText', True);
     Value := Config.ReadString('IDE', 'Mode', '');
     for M in TDarkMode do
       if SameText(Value, ModeNames[M]) then IDEMode := M;
@@ -224,6 +226,7 @@ begin
   try
     Config.WriteString('IDE', 'Mode', ModeNames[IDEMode]);
     Config.WriteBool('IDE', 'LightDesignerGrid', LightDesignerGrid);
+    Config.WriteBool('IDE', 'TealInspectorText', TealInspectorText);
     Config.WriteString('IDE', 'Renderer', RendererNames[IDERenderer]);
     for Option in TDarkOption do
       Config.WriteBool('VisualOptions', OptionKeys[Option], Option in IDEVisualOptions);
@@ -246,22 +249,23 @@ begin
 end;
 
 procedure ChangeSettings(Mode: TDarkMode; Renderer: TIDERenderer; Options: TDarkOptions;
-  LightGrid: Boolean);
+  LightGrid, TealInspector: Boolean);
+var
+  AppearanceChange, IDEChange: Boolean;
 begin
-  if (Mode = IDEMode) and (Renderer = IDERenderer) and (Options = IDEVisualOptions) then
+  AppearanceChange := (Mode <> IDEMode) or (Renderer <> IDERenderer) or (Options <> IDEVisualOptions);
+  IDEChange := (LightGrid <> LightDesignerGrid) or (TealInspector <> TealInspectorText);
+  if not AppearanceChange and not IDEChange then Exit;
+  LightDesignerGrid := LightGrid;
+  TealInspectorText := TealInspector;
+  if AppearanceChange then
   begin
-    if LightGrid = LightDesignerGrid then Exit;
-    LightDesignerGrid := LightGrid;
-    if LazDark.IsDark then RefreshWindows;
-  end
-  else
-  begin
-    LightDesignerGrid := LightGrid;
     IDEVisualOptions := Options;
     IDEMode := Mode;
     IDERenderer := Renderer;
     ApplySettings;
   end;
+  if IDEChange and LazDark.IsDark then RefreshWindows;
   try
     SaveSettings;
   except
@@ -275,9 +279,9 @@ var
   R: TIDERenderer;
 begin
   for M in TDarkMode do
-    if Sender = ModeCommands[M] then ChangeSettings(M, IDERenderer, IDEVisualOptions, LightDesignerGrid);
+    if Sender = ModeCommands[M] then ChangeSettings(M, IDERenderer, IDEVisualOptions, LightDesignerGrid, TealInspectorText);
   for R := Low(TIDERenderer) to High(TIDERenderer) do
-    if Sender = RendererCommands[R] then ChangeSettings(IDEMode, R, IDEVisualOptions, LightDesignerGrid);
+    if Sender = RendererCommands[R] then ChangeSettings(IDEMode, R, IDEVisualOptions, LightDesignerGrid, TealInspectorText);
 end;
 
 function TLazDarkOptionsFrame.GetTitle: string;
@@ -321,6 +325,7 @@ begin
   RendererBox.ItemIndex := Ord(IDERenderer) - Ord(Low(TIDERenderer));
   DisplayOptions(IDEVisualOptions);
   LightGridDots.Checked := LightDesignerGrid;
+  InspectorTeal.Checked := TealInspectorText;
 end;
 
 procedure TLazDarkOptionsFrame.DisplayOptions(Options: TDarkOptions);
@@ -357,7 +362,8 @@ begin
   for Option in TDarkOption do
     if FChecks[Option].Checked then Include(Options, Option);
   ChangeSettings(TDarkMode(AppearanceBox.ItemIndex + Ord(Low(TDarkMode))),
-    TIDERenderer(RendererBox.ItemIndex + Ord(Low(TIDERenderer))), Options, LightGridDots.Checked);
+    TIDERenderer(RendererBox.ItemIndex + Ord(Low(TIDERenderer))), Options,
+    LightGridDots.Checked, InspectorTeal.Checked);
 end;
 
 procedure TLazDarkOptionsFrame.OpenColors(Sender: TObject);
@@ -404,6 +410,7 @@ begin
   RegisterComponents('LazDark', [TLazDark]);
   if (LazarusIDE = nil) or (itmSecondaryTools = nil) or not LazDark.IsSupported then Exit;
   StyleDesigner := True;
+  InspectorGridClass := TOICustomPropertyGrid;
   UpdateVirtualTreeGlyphs := @StyleVirtualTreeGlyphs;
   if SourceEditorManagerIntf <> nil then TEditorGutterFix.Create(SourceEditorManagerIntf);
   LightDesignerGrid := True;
@@ -431,5 +438,6 @@ initialization
 
 finalization
   UpdateVirtualTreeGlyphs := nil;
+  InspectorGridClass := nil;
 
 end.
