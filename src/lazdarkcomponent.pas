@@ -19,7 +19,7 @@ type
     FRenderer: TDarkRenderer;
     FNativeControls: TNativeControls;
     FVisualOptions: TDarkOptions;
-    FTealInspectorText: Boolean;
+    FTealInspectorText, FWindows10Compatibility: Boolean;
     FCorners: TDarkCorners;
     FColors: array[0..2] of TColor;
     FFrameApplied: Boolean;
@@ -31,6 +31,7 @@ type
     procedure SetNativeControls(Value: TNativeControls);
     procedure SetVisualOptions(Value: TDarkOptions);
     procedure SetTealInspectorText(Value: Boolean);
+    procedure SetWindows10Compatibility(Value: Boolean);
     procedure SetCorners(Value: TDarkCorners);
     function GetColor(Index: Integer): TColor;
     procedure SetColor(Index: Integer; Value: TColor);
@@ -46,6 +47,8 @@ type
       default DefaultNativeControls;
     property VisualOptions: TDarkOptions read FVisualOptions write SetVisualOptions default WindowsOptions;
     property TealInspectorText: Boolean read FTealInspectorText write SetTealInspectorText default True;
+    property Windows10Compatibility: Boolean read FWindows10Compatibility
+      write SetWindows10Compatibility default False;
     property Corners: TDarkCorners read FCorners write SetCorners default dcSystem;
     property BorderColor: TColor index 0 read GetColor write SetColor default clDefault;
     property CaptionColor: TColor index 1 read GetColor write SetColor default clDefault;
@@ -99,7 +102,8 @@ begin
   if CanApply then
   begin
     LazDark.SetTealInspectorText(FTealInspectorText);
-    LazDark.Initialize(FMode, RendererControls(FRenderer, FNativeControls), FVisualOptions);
+    LazDark.Initialize(FMode, RendererControls(FRenderer, FNativeControls), FVisualOptions,
+      FWindows10Compatibility);
   end;
 end;
 
@@ -144,6 +148,13 @@ procedure TLazDark.SetTealInspectorText(Value: Boolean);
 begin
   if FTealInspectorText = Value then Exit;
   FTealInspectorText := Value;
+  ApplyAppearance;
+end;
+
+procedure TLazDark.SetWindows10Compatibility(Value: Boolean);
+begin
+  if FWindows10Compatibility = Value then Exit;
+  FWindows10Compatibility := Value;
   ApplyAppearance;
 end;
 

@@ -835,11 +835,18 @@ var
 begin
   RequireDerivedFormResource := True;
   Application.Scaled := True;
+  if IsWindows10 then
+  begin
+    LazDark.Initialize(dmDark);
+    Check(not LazDark.IsDark, 'Windows 10 compatibility enabled by default');
+    LazDark.SetMode(dmSystem);
+    Check(not LazDark.IsDark, 'Windows 10 system mode bypassed opt-in');
+  end;
   case ParamStr(2) of
-    'native': LazDark.Initialize(dmSystem, PreferNative);
-    'win32': LazDark.Initialize(dmSystem, PreferWin32);
-    'mixed': LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
-    else LazDark.Initialize(dmSystem);
+    'native': LazDark.Initialize(dmSystem, PreferNative, WindowsOptions, True);
+    'win32': LazDark.Initialize(dmSystem, PreferWin32, WindowsOptions, True);
+    'mixed': LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs], WindowsOptions, True);
+    else LazDark.Initialize(dmSystem, DefaultNativeControls, WindowsOptions, True);
   end;
   Application.Initialize;
   SystemDark := LazDark.IsDark;

@@ -45,7 +45,7 @@ type
     OptionsLabel, ControlsLabel, BarsLabel, OtherLabel: TLabel;
     TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
     HideMenuDivider, MatchMenuBar, NoStatusBarFill, LightGridDots: TCheckBox;
-    InspectorTeal, BoldCheckBoxMark: TCheckBox;
+    InspectorTeal, BoldCheckBoxMark, Windows10Compatibility: TCheckBox;
     procedure ChoosePreset(Sender: TObject);
     procedure OpenColors(Sender: TObject);
     procedure SelectionChanged(Sender: TObject);
@@ -75,6 +75,7 @@ var
   IDEMode: TDarkMode = dmSystem;
   IDERenderer: TIDERenderer = drDefault;
   IDEVisualOptions: TDarkOptions = WindowsOptions;
+  IDEWindows10Compatibility: Boolean;
   NativeGlyphTrees, NativeGlyphThemes: TFPList;
   NativeTreeTracker: TNativeTreeTracker;
   PreviousOpenTheme: function(Wnd: HWND; ClassName: LPCWSTR): HTHEME; stdcall;
@@ -227,6 +228,7 @@ begin
   if not FileExists(SettingsFile) then Exit;
   Config := TMemIniFile.Create(SettingsFile);
   try
+    IDEWindows10Compatibility := Config.ReadBool('IDE', 'Windows10Compatibility', False);
     LightDesignerGrid := Config.ReadBool('IDE', 'LightDesignerGrid', True);
     TealInspectorText := Config.ReadBool('IDE', 'TealInspectorText', True);
     Value := Config.ReadString('IDE', 'Mode', '');
@@ -252,6 +254,7 @@ begin
   Config := TMemIniFile.Create(SettingsFile);
   try
     Config.WriteString('IDE', 'Mode', ModeNames[IDEMode]);
+    Config.WriteBool('IDE', 'Windows10Compatibility', IDEWindows10Compatibility);
     Config.WriteBool('IDE', 'LightDesignerGrid', LightDesignerGrid);
     Config.WriteBool('IDE', 'TealInspectorText', TealInspectorText);
     Config.WriteString('IDE', 'Renderer', RendererNames[IDERenderer]);
@@ -269,18 +272,19 @@ var
   R: TIDERenderer;
 begin
   LazDark.Initialize(IDEMode, RendererControls(IDERenderer, DefaultNativeControls),
-    IDEVisualOptions);
+    IDEVisualOptions, IDEWindows10Compatibility);
   for M in TDarkMode do ModeCommands[M].Checked := M = IDEMode;
   for R := Low(TIDERenderer) to High(TIDERenderer) do
     RendererCommands[R].Checked := R = IDERenderer;
 end;
 
 procedure ChangeSettings(Mode: TDarkMode; Renderer: TIDERenderer; Options: TDarkOptions;
-  LightGrid, TealInspector: Boolean);
+  LightGrid, TealInspector, LegacyEnabled: Boolean);
 var
   AppearanceChange, IDEChange: Boolean;
 begin
-  AppearanceChange := (Mode <> IDEMode) or (Renderer <> IDERenderer) or (Options <> IDEVisualOptions);
+  AppearanceChange := (Mode <> IDEMode) or (Renderer <> IDERenderer) or (Options <> IDEVisualOptions) or
+    (LegacyEnabled <> IDEWindows10Compatibility);
   IDEChange := (LightGrid <> LightDesignerGrid) or (TealInspector <> TealInspectorText);
   if not AppearanceChange and not IDEChange then Exit;
   LightDesignerGrid := LightGrid;
@@ -288,6 +292,7 @@ begin
   if AppearanceChange then
   begin
     IDEVisualOptions := Options;
+    IDEWindows10Compatibility := LegacyEnabled;
     IDEMode := Mode;
     IDERenderer := Renderer;
     ApplySettings;
@@ -306,9 +311,9 @@ var
   R: TIDERenderer;
 begin
   for M in TDarkMode do
-    if Sender = ModeCommands[M] then ChangeSettings(M, IDERenderer, IDEVisualOptions, LightDesignerGrid, TealInspectorText);
+    if Sender = ModeCommands[M] then ChangeSettings(M, IDERenderer, IDEVisualOptions, LightDesignerGrid, TealInspectorText, IDEWindows10Compatibility);
   for R := Low(TIDERenderer) to High(TIDERenderer) do
-    if Sender = RendererCommands[R] then ChangeSettings(IDEMode, R, IDEVisualOptions, LightDesignerGrid, TealInspectorText);
+    if Sender = RendererCommands[R] then ChangeSettings(IDEMode, R, IDEVisualOptions, LightDesignerGrid, TealInspectorText, IDEWindows10Compatibility);
 end;
 
 function TLazDarkOptionsFrame.GetTitle: string;
@@ -353,6 +358,7 @@ begin
   DisplayOptions(IDEVisualOptions);
   LightGridDots.Checked := LightDesignerGrid;
   InspectorTeal.Checked := TealInspectorText;
+  Windows10Compatibility.Checked := IDEWindows10Compatibility;
 end;
 
 procedure TLazDarkOptionsFrame.DisplayOptions(Options: TDarkOptions);
@@ -390,7 +396,7 @@ begin
     if FChecks[Option].Checked then Include(Options, Option);
   ChangeSettings(TDarkMode(AppearanceBox.ItemIndex + Ord(Low(TDarkMode))),
     TIDERenderer(RendererBox.ItemIndex + Ord(Low(TIDERenderer))), Options,
-    LightGridDots.Checked, InspectorTeal.Checked);
+    LightGridDots.Checked, InspectorTeal.Checked, Windows10Compatibility.Checked);
 end;
 
 procedure TLazDarkOptionsFrame.OpenColors(Sender: TObject);

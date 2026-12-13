@@ -50,6 +50,9 @@ begin
   C := Window.Appearance;
   Check(Assigned(C) and (C.Mode = dmDark) and (LazDark.GetMode = dmDark),
     'The form did not apply its streamed mode');
+  Check(not C.Windows10Compatibility, 'Windows 10 compatibility enabled by default');
+  if IsWindows10 then Check(not LazDark.IsDark, 'Windows 10 dark mode enabled by default');
+  C.Windows10Compatibility := True;
   Check((C.Renderer = drCustom) and (C.NativeControls = [ncButtons, ncHeaders]) and
     (NativeStyles * [wsEdit, wsCombo, wsTab, wsStatus] = []), 'Custom profile ignored');
   Check((C.Corners = dcRoundSmall) and (C.CaptionColor = clNavy) and
@@ -75,6 +78,11 @@ begin
   C.Mode := dmDark;
   Check((GetMode = dmDark) and (NativeStyles = []), 'Win32 profile ignored');
   if LazDark.IsSupported and not HighContrast then Check(IsDark, 'Dark mode ignored');
+  C.Windows10Compatibility := False;
+  if IsWindows10 then Check(not IsDark, 'Windows 10 opt-out ignored')
+  else if LazDark.IsSupported and not HighContrast then Check(IsDark, 'Windows 11 dark mode changed');
+  C.Windows10Compatibility := True;
+  if LazDark.IsSupported and not HighContrast then Check(IsDark, 'Dark mode was not restored');
   { The component must not fight an explicit runtime override during idle
     processing, repeated assignments or edits to an inactive custom set. }
   LazDark.SetMode(dmLight);

@@ -4,7 +4,7 @@
 
 ## Runtime settings
 
-Call `LazDark.Initialize(Mode, NativeControls, VisualOptions)` before `Application.Initialize`. The defaults are `dmSystem`, `DefaultNativeControls` and `WindowsOptions`.
+Call `LazDark.Initialize(Mode, NativeControls, VisualOptions, Windows10Compatibility)` before `Application.Initialize`. The defaults are `dmSystem`, `DefaultNativeControls`, `WindowsOptions` and `False`. On Windows 10, the last argument must be `True` to enable dark mode. It has no effect on Windows 11.
 
 | Call | Purpose |
 | --- | --- |
@@ -33,7 +33,7 @@ Call `LazDark.Initialize(Mode, NativeControls, VisualOptions)` before `Applicati
 
 Use the stock Win32 widgetset. LazDark must load before LCL initialization and before any LCL timers start. Other widgetset replacements can conflict with it.
 
-[Windows theme support](src/lazdarknative.pas) relies on undocumented UxTheme functions. Results vary by Windows build and visual style. Unsupported systems and high contrast use the standard LCL appearance.
+[Windows theme support](src/lazdarknative.pas) relies on undocumented UxTheme functions. Results vary by Windows build and visual style. Unsupported systems, high contrast and Windows 10 with compatibility disabled use the standard LCL appearance.
 
 Custom controls, owner-drawn cells, icons, Shell extensions and third-party IDE panes may need their own dark colors. Font previews and color swatches keep their actual colors.
 

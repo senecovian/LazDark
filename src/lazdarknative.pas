@@ -23,6 +23,7 @@ var
   NextSubclass: function(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM): LRESULT; stdcall;
 
 function NativeAvailable: Boolean;
+function IsWindows10: Boolean;
 function VisualStylesActive: Boolean;
 function SystemDark: Boolean;
 function HighContrast: Boolean;
@@ -156,6 +157,11 @@ function NativeAvailable: Boolean;
 begin
   if not Loaded then LoadSupport;
   Result := Supported;
+end;
+
+function IsWindows10: Boolean;
+begin
+  Result := NativeAvailable and (BuildNumber < 22000);
 end;
 
 function VisualStylesActive: Boolean;

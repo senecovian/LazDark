@@ -40,7 +40,7 @@ const
 
 procedure Initialize(Mode: TDarkMode = dmSystem;
   NativeControls: TNativeControls = DefaultNativeControls;
-  Options: TDarkOptions = WindowsOptions);
+  Options: TDarkOptions = WindowsOptions; Windows10Compatibility: Boolean = False);
 procedure SetMode(Mode: TDarkMode);
 procedure SetVisualOptions(Options: TDarkOptions);
 procedure SetTealInspectorText(Value: Boolean);
@@ -94,6 +94,7 @@ type
 var
   Requested: TDarkMode;
   Preferences: TNativeControls = DefaultNativeControls;
+  LegacyEnabled: Boolean;
   RequestedOptions: TDarkOptions = WindowsOptions;
   ActiveOptions: TDarkOptions = WindowsOptions;
   Started, Updating, Pending, OwnsInterface: Boolean;
@@ -264,7 +265,7 @@ end;
 
 procedure UpdateAppearance;
 var
-  Accessible, Dark, PaletteChanged: Boolean;
+  Accessible, Dark, PaletteChanged, LegacyDisabled: Boolean;
   Previous: TWindowStyles;
   PreviousOptions: TDarkOptions;
   Mode: TDarkMode;
@@ -281,13 +282,14 @@ begin
       Pending := False;
       Mode := Requested;
       Accessible := HighContrast or not VisualStylesActive;
-      Dark := not Accessible and ((Mode = dmDark) or
+      LegacyDisabled := IsWindows10 and not LegacyEnabled;
+      Dark := not Accessible and not LegacyDisabled and ((Mode = dmDark) or
         ((Mode = dmSystem) and SystemDark));
       Previous := NativeStyles;
       PreviousOptions := ActiveOptions;
       ActiveOptions := RequestedOptions;
       SelectColors(doOriginalColors in ActiveOptions);
-      SetAppAppearance(Dark, Mode = dmSystem, Accessible, PreferredStyles);
+      SetAppAppearance(Dark, (Mode = dmSystem) and not LegacyDisabled, Accessible, PreferredStyles);
       if (Dark = DarkActive) and (Previous = NativeStyles) and
         (not Dark or (PreviousOptions = ActiveOptions)) then Continue;
       PaletteChanged := (Dark <> DarkActive) or
@@ -330,10 +332,11 @@ begin
 end;
 
 procedure Initialize(Mode: TDarkMode; NativeControls: TNativeControls;
-  Options: TDarkOptions);
+  Options: TDarkOptions; Windows10Compatibility: Boolean);
 begin
   CheckThread;
   Preferences := NativeControls;
+  LegacyEnabled := Windows10Compatibility;
   RequestedOptions := Options;
   Requested := Mode;
   Started := True;
@@ -342,12 +345,12 @@ end;
 
 procedure SetMode(Mode: TDarkMode);
 begin
-  Initialize(Mode, Preferences, RequestedOptions);
+  Initialize(Mode, Preferences, RequestedOptions, LegacyEnabled);
 end;
 
 procedure SetVisualOptions(Options: TDarkOptions);
 begin
-  Initialize(Requested, Preferences, Options);
+  Initialize(Requested, Preferences, Options, LegacyEnabled);
 end;
 
 procedure SetTealInspectorText(Value: Boolean);
@@ -597,7 +600,7 @@ var
   RequestedOptions: TDarkOptions = WindowsOptions;
 
 procedure Initialize(Mode: TDarkMode; NativeControls: TNativeControls;
-  Options: TDarkOptions);
+  Options: TDarkOptions; Windows10Compatibility: Boolean);
 begin
   Requested := Mode;
   RequestedOptions := Options;
