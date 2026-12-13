@@ -838,9 +838,12 @@ begin
   if IsWindows10 then
   begin
     LazDark.Initialize(dmDark);
-    Check(not LazDark.IsDark, 'Windows 10 compatibility enabled by default');
+    if LazDark.IsSupported and not HighContrast then
+      Check(LazDark.IsDark, 'Windows 10 compatibility disabled by default');
+    LazDark.Initialize(dmDark, DefaultNativeControls, WindowsOptions, False);
+    Check(not LazDark.IsDark, 'Windows 10 compatibility opt-out ignored');
     LazDark.SetMode(dmSystem);
-    Check(not LazDark.IsDark, 'Windows 10 system mode bypassed opt-in');
+    Check(not LazDark.IsDark, 'Windows 10 system mode bypassed opt-out');
   end;
   case ParamStr(2) of
     'native': LazDark.Initialize(dmSystem, PreferNative, WindowsOptions, True);

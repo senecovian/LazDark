@@ -7,7 +7,7 @@ Dark mode for the Lazarus IDE and LCL applications on Windows. LazDark follows t
 ## Getting started
 
 - Lazarus 4.0+ and Free Pascal 3.2.2+
-- Windows 11, or Windows 10 version 1809 or later with compatibility enabled for dark mode
+- Windows 10 version 1809 or later, or Windows 11
 - LCL **Win32** widgetset for both 32-bit and 64-bit builds
 
 Keep the source folder where Lazarus can find it. For applications, enable **Common Controls v6** in the project manifest.
@@ -88,13 +88,13 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 
 ## Windows 10 compatibility
 
-Dark mode on Windows 10 is disabled by default. Enable `Windows10Compatibility` on `TLazDark`, or pass `True` as the fourth argument to `LazDark.Initialize`:
+Windows 10 dark mode compatibility is enabled by default. To use the standard light appearance on Windows 10, set `Windows10Compatibility` to `False` on `TLazDark`, or pass `False` as the fourth argument to `LazDark.Initialize`:
 
 ```pascal
-LazDark.Initialize(dmSystem, DefaultNativeControls, WindowsOptions, True);
+LazDark.Initialize(dmSystem, DefaultNativeControls, WindowsOptions, False);
 ```
 
-In the IDE, check **Enable Windows 10 dark mode compatibility** in LazDark options. This setting does not affect Windows 11.
+In the IDE, clear **Enable Windows 10 dark mode compatibility** in LazDark options. This setting does not affect Windows 11.
 
 ## Visual options
 

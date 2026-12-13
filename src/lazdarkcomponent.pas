@@ -48,7 +48,7 @@ type
     property VisualOptions: TDarkOptions read FVisualOptions write SetVisualOptions default WindowsOptions;
     property TealInspectorText: Boolean read FTealInspectorText write SetTealInspectorText default True;
     property Windows10Compatibility: Boolean read FWindows10Compatibility
-      write SetWindows10Compatibility default False;
+      write SetWindows10Compatibility default True;
     property Corners: TDarkCorners read FCorners write SetCorners default dcSystem;
     property BorderColor: TColor index 0 read GetColor write SetColor default clDefault;
     property CaptionColor: TColor index 1 read GetColor write SetColor default clDefault;
@@ -77,6 +77,7 @@ begin
   FNativeControls := DefaultNativeControls;
   FVisualOptions := WindowsOptions;
   FTealInspectorText := True;
+  FWindows10Compatibility := True;
   for I := Low(FColors) to High(FColors) do FColors[I] := clDefault;
 end;
 

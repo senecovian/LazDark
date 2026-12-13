@@ -4,7 +4,7 @@
 
 ## Runtime settings
 
-Call `LazDark.Initialize(Mode, NativeControls, VisualOptions, Windows10Compatibility)` before `Application.Initialize`. The defaults are `dmSystem`, `DefaultNativeControls`, `WindowsOptions` and `False`. On Windows 10, the last argument must be `True` to enable dark mode. It has no effect on Windows 11.
+Call `LazDark.Initialize(Mode, NativeControls, VisualOptions, Windows10Compatibility)` before `Application.Initialize`. The defaults are `dmSystem`, `DefaultNativeControls`, `WindowsOptions` and `True`. Set the last argument to `False` to disable dark mode on Windows 10. It has no effect on Windows 11.
 
 | Call | Purpose |
 | --- | --- |

@@ -75,7 +75,7 @@ var
   IDEMode: TDarkMode = dmSystem;
   IDERenderer: TIDERenderer = drDefault;
   IDEVisualOptions: TDarkOptions = WindowsOptions;
-  IDEWindows10Compatibility: Boolean;
+  IDEWindows10Compatibility: Boolean = True;
   NativeGlyphTrees, NativeGlyphThemes: TFPList;
   NativeTreeTracker: TNativeTreeTracker;
   PreviousOpenTheme: function(Wnd: HWND; ClassName: LPCWSTR): HTHEME; stdcall;
@@ -228,7 +228,7 @@ begin
   if not FileExists(SettingsFile) then Exit;
   Config := TMemIniFile.Create(SettingsFile);
   try
-    IDEWindows10Compatibility := Config.ReadBool('IDE', 'Windows10Compatibility', False);
+    IDEWindows10Compatibility := Config.ReadBool('IDE', 'Windows10Compatibility', True);
     LightDesignerGrid := Config.ReadBool('IDE', 'LightDesignerGrid', True);
     TealInspectorText := Config.ReadBool('IDE', 'TealInspectorText', True);
     Value := Config.ReadString('IDE', 'Mode', '');

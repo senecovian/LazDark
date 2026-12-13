@@ -50,9 +50,9 @@ begin
   C := Window.Appearance;
   Check(Assigned(C) and (C.Mode = dmDark) and (LazDark.GetMode = dmDark),
     'The form did not apply its streamed mode');
-  Check(not C.Windows10Compatibility, 'Windows 10 compatibility enabled by default');
-  if IsWindows10 then Check(not LazDark.IsDark, 'Windows 10 dark mode enabled by default');
-  C.Windows10Compatibility := True;
+  Check(C.Windows10Compatibility, 'Windows 10 compatibility disabled by default');
+  if LazDark.IsSupported and not HighContrast then
+    Check(LazDark.IsDark, 'Default dark mode ignored');
   Check((C.Renderer = drCustom) and (C.NativeControls = [ncButtons, ncHeaders]) and
     (NativeStyles * [wsEdit, wsCombo, wsTab, wsStatus] = []), 'Custom profile ignored');
   Check((C.Corners = dcRoundSmall) and (C.CaptionColor = clNavy) and

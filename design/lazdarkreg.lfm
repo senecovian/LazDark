@@ -52,6 +52,8 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     BorderSpacing.Top = 8
     AutoSize = True
     Caption = 'Enable Windows 10 dark mode compatibility'
+    Checked = True
+    State = cbChecked
     TabOrder = 2
     OnChange = SelectionChanged
   end

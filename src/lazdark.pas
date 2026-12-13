@@ -40,7 +40,7 @@ const
 
 procedure Initialize(Mode: TDarkMode = dmSystem;
   NativeControls: TNativeControls = DefaultNativeControls;
-  Options: TDarkOptions = WindowsOptions; Windows10Compatibility: Boolean = False);
+  Options: TDarkOptions = WindowsOptions; Windows10Compatibility: Boolean = True);
 procedure SetMode(Mode: TDarkMode);
 procedure SetVisualOptions(Options: TDarkOptions);
 procedure SetTealInspectorText(Value: Boolean);
@@ -94,7 +94,7 @@ type
 var
   Requested: TDarkMode;
   Preferences: TNativeControls = DefaultNativeControls;
-  LegacyEnabled: Boolean;
+  LegacyEnabled: Boolean = True;
   RequestedOptions: TDarkOptions = WindowsOptions;
   ActiveOptions: TDarkOptions = WindowsOptions;
   Started, Updating, Pending, OwnsInterface: Boolean;
