@@ -30,7 +30,7 @@ With the IDE package installed, drop one **TLazDark** from the **LazDark** palet
 
 Set **Mode**, **Renderer** and **VisualOptions** in the Object Inspector. These settings apply to the whole application. The IDE has its own settings.
 
-### Use Pascal without rebuilding the IDE
+### Use LazDark in your application (without rebuilding the IDE)
 
 1. Compile [lazdarkruntime.lpk](lazdarkruntime.lpk) and add **LazDarkRuntime** to the project's required packages in Project Inspector.
 2. In the project's `.lpr` file, put `LazDark` immediately after `Interfaces`. Keep this order so Lazarus initializes the Win32 widgetset first.
