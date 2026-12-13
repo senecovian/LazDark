@@ -19,6 +19,7 @@ type
     FRenderer: TDarkRenderer;
     FNativeControls: TNativeControls;
     FVisualOptions: TDarkOptions;
+    FTealInspectorText: Boolean;
     FCorners: TDarkCorners;
     FColors: array[0..2] of TColor;
     FFrameApplied: Boolean;
@@ -29,6 +30,7 @@ type
     procedure SetRenderer(Value: TDarkRenderer);
     procedure SetNativeControls(Value: TNativeControls);
     procedure SetVisualOptions(Value: TDarkOptions);
+    procedure SetTealInspectorText(Value: Boolean);
     procedure SetCorners(Value: TDarkCorners);
     function GetColor(Index: Integer): TColor;
     procedure SetColor(Index: Integer; Value: TColor);
@@ -43,6 +45,7 @@ type
     property NativeControls: TNativeControls read FNativeControls write SetNativeControls
       default DefaultNativeControls;
     property VisualOptions: TDarkOptions read FVisualOptions write SetVisualOptions default WindowsOptions;
+    property TealInspectorText: Boolean read FTealInspectorText write SetTealInspectorText default True;
     property Corners: TDarkCorners read FCorners write SetCorners default dcSystem;
     property BorderColor: TColor index 0 read GetColor write SetColor default clDefault;
     property CaptionColor: TColor index 1 read GetColor write SetColor default clDefault;
@@ -70,6 +73,7 @@ begin
   inherited Create(AOwner);
   FNativeControls := DefaultNativeControls;
   FVisualOptions := WindowsOptions;
+  FTealInspectorText := True;
   for I := Low(FColors) to High(FColors) do FColors[I] := clDefault;
 end;
 
@@ -93,7 +97,10 @@ end;
 procedure TLazDark.ApplyAppearance;
 begin
   if CanApply then
+  begin
+    LazDark.SetTealInspectorText(FTealInspectorText);
     LazDark.Initialize(FMode, RendererControls(FRenderer, FNativeControls), FVisualOptions);
+  end;
 end;
 
 procedure TLazDark.ApplyFrame;
@@ -130,6 +137,13 @@ procedure TLazDark.SetVisualOptions(Value: TDarkOptions);
 begin
   if FVisualOptions = Value then Exit;
   FVisualOptions := Value;
+  ApplyAppearance;
+end;
+
+procedure TLazDark.SetTealInspectorText(Value: Boolean);
+begin
+  if FTealInspectorText = Value then Exit;
+  FTealInspectorText := Value;
   ApplyAppearance;
 end;
 

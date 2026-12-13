@@ -40,6 +40,7 @@ procedure Initialize(Mode: TDarkMode = dmSystem;
   Options: TDarkOptions = WindowsOptions);
 procedure SetMode(Mode: TDarkMode);
 procedure SetVisualOptions(Options: TDarkOptions);
+procedure SetTealInspectorText(Value: Boolean);
 function GetVisualOptions: TDarkOptions;
 function GetMode: TDarkMode;
 function IsDark: Boolean;
@@ -342,6 +343,14 @@ end;
 procedure SetVisualOptions(Options: TDarkOptions);
 begin
   Initialize(Requested, Preferences, Options);
+end;
+
+procedure SetTealInspectorText(Value: Boolean);
+begin
+  CheckThread;
+  if TealInspectorText = Value then Exit;
+  TealInspectorText := Value;
+  if DarkActive then RefreshWindows;
 end;
 
 function TDarkWidgetSet.CreateThemeServices: TThemeServices;

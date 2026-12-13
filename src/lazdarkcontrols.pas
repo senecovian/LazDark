@@ -320,6 +320,21 @@ begin
     (ColorToGray(Background) < 128) then Result := $C4CB80;
 end;
 
+function IsInspectorGrid(Control: TWinControl): Boolean;
+var
+  GridClass: TClass;
+begin
+  if not (Control is TCustomControl) then Exit(False);
+  if InspectorGridClass <> nil then Exit(Control is InspectorGridClass);
+  GridClass := Control.ClassType;
+  while GridClass <> nil do
+  begin
+    if GridClass.ClassNameIs('TOICustomPropertyGrid') then Exit(True);
+    GridClass := GridClass.ClassParent;
+  end;
+  Result := False;
+end;
+
 function DesignerPaintTarget(Control: TWinControl): Boolean;
 begin
   if Control is TToolBar then Exit(csDesigning in Control.ComponentState);
@@ -377,9 +392,9 @@ begin
       Scrolling := Standalone or Border or (Child is TCustomMemo);
     end;
   end;
-  if DarkActive and TealInspectorText and (InspectorGridClass <> nil) and
+  if DarkActive and TealInspectorText and
     ((Msg = WM_PAINT) or (Msg = WM_PRINT) or (Msg = WM_PRINTCLIENT)) and
-    (TWinControl(Data) is InspectorGridClass) then
+    IsInspectorGrid(TWinControl(Data)) then
   begin
     PreviousControl := PaintingInspector;
     PaintingInspector := TCustomControl(Data);
@@ -394,9 +409,8 @@ begin
     UpdatePopupBackground(Msg, HMENU(W), L);
   if not DarkActive then Exit;
   if Msg = WM_NOTIFY then FixListText(PNMHdr(L), Result);
-  if TealInspectorText and (InspectorGridClass <> nil) and
-    ((Msg = WM_CTLCOLOREDIT) or (Msg = WM_CTLCOLORSTATIC)) and
-    (TWinControl(Data) is InspectorGridClass) and (GetTextColor(HDC(W)) = clMaroon) then
+  if TealInspectorText and ((Msg = WM_CTLCOLOREDIT) or (Msg = WM_CTLCOLORSTATIC)) and
+    IsInspectorGrid(TWinControl(Data)) and (GetTextColor(HDC(W)) = clMaroon) then
     Windows.SetTextColor(HDC(W), InspectorTextColor(clMaroon, GetBkColor(HDC(W))));
   if Scrolling and IsWindow(Wnd) then PaintEdges(Wnd, Msg, W, L, Standalone, Border, Edit);
   if ((Msg = WM_NCPAINT) or (Msg = WM_NCACTIVATE) or (Msg = WM_PRINT)) and
