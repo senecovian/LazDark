@@ -122,6 +122,10 @@ lazbuild --ws=win32 examples\showcase\showcase.lpi
 
 See [rendering and compatibility](PARITY.md) for API details, build modes, tests and known limitations.
 
+## Acknowledgments
+
+Special thanks to [zamtmn](https://github.com/zamtmn), the creator of [MetaDarkStyle](https://github.com/zamtmn/metadarkstyle), and all its contributors. Their work on bringing dark mode to Lazarus inspired me to create LazDark. I deeply appreciate their efforts and contributions to the Lazarus community.
+
 ## License
 
 Copyright © 2026 Senecovian · [senecovian@gmail.com](mailto:senecovian@gmail.com)
