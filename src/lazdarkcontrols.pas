@@ -317,7 +317,7 @@ function InspectorTextColor(Color, Background: COLORREF): COLORREF;
 begin
   Result := Color;
   if DarkActive and TealInspectorText and (Color = clMaroon) and
-    (ColorToGray(Background) < 128) then Result := clTeal;
+    (ColorToGray(Background) < 128) then Result := $C4CB80;
 end;
 
 function DesignerPaintTarget(Control: TWinControl): Boolean;

@@ -233,7 +233,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 5
     AutoSize = True
-    Caption = 'Use teal Object Inspector text'
+    Caption = 'Use light teal Object Inspector text'
     OnChange = SelectionChanged
     TabOrder = 14
   end
