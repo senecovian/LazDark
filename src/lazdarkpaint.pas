@@ -140,6 +140,14 @@ begin
   end;
 end;
 
+function UseIndicatorPainting(Wnd: HWND): Boolean;
+begin
+  Result := not (wsIndicator in NativeStyles) or
+    ((doBoldCheckBoxMark in GetVisualOptions) and
+    (GetWindowLong(Wnd, GWL_STYLE) and $F in
+      [BS_CHECKBOX, BS_AUTOCHECKBOX, BS_3STATE, BS_AUTO3STATE]));
+end;
+
 function IndicatorProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
 var
@@ -147,7 +155,7 @@ var
 begin
   if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkPaint.IndicatorProc, ID);
   Result := NextSubclass(Wnd, Msg, W, L);
-  if not DarkActive or (wsIndicator in NativeStyles) then Exit;
+  if not DarkActive or not UseIndicatorPainting(Wnd) then Exit;
   case Msg of
     WM_PRINTCLIENT: DrawIndicator(Wnd, HDC(W));
     WM_PAINT, WM_ENABLE, BM_SETCHECK, BM_SETSTATE, WM_SETFOCUS, WM_KILLFOCUS:
@@ -165,7 +173,7 @@ end;
 
 procedure StyleIndicator(Wnd: HWND; Enable: Boolean);
 begin
-  if Enable and not (wsIndicator in NativeStyles) then InstallSubclass(Wnd, @IndicatorProc, 1, 0)
+  if Enable and UseIndicatorPainting(Wnd) then InstallSubclass(Wnd, @IndicatorProc, 1, 0)
   else UninstallSubclass(Wnd, @IndicatorProc, 1);
 end;
 
