@@ -12,8 +12,8 @@ implementation
 
 uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
   IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls,
-  SrcEditorIntf, SynEdit, SynGutter, Controls, Graphics, Types, Math,
-  Laz.VirtualTrees, LazDarkTheme, ObjectInspector;
+  SrcEditorIntf, SynEdit, SynGutter, Controls, Windows, UxTheme, Win32Int,
+  Laz.VirtualTrees, ObjectInspector;
 
 {$R lazdarkreg.lfm}
 
@@ -23,6 +23,11 @@ type
   TEditorAccess = class(TCustomSynEdit);
   TVirtualTreeAccess = class(TBaseVirtualTree);
   TVirtualTreeOptionsAccess = class(TCustomVirtualTreeOptions);
+
+  TNativeTreeTracker = class(TComponent)
+  protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+  end;
 
   TEditorGutterFix = class(TComponent)
   private
@@ -56,7 +61,6 @@ type
   end;
 
 const
-  TreeGlyphKey = TColor($030201);
   ModeNames: array[TDarkMode] of string = ('System', 'Light', 'Dark');
   RendererNames: array[TIDERenderer] of string = ('Default', 'Native', 'Win32');
   OptionKeys: array[TDarkOption] of string = ('TabAccent', 'EditAccent',
@@ -69,82 +73,64 @@ var
   IDEMode: TDarkMode = dmSystem;
   IDERenderer: TIDERenderer = drDefault;
   IDEVisualOptions: TDarkOptions = WindowsOptions;
+  NativeGlyphTrees: TFPList;
+  NativeTreeTracker: TNativeTreeTracker;
+  PreviousOpenTheme: function(Wnd: HWND; ClassName: LPCWSTR): HTHEME; stdcall;
 
-procedure UpdateTreeBitmap(Bitmap: TBitmap; Expanded, Hot: Boolean);
-var
-  Image: TBitmap;
-  W, H, Stroke, X, Y, Pad: Integer;
-  Border, Ink: TColor;
+procedure TNativeTreeTracker.Notification(AComponent: TComponent; Operation: TOperation);
 begin
-  if Bitmap = nil then Exit;
-  W := Bitmap.Width;
-  H := Bitmap.Height;
-  if (W < 7) or (H < 7) then Exit;
-  Stroke := Max(1, (Min(W, H) + 4) div 9);
-  X := (W - Stroke) div 2;
-  Y := (H - Stroke) div 2;
-  Pad := 2 * Stroke;
-  Border := TColor(EdgeColor);
-  Ink := TColor(ItemText);
-  if Hot then
-  begin
-    Border := HotEdge;
-    Ink := TColor(Foreground);
-  end;
-  if (Bitmap.TransparentColor = TreeGlyphKey) and
-    (Bitmap.Canvas.Pixels[X, 0] = Border) and
-    (Bitmap.Canvas.Pixels[X, Y] = Ink) then Exit;
+  inherited Notification(AComponent, Operation);
+  if (Operation = opRemove) and (NativeGlyphTrees <> nil) then
+    NativeGlyphTrees.Remove(AComponent);
+end;
 
-  Image := TBitmap.Create;
-  try
-    Image.PixelFormat := pf24bit;
-    Image.SetSize(W, H);
-    with Image.Canvas do
+function OpenNativeTreeTheme(Wnd: HWND; ClassName: LPCWSTR): HTHEME; stdcall;
+var
+  Control: TWinControl;
+begin
+  if LazDark.IsDark and (Wnd <> 0) and (GetCurrentThreadId = MainThreadID) and
+    (ClassName <> nil) and (lstrcmpiW(ClassName, 'TREEVIEW') = 0) then
+  begin
+    Control := FindControl(Wnd);
+    if (NativeGlyphTrees <> nil) and (Control <> nil) and
+      (NativeGlyphTrees.IndexOf(Control) >= 0) then
     begin
-      Brush.Color := TreeGlyphKey;
-      FillRect(Rect(0, 0, W, H));
-      Brush.Color := Border;
-      FillRect(Rect(Stroke, 0, W - Stroke, H));
-      FillRect(Rect(0, Stroke, W, H - Stroke));
-      Brush.Color := Surface;
-      FillRect(Rect(Stroke, Stroke, W - Stroke, H - Stroke));
-      Brush.Color := Ink;
-      FillRect(Rect(Pad, Y, W - Pad, Y + Stroke));
-      if not Expanded then FillRect(Rect(X, Pad, X + Stroke, H - Pad));
+      Result := Win32Int.OpenThemeDataForDpi(0, 'DarkMode_Explorer::TreeView',
+        Win32Int.GetDpiForWindow(Wnd));
+      if Result <> 0 then Exit;
     end;
-    Image.TransparentColor := TreeGlyphKey;
-    Image.Transparent := True;
-    Image.Mask(TreeGlyphKey);
-    Bitmap.Assign(Image);
-  finally
-    Image.Free;
   end;
+  Result := PreviousOpenTheme(Wnd, ClassName);
 end;
 
 procedure StyleVirtualTreeGlyphs(Control: TWinControl; Dark: Boolean);
 var
   Tree: TVirtualTreeAccess;
-  Style: TVTButtonStyle;
+  Options: TVirtualTreeOptionsAccess;
+  Index: Integer;
 begin
   if not (Control is TBaseVirtualTree) or
-    (csDesigning in Control.ComponentState) or (csDestroying in Control.ComponentState) then Exit;
+    (Control.ComponentState * [csDesigning, csDestroying, csLoading] <> []) then Exit;
   Tree := TVirtualTreeAccess(Control);
-  if Tree.PlusBM = nil then Exit;
+  if not Tree.HandleAllocated or (tsWindowCreating in Tree.TreeStates) then Exit;
+  Options := TVirtualTreeOptionsAccess(Tree.TreeOptions);
+  Index := NativeGlyphTrees.IndexOf(Tree);
   if Dark and (Tree.ButtonStyle = bsRectangle) and (Tree.ButtonFillMode = fmTreeColor) and
-    (toThemeAware in TVirtualTreeOptionsAccess(Tree.TreeOptions).PaintOptions) and
-    not (toUseExplorerTheme in TVirtualTreeOptionsAccess(Tree.TreeOptions).PaintOptions) then
+    (toThemeAware in Options.PaintOptions) then
   begin
-    UpdateTreeBitmap(Tree.PlusBM, False, False);
-    UpdateTreeBitmap(Tree.MinusBM, True, False);
-    UpdateTreeBitmap(Tree.HotPlusBM, False, True);
-    UpdateTreeBitmap(Tree.HotMinusBM, True, True);
+    if toUseExplorerTheme in Options.PaintOptions then Exit;
+    if Index < 0 then
+    begin
+      NativeGlyphTrees.Add(Tree);
+      Tree.FreeNotification(NativeTreeTracker);
+    end;
+    Options.PaintOptions := Options.PaintOptions + [toUseExplorerTheme];
   end
-  else if Tree.PlusBM.TransparentColor = TreeGlyphKey then
+  else if Index >= 0 then
   begin
-    Style := Tree.ButtonStyle;
-    if Style = bsRectangle then Tree.ButtonStyle := bsTriangle
-    else Tree.ButtonStyle := bsRectangle;
-    Tree.ButtonStyle := Style;
+    NativeGlyphTrees.Delete(Index);
+    Tree.RemoveFreeNotification(NativeTreeTracker);
+    Options.PaintOptions := Options.PaintOptions - [toUseExplorerTheme];
   end;
 end;
 
@@ -411,6 +397,13 @@ begin
   if (LazarusIDE = nil) or (itmSecondaryTools = nil) or not LazDark.IsSupported then Exit;
   StyleDesigner := True;
   InspectorGridClass := TOICustomPropertyGrid;
+  NativeGlyphTrees := TFPList.Create;
+  NativeTreeTracker := TNativeTreeTracker.Create(nil);
+  if Assigned(UxTheme.OpenThemeData) then
+  begin
+    PreviousOpenTheme := UxTheme.OpenThemeData;
+    UxTheme.OpenThemeData := @OpenNativeTreeTheme;
+  end;
   UpdateVirtualTreeGlyphs := @StyleVirtualTreeGlyphs;
   if SourceEditorManagerIntf <> nil then TEditorGutterFix.Create(SourceEditorManagerIntf);
   LightDesignerGrid := True;
@@ -438,6 +431,10 @@ initialization
 
 finalization
   UpdateVirtualTreeGlyphs := nil;
+  if Pointer(UxTheme.OpenThemeData) = Pointer(@OpenNativeTreeTheme) then
+    UxTheme.OpenThemeData := PreviousOpenTheme;
+  FreeAndNil(NativeTreeTracker);
+  FreeAndNil(NativeGlyphTrees);
   InspectorGridClass := nil;
 
 end.
