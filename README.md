@@ -2,7 +2,7 @@
 
 Native first dark mode for the Lazarus IDE and LCL applications on Windows.
 
-LazDark brings the look of Windows 11 to traditional Win32 applications. It uses Windows own dark visual styles wherever possible and draws the parts that Windows does not provide. You can give an existing Lazarus application a dark mode without redesigning your forms or replacing your controls.
+Give your existing Lazarus applications a dark mode without redesigning your forms or replacing your controls.
 
 ![The showcase running on Windows 11](docs/showcase.png)
 
