@@ -28,9 +28,11 @@ type
   TDarkThemeServices = class(TWin32ThemeServices)
   private
     FHandles: array[TThemedElement] of THandle;
+    FTreeGlyphTheme: THandle;
     FDpi: UINT;
     procedure ClearHandles;
     function ElementTheme(DC: HDC; Element: TThemedElement): THandle;
+    function TreeGlyphTheme(DC: HDC): THandle;
   protected
     procedure UnloadThemeData; override;
     function InternalColorToRGB(Details: TThemedElementDetails;
@@ -173,6 +175,11 @@ procedure TDarkThemeServices.ClearHandles;
 var
   Element: TThemedElement;
 begin
+  if FTreeGlyphTheme <> 0 then
+  begin
+    CloseThemeData(FTreeGlyphTheme);
+    FTreeGlyphTheme := 0;
+  end;
   for Element in TThemedElement do
     if FHandles[Element] <> 0 then
     begin
@@ -248,6 +255,21 @@ begin
   if FHandles[Element] = 0 then
     FHandles[Element] := Win32Int.OpenThemeDataForDpi(0, Name, Dpi);
   Result := FHandles[Element];
+end;
+
+function TDarkThemeServices.TreeGlyphTheme(DC: HDC): THandle;
+var
+  Dpi: UINT;
+begin
+  Dpi := PaintDpi(DC);
+  if FDpi <> Dpi then
+  begin
+    ClearHandles;
+    FDpi := Dpi;
+  end;
+  if FTreeGlyphTheme = 0 then
+    FTreeGlyphTheme := Win32Int.OpenThemeDataForDpi(0, 'DarkMode_Explorer::TreeView', Dpi);
+  Result := FTreeGlyphTheme;
 end;
 
 procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
@@ -666,7 +688,17 @@ begin
   if DarkActive and ThemesEnabled then
   begin
     if (Details.Element = teTreeview) and
-      DrawTreeExpandGlyph(DC, Details.Part, Details.State, R, ClipRect) then Exit;
+      (Details.Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
+      (Details.State in [GLPS_CLOSED, GLPS_OPENED]) then
+    begin
+      if not IsWindows10 then
+      begin
+        ThemeHandle := TreeGlyphTheme(DC);
+        if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC,
+          Details.Part, Details.State, R, ClipRect) = S_OK) then Exit;
+      end;
+      if DrawTreeExpandGlyph(DC, Details.Part, Details.State, R, ClipRect) then Exit;
+    end;
     if (Details.Element = teScrollBar) and (ScrollThemeName = nil) and
       DrawScrollBarElement(DC, Details, R, ClipRect, PaintDpi(DC)) then Exit;
     { The Lazarus menu designer draws its bar through theme services. }

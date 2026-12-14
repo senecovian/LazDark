@@ -335,7 +335,11 @@ begin
     HasH := (Info.dwStyle and WS_HSCROLL <> 0) and
       ReadBar(Wnd, OBJID_HSCROLL, Info.rcWindow, H);
     if ThemedScroll and (Msg <> WM_NCPAINT) and (Msg <> WM_PRINT) and
-      (Msg <> WM_ENABLE) and (Msg <> WM_SETFOCUS) and (Msg <> WM_KILLFOCUS) then Exit;
+      (Msg <> WM_ENABLE) and (Msg <> WM_SETFOCUS) and (Msg <> WM_KILLFOCUS) then
+    begin
+      if not (HasV and HasH) then Exit;
+      Border := False;
+    end;
     if not Border and not (HasV and HasH) and
       (ThemedScroll or not (HasV or HasH)) then Exit;
   end;
@@ -353,7 +357,7 @@ begin
         R := Info.rcClient;
         Windows.OffsetRect(R, -Info.rcWindow.Left, -Info.rcWindow.Top);
         ExcludeClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
-        if HasV and HasH and not ThemedScroll then
+        if HasV and HasH then
           Windows.FillRect(DC, Rect(V.Bounds.Left, H.Bounds.Top, V.Bounds.Right,
             H.Bounds.Bottom), DarkBrush(COLOR_SCROLLBAR));
         if Border then
