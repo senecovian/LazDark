@@ -67,7 +67,7 @@ procedure DrawIndicator(Wnd: HWND; DC: HDC);
 var
   Control: TWinControl;
   Part: TThemedButton;
-  Bounds, R: TRect;
+  Bounds, R, CaptionGap: TRect;
   Style, ButtonType, Check, State, Flags, Dpi: UINT;
   Size: TSize;
   Caption: UnicodeString;
@@ -95,16 +95,29 @@ begin
       Flags := DT_SINGLELINE;
       if SendMessage(Wnd, WM_QUERYUISTATE, 0, 0) and UISF_HIDEACCEL <> 0 then
         Flags := Flags or DT_HIDEPREFIX;
+      if GetWindowLong(Wnd, GWL_EXSTYLE) and WS_EX_RTLREADING <> 0 then
+        Flags := Flags or DT_RTLREADING;
       R := Bounds;
       DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags or DT_CALCRECT);
       Bounds.Top := R.Height div 2;
-      if R.Width > 0 then
+      if (Caption <> '') and (R.Width > 0) then
       begin
-        if Style and BS_CENTER = BS_RIGHT then
-          Windows.OffsetRect(R, Bounds.Right - R.Width - 4 * Pad, 0)
-        else Windows.OffsetRect(R, 4 * Pad, 0);
-        InflateRect(R, Pad, 0);
-        ExcludeClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
+        case Style and BS_CENTER of
+          BS_RIGHT: Windows.OffsetRect(R, Bounds.Right - R.Width - 4 * Pad, 0);
+          BS_CENTER: Windows.OffsetRect(R, (Bounds.Width - R.Width) div 2, 0);
+          else Windows.OffsetRect(R, 4 * Pad, 0);
+        end;
+        CaptionGap := R;
+        InflateRect(CaptionGap, Pad, 0);
+        ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @CaptionGap, nil, 0, nil);
+        SetBkMode(DC, TRANSPARENT);
+        if not IsWindowEnabled(Wnd) then SetTextColor(DC, DisabledText)
+        else if (Control <> nil) and (Control.Font.Color <> clDefault) then
+          SetTextColor(DC, ColorToRGB(Control.Font.Color))
+        else SetTextColor(DC, Foreground);
+        DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags);
+        ExcludeClipRect(DC, CaptionGap.Left, CaptionGap.Top,
+          CaptionGap.Right, CaptionGap.Bottom);
       end;
       Windows.FrameRect(DC, Bounds, DarkBrush(COLOR_BTNSHADOW));
       InflateRect(Bounds, -1, -1);
