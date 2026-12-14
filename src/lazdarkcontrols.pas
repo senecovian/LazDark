@@ -16,6 +16,7 @@ type
 var
   StyleDesigner: Boolean;
   LightDesignerGrid: Boolean = False;
+  LightFormEditor: Boolean = False;
   InspectorGridClass: TClass;
   TealInspectorText: Boolean = True;
   UpdateVirtualTreeGlyphs: procedure(Control: TWinControl; Dark: Boolean);
@@ -50,7 +51,7 @@ const
 var
   AppWindow: HWND;
   AppearanceChanged: TAppearanceEvent;
-  ScrollRefreshMessage: UINT;
+  ControlRefreshMessage: UINT;
 
 function ApplicationProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
@@ -168,6 +169,20 @@ begin
   end;
 end;
 
+function LightDesignControl(Control: TWinControl): Boolean;
+begin
+  Result := False;
+  if not (StyleDesigner and LightFormEditor and DarkActive) then Exit;
+  while Control <> nil do
+  begin
+    if csDesigning in Control.ComponentState then Exit(True);
+    if (Control is TToolBar) and (Control.Parent <> nil) and
+      (Control.Owner = Control.Parent) and Control.Parent.ClassNameIs('TResizeControl') then Exit(True);
+    if Control is TCustomForm then Exit;
+    Control := Control.Parent;
+  end;
+end;
+
 procedure ListColors(Wnd: HWND; Control: TWinControl);
 var
   Back, Text: TColor;
@@ -176,7 +191,7 @@ begin
   if Back = clDefault then Back := Control.GetDefaultColor(dctBrush);
   Text := Control.Font.Color;
   if Text = clDefault then Text := Control.GetDefaultColor(dctFont);
-  if DarkActive and (Control.Font.Color = clDefault) and not ApplicationDrawsView(Control) then
+  if DarkActive and not LightDesignerContext and (Control.Font.Color = clDefault) and not ApplicationDrawsView(Control) then
     Text := ViewText;
   SendMessage(Wnd, LVM_SETBKCOLOR, 0, ColorToRGB(Back));
   SendMessage(Wnd, LVM_SETTEXTBKCOLOR, 0, ColorToRGB(Back));
@@ -189,13 +204,13 @@ begin
     (Control is TCustomGroupBox);
 end;
 
-procedure QueueScrollThemeRefresh(Wnd: HWND);
+procedure QueueControlRefresh(Wnd: HWND; Designer: Boolean = False);
 begin
-  if wsScrollBar in NativeStyles then Exit;
-  if ScrollRefreshMessage = 0 then
-    ScrollRefreshMessage := RegisterWindowMessageW('LazDark.RefreshScrollTheme');
-  if ScrollRefreshMessage <> 0 then
-    PostMessage(Wnd, ScrollRefreshMessage, NativePolicyRevision, 0);
+  if not Designer and (wsScrollBar in NativeStyles) then Exit;
+  if ControlRefreshMessage = 0 then
+    ControlRefreshMessage := RegisterWindowMessageW('LazDark.RefreshControl');
+  if ControlRefreshMessage <> 0 then
+    PostMessage(Wnd, ControlRefreshMessage, NativePolicyRevision, Ord(Designer));
 end;
 
 { SynEdit and the Object Inspector may add scrollbars after handle creation.
@@ -207,7 +222,7 @@ begin
   begin
     if not SetPropW(Wnd, ScrollTheme, 1) then Exit;
     StyleWindow(Wnd, wsExplorer, True);
-    QueueScrollThemeRefresh(Wnd);
+    QueueControlRefresh(Wnd);
   end
   else if Refresh then StyleWindow(Wnd, wsExplorer, True);
 end;
@@ -217,86 +232,96 @@ var
   Combo: TComboBoxInfo;
   Info: PWin32WindowInfo;
   Child: HWND;
+  Dark, PreviousContext: Boolean;
 begin
   if csDestroying in Control.ComponentState then Exit;
-  ViewDefaults(Wnd, Control, DarkActive);
-  if Control is TCustomForm then
-  begin
-    SetCaptionDark(Wnd, DarkActive);
-    if GetMenu(Wnd) <> 0 then DrawMenuBar(Wnd);
-  end
-  else if Control is TCustomComboBox then
-  begin
-    StyleWindow(Wnd, wsCombo, DarkActive);
-    Combo := Default(TComboBoxInfo);
-    Combo.cbSize := SizeOf(Combo);
-    if GetComboBoxInfo(Wnd, @Combo) then
+  PreviousContext := LightDesignerContext;
+  LightDesignerContext := LightDesignControl(Control);
+  Dark := DarkActive and not LightDesignerContext;
+  MarkLightDesignerWindow(Wnd, LightDesignerContext);
+  try
+    ViewDefaults(Wnd, Control, Dark);
+    if Control is TCustomForm then
     begin
-      StyleWindow(Combo.hwndList, wsListBox, DarkActive);
-      if Combo.hwndItem <> Wnd then StyleWindow(Combo.hwndItem, wsEdit, DarkActive);
-    end;
-  end
-  else if (Control is TCustomMemo) and not (wsEdit in NativeStyles) then
-    StyleWindow(Wnd, wsExplorer, DarkActive)
-  else if Control is TCustomEdit then
-  begin
-    StyleWindow(Wnd, wsEdit, DarkActive);
-    if Control is TCustomFloatSpinEdit then
-    begin
-      Info := GetWin32WindowInfo(Wnd);
-      if Info <> nil then StyleUpDown(Info^.UpDown, DarkActive);
-    end;
-  end
-  else if Control is TCustomListBox then
-  begin
-    if IsWindows10 then StyleWindow(Wnd, wsExplorer, DarkActive)
-    else StyleWindow(Wnd, wsListBox, DarkActive);
-  end
-  else if Control is TCustomTreeView then StyleWindow(Wnd, wsTreeView, DarkActive)
-  else if Control is TCustomListView then
-  begin
-    StyleWindow(Wnd, wsListView, DarkActive);
-    ListColors(Wnd, Control);
-    StyleWindow(SendMessage(Wnd, LVM_GETHEADER, 0, 0), wsHeader, DarkActive);
-    StyleWindow(SendMessage(Wnd, LVM_GETTOOLTIPS, 0, 0), wsTooltip, DarkActive);
-  end
-  else if (Control is TCustomTabControl) and not (Control is TTabControl) then
-  begin
-    StyleWindow(Wnd, wsTab, DarkActive);
-    StyleWindow(SendMessage(Wnd, TCM_GETTOOLTIPS, 0, 0), wsTooltip, DarkActive);
-    Child := FindWindowExW(Wnd, 0, 'msctls_updown32', nil);
-    StyleUpDown(Child, DarkActive);
-  end
-  else if Control is TCustomProgressBar then StyleWindow(Wnd, wsProgress, DarkActive)
-  else if IsIndicator(Control) then
-  begin
-    StyleIndicator(Wnd, DarkActive);
-    StyleWindow(Wnd, wsIndicator, DarkActive);
-  end
-  else if Control is TButtonControl then
-  begin
-    StyleWindow(Wnd, wsButton, DarkActive);
-    { Win32 caches the BitBtn caption together with the glyph for each
-      button state. Repainting alone reuses the previous palette. }
-    if (Control is TCustomBitBtn) and Control.HandleAllocated and
-      (Control.Handle = Wnd) and (TCustomBitBtn(Control).Caption <> '') then
-      DrawBitBtnImage(TCustomBitBtn(Control), TCustomBitBtn(Control).Caption);
-  end
-  else if Control is TStatusBar then StyleWindow(Wnd, wsStatus, DarkActive)
-  else if Control is TCustomScrollBar then StyleWindow(Wnd, wsScrollBar, DarkActive)
-  else if Control is TToolBar then StyleWindow(Wnd, wsToolBar, DarkActive)
-  else if (Control is TScrollingWinControl)
-    or (Control is TCustomTrackBar) or (Control is TCustomGrid) then
-    StyleWindow(Wnd, wsExplorer, DarkActive)
-  else if Control is TCustomControl then
-  begin
-    if not DarkActive then
-    begin
-      if RemovePropW(Wnd, ScrollTheme) <> 0 then StyleWindow(Wnd, wsExplorer, False);
+      if LightDesignerContext then StyleWindow(Wnd, wsExplorer, False);
+      SetCaptionDark(Wnd, Dark);
+      if GetMenu(Wnd) <> 0 then DrawMenuBar(Wnd);
     end
-    else if (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0) or
-      (RefreshScroll and (GetPropW(Wnd, ScrollTheme) <> 0)) then
-      StyleCustomScrollBars(Wnd, RefreshScroll);
+    else if Control is TCustomComboBox then
+    begin
+      StyleWindow(Wnd, wsCombo, Dark);
+      Combo := Default(TComboBoxInfo);
+      Combo.cbSize := SizeOf(Combo);
+      if GetComboBoxInfo(Wnd, @Combo) then
+      begin
+        StyleWindow(Combo.hwndList, wsListBox, Dark);
+        if Combo.hwndItem <> Wnd then StyleWindow(Combo.hwndItem, wsEdit, Dark);
+      end;
+    end
+    else if (Control is TCustomMemo) and not (wsEdit in NativeStyles) then
+      StyleWindow(Wnd, wsExplorer, Dark)
+    else if Control is TCustomEdit then
+    begin
+      StyleWindow(Wnd, wsEdit, Dark);
+      if Control is TCustomFloatSpinEdit then
+      begin
+        Info := GetWin32WindowInfo(Wnd);
+        if Info <> nil then StyleUpDown(Info^.UpDown, Dark);
+      end;
+    end
+    else if Control is TCustomListBox then
+    begin
+      if IsWindows10 then StyleWindow(Wnd, wsExplorer, Dark)
+      else StyleWindow(Wnd, wsListBox, Dark);
+    end
+    else if Control is TCustomTreeView then StyleWindow(Wnd, wsTreeView, Dark)
+    else if Control is TCustomListView then
+    begin
+      StyleWindow(Wnd, wsListView, Dark);
+      ListColors(Wnd, Control);
+      StyleWindow(SendMessage(Wnd, LVM_GETHEADER, 0, 0), wsHeader, Dark);
+      StyleWindow(SendMessage(Wnd, LVM_GETTOOLTIPS, 0, 0), wsTooltip, Dark);
+    end
+    else if (Control is TCustomTabControl) and not (Control is TTabControl) then
+    begin
+      StyleWindow(Wnd, wsTab, Dark);
+      StyleWindow(SendMessage(Wnd, TCM_GETTOOLTIPS, 0, 0), wsTooltip, Dark);
+      Child := FindWindowExW(Wnd, 0, 'msctls_updown32', nil);
+      StyleUpDown(Child, Dark);
+    end
+    else if Control is TCustomProgressBar then StyleWindow(Wnd, wsProgress, Dark)
+    else if IsIndicator(Control) then
+    begin
+      StyleIndicator(Wnd, Dark);
+      StyleWindow(Wnd, wsIndicator, Dark);
+    end
+    else if Control is TButtonControl then
+    begin
+      StyleWindow(Wnd, wsButton, Dark);
+      { Win32 caches the BitBtn caption together with the glyph for each
+        button state. Repainting alone reuses the previous palette. }
+      if (Control is TCustomBitBtn) and Control.HandleAllocated and
+        (Control.Handle = Wnd) and (TCustomBitBtn(Control).Caption <> '') then
+        DrawBitBtnImage(TCustomBitBtn(Control), TCustomBitBtn(Control).Caption);
+    end
+    else if Control is TStatusBar then StyleWindow(Wnd, wsStatus, Dark)
+    else if Control is TCustomScrollBar then StyleWindow(Wnd, wsScrollBar, Dark)
+    else if Control is TToolBar then StyleWindow(Wnd, wsToolBar, Dark)
+    else if (Control is TScrollingWinControl)
+      or (Control is TCustomTrackBar) or (Control is TCustomGrid) then
+      StyleWindow(Wnd, wsExplorer, Dark)
+    else if Control is TCustomControl then
+    begin
+      if not Dark then
+      begin
+        if RemovePropW(Wnd, ScrollTheme) <> 0 then StyleWindow(Wnd, wsExplorer, False);
+      end
+      else if (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0) or
+        (RefreshScroll and (GetPropW(Wnd, ScrollTheme) <> 0)) then
+        StyleCustomScrollBars(Wnd, RefreshScroll);
+    end;
+  finally
+    LightDesignerContext := PreviousContext;
   end;
 end;
 
@@ -372,18 +397,21 @@ begin
     Assigned(Control.Parent) and Control.Parent.ClassNameIs('TShadowBox');
 end;
 
-function ControlProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
-  ID, Data: PtrUInt): LRESULT; stdcall;
+function DispatchControl(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
+  ID, Data: PtrUInt): LRESULT;
 var
   Child: TWinControl;
   PreviousControl: TCustomControl;
-  Standalone, Border, Scrolling, Edit, CustomView: Boolean;
+  Standalone, Border, Scrolling, Edit, CustomView, Dark: Boolean;
   Track: Windows.TTrackMouseEvent;
 begin
-  if (ScrollRefreshMessage <> 0) and (Msg = ScrollRefreshMessage) then
+  Dark := DarkActive and not LightDesignerContext;
+  if (ControlRefreshMessage <> 0) and (Msg = ControlRefreshMessage) then
   begin
-    if DarkActive and (W = NativePolicyRevision) and not (wsScrollBar in NativeStyles) and
-      (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0) then
+    if (W = NativePolicyRevision) and
+      (((L <> 0) and LightDesignerContext) or
+       ((L = 0) and Dark and not (wsScrollBar in NativeStyles) and
+        (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0))) then
     begin
       ApplyControl(Wnd, TWinControl(Data), True);
       if IsWindow(Wnd) then
@@ -394,9 +422,13 @@ begin
   Scrolling := False;
   Standalone := False;
   if Assigned(UpdateVirtualTreeGlyphs) and ((Msg = WM_PAINT) or (Msg = WM_PRINT) or (Msg = WM_PRINTCLIENT)) then
-    UpdateVirtualTreeGlyphs(TWinControl(Data), DarkActive);
+    UpdateVirtualTreeGlyphs(TWinControl(Data), Dark);
+  if DarkActive and (Msg = WM_PARENTNOTIFY) and (LoWord(W) = WM_CREATE) and
+    (TWinControl(Data) is TCustomTabControl) and
+    (FindWindowExW(Wnd, 0, 'msctls_updown32', nil) = HWND(L)) then
+    StyleUpDown(HWND(L), Dark);
   if Msg = WM_NCDESTROY then DetachControl(Wnd)
-  else if DarkActive then
+  else if Dark then
   begin
     { WindowFromDC cannot identify a control painting into a buffered canvas. }
     if StyleDesigner and ((Msg = WM_PAINT) or (Msg = WM_PRINTCLIENT)) and
@@ -411,10 +443,6 @@ begin
       end;
       Exit;
     end;
-    if (Msg = WM_PARENTNOTIFY) and (LoWord(W) = WM_CREATE) and
-      (TWinControl(Data) is TCustomTabControl) and
-      (FindWindowExW(Wnd, 0, 'msctls_updown32', nil) = HWND(L)) then
-      StyleUpDown(HWND(L), True);
     if (Msg = WM_CTLCOLORLISTBOX) and (TWinControl(Data) is TCustomComboBox) and
       (GetWindowLong(Wnd, GWL_STYLE) and (CBS_OWNERDRAWFIXED or CBS_OWNERDRAWVARIABLE) = 0) then
       Exit(ComboListBrush(TWinControl(Data), HDC(W)));
@@ -452,7 +480,7 @@ begin
       end;
     end;
   end;
-  if DarkActive and TealInspectorText and
+  if Dark and TealInspectorText and
     ((Msg = WM_PAINT) or (Msg = WM_PRINT) or (Msg = WM_PRINTCLIENT)) and
     IsInspectorGrid(TWinControl(Data)) then
   begin
@@ -465,10 +493,10 @@ begin
     end;
   end
   else Result := NextSubclass(Wnd, Msg, W, L);
-  if (Msg = WM_INITMENUPOPUP) or (Msg = WM_UNINITMENUPOPUP) then
+  if ((Msg = WM_INITMENUPOPUP) and not LightDesignerContext) or (Msg = WM_UNINITMENUPOPUP) then
     UpdatePopupBackground(Msg, HMENU(W), L)
   else if Msg = WM_EXITMENULOOP then RestoreNativePopups;
-  if not DarkActive then Exit;
+  if not DarkActive or LightDesignerContext then Exit;
   if Msg = WM_NOTIFY then FixListText(PNMHdr(L), Result);
   if TealInspectorText and ((Msg = WM_CTLCOLOREDIT) or (Msg = WM_CTLCOLORSTATIC)) and
     IsInspectorGrid(TWinControl(Data)) and (GetTextColor(HDC(W)) = clMaroon) then
@@ -497,6 +525,63 @@ begin
   end;
 end;
 
+function LightListColor(Control: TWinControl; Msg: UINT; Value: LPARAM): LPARAM;
+var
+  Color: TColor;
+  Index: Integer;
+  RGB: DWORD;
+begin
+  Result := Value;
+  case Msg of
+    LVM_SETBKCOLOR, LVM_SETTEXTBKCOLOR:
+      begin
+        Color := Control.Color;
+        if Color = clDefault then Color := Control.GetDefaultColor(dctBrush);
+      end;
+    LVM_SETTEXTCOLOR:
+      begin
+        Color := Control.Font.Color;
+        if Color = clDefault then Color := Control.GetDefaultColor(dctFont);
+      end;
+    else Exit;
+  end;
+  Index := SysColorToSysColorIndex(Color);
+  if (Index >= 0) and DarkColor(Index, RGB) and (COLORREF(Value) = RGB) then
+    Result := ColorToRGB(Color);
+end;
+
+function ControlProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
+  ID, Data: PtrUInt): LRESULT; stdcall;
+var
+  PreviousContext: Boolean;
+  Control: TWinControl;
+begin
+  Control := TWinControl(Data);
+  PreviousContext := LightDesignerContext;
+  LightDesignerContext := LightDesignControl(Control);
+  try
+    if DarkActive and ((Msg = WM_PAINT) or (Msg = WM_PRINTCLIENT) or
+      (Msg = WM_NCPAINT) or (Msg = WM_SHOWWINDOW)) and
+      (LightDesignerContext <> IsLightDesignerWindow(Wnd)) then
+    begin
+      ApplyControl(Wnd, Control, True);
+      if LightDesignerContext then QueueControlRefresh(Wnd, True);
+    end;
+    if DarkActive and (Msg >= WM_CTLCOLORMSGBOX) and (Msg <= WM_CTLCOLORSTATIC) and
+      IsLightDesignerWindow(HWND(L)) then LightDesignerContext := True;
+    if LightDesignerContext and (Control is TCustomListView) then
+      L := LightListColor(Control, Msg, L);
+    Result := DispatchControl(Wnd, Msg, W, L, ID, Data);
+    if LightDesignerContext and not PreviousContext and (Control is TCustomBitBtn) and
+      ((Msg = BCM_SETIMAGELIST) or (Msg = BM_SETIMAGE)) and
+      not (csDestroying in Control.ComponentState) then QueueControlRefresh(Wnd, True);
+    if LightDesignerContext and (Msg >= WM_CTLCOLORMSGBOX) and (Msg <= WM_CTLCOLORSTATIC) then
+      Result := LRESULT(LightSystemBrush(HBRUSH(Result)));
+  finally
+    LightDesignerContext := PreviousContext;
+  end;
+end;
+
 procedure AttachControl(Wnd: HWND; Control: TWinControl);
 begin
   if (GetWindowThreadProcessId(Wnd, nil) = MainThreadID) and
@@ -504,9 +589,10 @@ begin
     DarkActive then
   begin
     ApplyControl(Wnd, Control);
-    if (GetPropW(Wnd, ScrollTheme) = 0) and not (Control is TCustomForm) and
+    if LightDesignControl(Control) then QueueControlRefresh(Wnd, True)
+    else if (GetPropW(Wnd, ScrollTheme) = 0) and not (Control is TCustomForm) and
       (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0) then
-      QueueScrollThemeRefresh(Wnd);
+      QueueControlRefresh(Wnd);
   end;
 end;
 
@@ -519,6 +605,7 @@ begin
     if Assigned(QuerySubclass) and QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
       ViewDefaults(Wnd, TWinControl(Data), False);
     RemovePropW(Wnd, ScrollTheme);
+    MarkLightDesignerWindow(Wnd, False);
     StyleIndicator(Wnd, False);
     UninstallSubclass(Wnd, @ControlProc, ControlID);
   end;
@@ -533,7 +620,7 @@ begin
   begin
     ApplyControl(Wnd, TWinControl(Data), True);
     if Assigned(UpdateVirtualTreeGlyphs) then
-      UpdateVirtualTreeGlyphs(TWinControl(Data), DarkActive);
+      UpdateVirtualTreeGlyphs(TWinControl(Data), DarkActive and not LightDesignControl(TWinControl(Data)));
   end;
   Result := True;
 end;

@@ -54,6 +54,7 @@ procedure SelectColors(Original: Boolean);
 function DarkColor(Index: Integer; out Color: DWORD): Boolean;
 function DarkBrush(Index: Integer): HBRUSH;
 function OwnsBrush(Handle: HGDIOBJ): Boolean;
+function LightSystemBrush(Handle: HBRUSH): HBRUSH;
 
 procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
   Color: COLORREF; Size: Integer);
@@ -68,7 +69,7 @@ implementation
 
 {$IFDEF LCLWin32}
 
-uses Types, LCLType, LCLProc, Win32Int, LazUTF8, UxTheme, LazDarkNative, LazDark, Math, TmSchema;
+uses Types, LCLType, LCLProc, LCLResCache, Win32Int, LazUTF8, UxTheme, LazDarkNative, LazDark, Math, TmSchema;
 
 type
   TIndicatorImage = record
@@ -93,6 +94,11 @@ var
   OriginalColors: Boolean;
   { A brush already borrowed by the LCL stays valid across palette changes. }
   Brushes: array[Boolean, 0..COLOR_FORM] of HBRUSH;
+  LightHatches: array of record
+    Color: COLORREF;
+    Hatch: Integer;
+    Brush: HBRUSH;
+  end;
 
 procedure SelectColors(Original: Boolean);
 begin
@@ -156,6 +162,53 @@ begin
   Result := Brushes[VariantIndex, Index];
 end;
 
+function LightSystemBrush(Handle: HBRUSH): HBRUSH;
+var
+  VariantIndex: Boolean;
+  Index, ColorIndex, Hatch: Integer;
+  Item: TResourceCacheItem;
+  Desc: TBlockResourceCacheDescriptor;
+  LogBrush: ^LCLType.TLogBrush;
+  Color: COLORREF;
+begin
+  Result := Handle;
+  if Handle = 0 then Exit;
+  for VariantIndex := False to True do
+    for Index := 0 to COLOR_FORM do
+      if Brushes[VariantIndex, Index] = Handle then
+      begin
+        ColorIndex := Index;
+        if ColorIndex = COLOR_FORM then ColorIndex := COLOR_BTNFACE;
+        Exit(Windows.GetSysColorBrush(ColorIndex));
+      end;
+  if Windows.GetObjectType(Handle) <> OBJ_BRUSH then Exit;
+  BrushResourceCache.Lock;
+  try
+    Item := BrushResourceCache.FindItem(Handle);
+    if (Item = nil) or (Item.FirstDescriptor = nil) then Exit;
+    Desc := TBlockResourceCacheDescriptor(Item.FirstDescriptor);
+    LogBrush := Desc.Data;
+    if (LogBrush = nil) or (LogBrush^.lbStyle <> BS_HATCHED) then Exit;
+    ColorIndex := SysColorToSysColorIndex(TColor(LogBrush^.lbColor));
+    if ColorIndex < 0 then Exit;
+    if ColorIndex = COLOR_FORM then ColorIndex := COLOR_BTNFACE;
+    Hatch := Integer(LogBrush^.lbHatch);
+    Color := Windows.GetSysColor(ColorIndex);
+    for Index := 0 to High(LightHatches) do
+      if (LightHatches[Index].Color = Color) and (LightHatches[Index].Hatch = Hatch) then
+        Exit(LightHatches[Index].Brush);
+    Result := Windows.CreateHatchBrush(Hatch, Color);
+    if Result = 0 then Exit(Handle);
+    Index := Length(LightHatches);
+    SetLength(LightHatches, Index + 1);
+    LightHatches[Index].Color := Color;
+    LightHatches[Index].Hatch := Hatch;
+    LightHatches[Index].Brush := Result;
+  finally
+    BrushResourceCache.Unlock;
+  end;
+end;
+
 function OwnsBrush(Handle: HGDIOBJ): Boolean;
 var
   Index: Integer;
@@ -187,19 +240,21 @@ begin
   for Original := False to True do
     for Index := 0 to COLOR_FORM do
       if Brushes[Original, Index] <> 0 then Windows.DeleteObject(Brushes[Original, Index]);
+  for Index := 0 to High(LightHatches) do Windows.DeleteObject(LightHatches[Index].Brush);
+  LightHatches := nil;
 end;
 
 {$if laz_major >= 5}
 function TDarkThemeServices.IsDarkTheme: Boolean;
 begin
-  Result := DarkActive;
+  Result := DarkActive and not LightDesignerContext;
 end;
 {$endif}
 
 function TDarkThemeServices.InternalColorToRGB(Details: TThemedElementDetails;
   Color: TColor): COLORREF;
 begin
-  if DarkActive then Result := Graphics.ColorToRGB(Color)
+  if DarkActive and not LightDesignerContext then Result := Graphics.ColorToRGB(Color)
   else Result := inherited;
 end;
 
@@ -913,9 +968,9 @@ var
   Fill, Saved: Integer;
   Direction: TArrowDirection;
 begin
-  if DarkActive and IsWindows10 and
+  if DarkActive and not LightDesignerContext and IsWindows10 and
     DrawLegacyIndicator(DC, Details, R, ClipRect) then Exit;
-  if DarkActive and ThemesEnabled then
+  if DarkActive and not LightDesignerContext and ThemesEnabled then
   begin
     if (Details.Element = teTreeview) and
       (Details.Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
@@ -1060,7 +1115,7 @@ var
   Saved: Integer;
   Caption: UnicodeString;
 begin
-  if not DarkActive then
+  if not DarkActive or LightDesignerContext then
   begin
     inherited;
     Exit;
@@ -1093,7 +1148,7 @@ begin
   Details.Element := teScrollBar;
   Details.Part := Part;
   Details.State := State;
-  Result := DarkActive and DrawScrollBarElement(DC, Details, Bounds, Clip, PaintDpi(DC));
+  Result := DarkActive and not LightDesignerContext and DrawScrollBarElement(DC, Details, Bounds, Clip, PaintDpi(DC));
 end;
 
 initialization

@@ -1,7 +1,7 @@
 object LazDarkOptionsFrame: TLazDarkOptionsFrame
-  Height = 458
+  Height = 482
   Width = 480
-  ClientHeight = 458
+  ClientHeight = 482
   ClientWidth = 480
   TabOrder = 0
   object AppearanceLabel: TLabel
@@ -239,7 +239,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     OnChange = SelectionChanged
     TabOrder = 14
   end
-  object InspectorTeal: TCheckBox
+  object LightFormEditorBox: TCheckBox
     Left = 12
     Top = 366
     AnchorSideLeft.Control = OtherLabel
@@ -247,24 +247,36 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 5
     AutoSize = True
-    Caption = 'Use light teal Object Inspector text'
+    Caption = 'Use a light form editor'
     OnChange = SelectionChanged
     TabOrder = 15
   end
+  object InspectorTeal: TCheckBox
+    Left = 12
+    Top = 390
+    AnchorSideLeft.Control = OtherLabel
+    AnchorSideTop.Control = LightFormEditorBox
+    AnchorSideTop.Side = asrBottom
+    BorderSpacing.Top = 5
+    AutoSize = True
+    Caption = 'Use light teal Object Inspector text'
+    OnChange = SelectionChanged
+    TabOrder = 16
+  end
   object ColorsButton: TButton
     Left = 12
-    Top = 408
+    Top = 432
     AnchorSideTop.Control = InspectorTeal
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 18
     AutoSize = True
     Caption = 'Editor &colors...'
     OnClick = OpenColors
-    TabOrder = 16
+    TabOrder = 17
   end
   object SchemeLabel: TLabel
     Left = 136
-    Top = 413
+    Top = 437
     AnchorSideLeft.Control = ColorsButton
     AnchorSideLeft.Side = asrBottom
     BorderSpacing.Left = 10
