@@ -20,6 +20,12 @@ Give your existing Lazarus applications a dark mode without redesigning your for
 
 - **Windows 10 and 11.** Supports both 32-bit and 64-bit Win32 LCL applications and respects Windows high contrast settings.
 
+## LazDark or MetaDarkStyle?
+
+Choose LazDark if you prefer native Windows dark styles, live light/dark switching and compatibility drawing where native styles are unavailable.
+
+If you prefer custom-drawn control styles or want more control over your theme's color palette, consider [MetaDarkStyle](https://github.com/zamtmn/metadarkstyle). It supports custom drawing for scrollbars, buttons, combo boxes and tree views, custom color schemes and configurable control borders, while also offering native drawing options.
+
 ## Lazarus IDE
 
 The IDE package brings dark mode to the Object Inspector, component palette, form designer, source editor interface and menus. Switch the theme or renderer from **Tools > LazDark** without restarting Lazarus.
