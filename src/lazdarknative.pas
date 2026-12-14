@@ -31,6 +31,7 @@ var
 
 threadvar
   LightDesignerContext: Boolean;
+  PaintingProgressWindow: HWND;
 
 function IsLightDesignerWindow(Wnd: HWND): Boolean;
 procedure MarkLightDesignerWindow(Wnd: HWND; Light: Boolean);
@@ -91,6 +92,7 @@ var
 
 type
   TThemeOpen = function(Wnd: HWND; Name: LPCWSTR): HTHEME; stdcall;
+  TThemeOpenWithFlags = function(Wnd: HWND; Name: LPCWSTR; Flags: DWORD): HTHEME; stdcall;
   TThemeClose = function(Theme: HTHEME): HRESULT; stdcall;
   TThemeBackground = function(Theme: HTHEME; DC: HDC; Part, State: Integer;
     const Bounds: TRect; Clip: PRect): HRESULT; stdcall;
@@ -125,10 +127,12 @@ const
 
 var
   OriginalOpen, OriginalOpenNC: TThemeOpen;
+  OriginalOpenEx, OriginalOpenForDpi: TThemeOpenWithFlags;
   OriginalClose: TThemeClose;
   OriginalBackground: TThemeBackground;
   OriginalBackgroundEx: TThemeBackgroundEx;
-  OpenHook, OpenNCHook, CloseHook, BackgroundHook, BackgroundExHook: TImportHook;
+  OpenHook, OpenNCHook, OpenExHook, OpenForDpiHook, CloseHook,
+    BackgroundHook, BackgroundExHook: TImportHook;
   ScrollHandles: array of TScrollHandle;
   ProgressHandles: array of TProgressHandle;
 
@@ -518,25 +522,42 @@ begin
   Result := -1;
 end;
 
-function OpenTrackedTheme(Original: TThemeOpen; Wnd: HWND; Name: LPCWSTR): HTHEME;
+procedure RememberProgressTheme(Theme: HTHEME; Wnd: HWND; Name: LPCWSTR);
 var
   Index: Integer;
   Indeterminate: Boolean;
 begin
-  Result := OpenScrollTheme(Original, Wnd, Name);
-  if (Result = 0) or (GetCurrentThreadId <> MainThreadID) or
+  if (Theme = 0) or (GetCurrentThreadId <> MainThreadID) or
     (CloseHook.Slot = nil) or
     ((BackgroundHook.Slot = nil) and (BackgroundExHook.Slot = nil)) or
     not IsProgressClass(Name, Indeterminate) then Exit;
-  Index := ProgressHandleIndex(Result);
+  Index := ProgressHandleIndex(Theme);
   if Index < 0 then
   begin
     Index := Length(ProgressHandles);
     SetLength(ProgressHandles, Index + 1);
   end;
-  ProgressHandles[Index].Theme := Result;
+  ProgressHandles[Index].Theme := Theme;
   ProgressHandles[Index].Wnd := Wnd;
   ProgressHandles[Index].Indeterminate := Indeterminate;
+end;
+
+function OpenTrackedTheme(Original: TThemeOpen; Wnd: HWND; Name: LPCWSTR): HTHEME;
+begin
+  Result := OpenScrollTheme(Original, Wnd, Name);
+  RememberProgressTheme(Result, Wnd, Name);
+end;
+
+function HookOpenEx(Wnd: HWND; Name: LPCWSTR; Flags: DWORD): HTHEME; stdcall;
+begin
+  Result := OriginalOpenEx(Wnd, Name, Flags);
+  RememberProgressTheme(Result, Wnd, Name);
+end;
+
+function HookOpenForDpi(Wnd: HWND; Name: LPCWSTR; Dpi: DWORD): HTHEME; stdcall;
+begin
+  Result := OriginalOpenForDpi(Wnd, Name, Dpi);
+  RememberProgressTheme(Result, Wnd, Name);
 end;
 
 function HookOpen(Wnd: HWND; Name: LPCWSTR): HTHEME; stdcall;
@@ -571,30 +592,47 @@ begin
   end;
 end;
 
+function IsProgressWindow(Wnd: HWND): Boolean;
+var
+  Name: array[0..31] of WideChar;
+begin
+  Result := (Wnd <> 0) and
+    (GetWindowThreadProcessId(Wnd, nil) = MainThreadID) and
+    (GetClassNameW(Wnd, @Name[0], Length(Name)) <> 0) and
+    (lstrcmpiW(@Name[0], 'msctls_progress32') = 0);
+end;
+
 function PaintTrackedProgress(Theme: HTHEME; DC: HDC; Part, State: Integer;
   const Bounds: TRect; Clip: PRect; Flags: DWORD): Boolean;
 var
   Index: Integer;
-  Wnd, PaintWnd: HWND;
-  Name: array[0..31] of WideChar;
+  Wnd, PaintWnd, Owner: HWND;
   Marquee: Boolean;
 begin
   Result := False;
-  if not ProgressHookActive or (GetCurrentThreadId <> MainThreadID) or
+  if not ProgressHookActive or (Theme = 0) or (GetCurrentThreadId <> MainThreadID) or
     LightDesignerContext or not (Part in [PP_BAR..PP_TRANSPARENTBARVERT]) or
     not Assigned(ProgressPartPainter) then Exit;
-  Index := ProgressHandleIndex(Theme);
-  if Index < 0 then Exit;
-  Wnd := ProgressHandles[Index].Wnd;
   PaintWnd := WindowFromDC(DC);
-  if IsLightDesignerWindow(Wnd) or IsLightDesignerWindow(PaintWnd) then Exit;
-  Marquee := ProgressHandles[Index].Indeterminate;
-  if Wnd = 0 then Wnd := PaintWnd;
-  if (Wnd <> 0) and (GetWindowThreadProcessId(Wnd, nil) = MainThreadID) and
-    (GetClassNameW(Wnd, @Name[0], Length(Name)) <> 0) and
-    (lstrcmpiW(@Name[0], 'msctls_progress32') = 0) then
+  Owner := PaintingProgressWindow;
+  if not IsProgressWindow(Owner) then
+    if IsProgressWindow(PaintWnd) then Owner := PaintWnd else Owner := 0;
+  if IsLightDesignerWindow(Owner) or IsLightDesignerWindow(PaintWnd) then Exit;
+  Index := ProgressHandleIndex(Theme);
+  Marquee := False;
+  Wnd := 0;
+  if Index >= 0 then
   begin
-    Marquee := Marquee or (GetWindowLong(Wnd, GWL_STYLE) and PBS_MARQUEE <> 0);
+    Wnd := ProgressHandles[Index].Wnd;
+    Marquee := ProgressHandles[Index].Indeterminate;
+    if IsLightDesignerWindow(Wnd) then Exit;
+  end
+  else if (Owner = 0) or not Assigned(GetWindowTheme) or
+    (GetWindowTheme(Owner) <> Theme) then Exit;
+  if Owner <> 0 then Wnd := Owner;
+  if IsProgressWindow(Wnd) then
+  begin
+    Marquee := (GetWindowLong(Wnd, GWL_STYLE) and PBS_MARQUEE <> 0) or Marquee;
     if (Part in [PP_CHUNK, PP_CHUNKVERT, PP_PULSEOVERLAY, PP_MOVEOVERLAY,
       PP_PULSEOVERLAYVERT, PP_MOVEOVERLAYVERT]) and
       (SendMessageW(Wnd, PBM_GETSTATE, 0, 0) in [PBST_ERROR, PBST_PAUSED]) then Exit;
@@ -673,6 +711,8 @@ var
 begin
   Pointer(OriginalOpen) := GetProcAddress(ThemeModule, 'OpenThemeData');
   Pointer(OriginalOpenNC) := GetProcAddress(ThemeModule, PAnsiChar(49));
+  Pointer(OriginalOpenEx) := GetProcAddress(ThemeModule, 'OpenThemeDataEx');
+  Pointer(OriginalOpenForDpi) := GetProcAddress(ThemeModule, 'OpenThemeDataForDpi');
   Pointer(OriginalClose) := GetProcAddress(ThemeModule, 'CloseThemeData');
   Pointer(OriginalBackground) := GetProcAddress(ThemeModule, 'DrawThemeBackground');
   Pointer(OriginalBackgroundEx) := GetProcAddress(ThemeModule, 'DrawThemeBackgroundEx');
@@ -688,8 +728,15 @@ begin
   OpenedNC := InstallThemeHook(OpenNCHook, nil, 49,
     Pointer(OriginalOpenNC), @HookOpenNC);
   HookActive := ScrollFallback and (Opened or OpenedNC);
-  ProgressHookActive := (Opened or OpenedNC) and Closed and
-    (Drawn or DrawnEx) and Assigned(ProgressPartPainter);
+  ProgressHookActive := (Drawn or DrawnEx) and Assigned(ProgressPartPainter) and
+    (Closed or Assigned(GetWindowTheme));
+  if ProgressHookActive and Closed then
+  begin
+    InstallThemeHook(OpenExHook, 'OpenThemeDataEx', 0,
+      Pointer(OriginalOpenEx), @HookOpenEx);
+    InstallThemeHook(OpenForDpiHook, 'OpenThemeDataForDpi', 0,
+      Pointer(OriginalOpenForDpi), @HookOpenForDpi);
+  end;
 end;
 
 function HasLightText(Name: PWideChar; Part: Integer): Boolean;
@@ -952,8 +999,11 @@ begin
       wsEdit, wsCombo: Name := 'DarkMode_CFD';
       wsHeader: Name := 'DarkMode_ItemsView';
       wsProgress:
-        if ProgressHookActive and (BackgroundHook.Slot <> nil) then
-          Name := 'DarkMode_Explorer'
+        if ProgressHookActive then
+        begin
+          if GetWindowLong(Wnd, GWL_STYLE) and PBS_MARQUEE = 0 then
+            Name := 'DarkMode_Explorer';
+        end
         else Name := 'DarkMode_CopyEngine';
       wsScrollBar:
         if (NativeScrollClass <> nil) and
@@ -987,6 +1037,8 @@ begin
   SystemNativeDark := False;
   RestoreThemeHook(OpenHook);
   RestoreThemeHook(OpenNCHook);
+  RestoreThemeHook(OpenExHook);
+  RestoreThemeHook(OpenForDpiHook);
   RestoreThemeHook(BackgroundHook);
   RestoreThemeHook(BackgroundExHook);
   RestoreThemeHook(CloseHook);

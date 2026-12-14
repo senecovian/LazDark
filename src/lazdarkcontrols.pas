@@ -628,13 +628,18 @@ var
   PreviousContext, ColorMessage: Boolean;
   Control: TWinControl;
   PreviousBrush: HBRUSH;
+  PreviousProgress: HWND;
   Bounds: TRect;
 begin
   Control := TWinControl(Data);
   PreviousContext := LightDesignerContext;
   PreviousBrush := DesignerBackgroundBrush;
+  PreviousProgress := PaintingProgressWindow;
   LightDesignerContext := LightDesignControl(Control);
   DesignerBackgroundBrush := 0;
+  PaintingProgressWindow := 0;
+  if DarkActive and not LightDesignerContext and (Control is TCustomProgressBar) then
+    PaintingProgressWindow := Wnd;
   try
     if PreviousContext and (Msg = WM_PRINTCLIENT) and (W <> 0) and
       (L = PRF_CLIENT) and Control.ClassNameIs('TSourcePageControl') and
@@ -664,6 +669,11 @@ begin
             DesignerBackgroundBrush := Control.Brush.Reference.Handle;
       end;
     Result := DispatchControl(Wnd, Msg, W, L, ID, Data);
+    if DarkActive and not LightDesignerContext and (Msg = WM_STYLECHANGED) and
+      (PtrInt(W) = GWL_STYLE) and (L <> 0) and IsWindow(Wnd) and
+      (Control is TCustomProgressBar) and
+      ((PStyleStruct(L)^.styleOld xor PStyleStruct(L)^.styleNew) and PBS_MARQUEE <> 0) then
+      ApplyControl(Wnd, Control);
     if LightDesignerContext and not PreviousContext and (Control is TCustomBitBtn) and
       ((Msg = BCM_SETIMAGELIST) or (Msg = BM_SETIMAGE)) and
       not (csDestroying in Control.ComponentState) then QueueControlRefresh(Wnd, True);
@@ -671,6 +681,7 @@ begin
       if LightDesignerContext then Result := LRESULT(LightSystemBrush(HBRUSH(Result)))
       else if StyleDesigner then Result := LRESULT(DarkSystemBrush(HBRUSH(Result)));
   finally
+    PaintingProgressWindow := PreviousProgress;
     DesignerBackgroundBrush := PreviousBrush;
     LightDesignerContext := PreviousContext;
   end;
