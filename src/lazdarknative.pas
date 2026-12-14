@@ -49,7 +49,7 @@ implementation
 
 {$IFDEF LCLWin32}
 
-uses UxTheme, LCLProc, TmSchema;
+uses Classes, UxTheme, LCLProc, TmSchema;
 
 type
   TVersionNumbers = procedure(out Major, Minor, Build: DWORD); stdcall;
@@ -531,6 +531,7 @@ begin
   Theme := OpenThemeData(0, Name);
   if Theme = 0 then Exit;
   try
+    Color := 0;
     Result := (GetThemeColor(Theme, Part, 1, TMT_TEXTCOLOR, Color) = S_OK)
       and (GetRValue(Color) >= 160) and (GetGValue(Color) >= 160) and (GetBValue(Color) >= 160);
   finally
