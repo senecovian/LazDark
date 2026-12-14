@@ -50,6 +50,7 @@ const
 var
   AppWindow: HWND;
   AppearanceChanged: TAppearanceEvent;
+  ScrollRefreshMessage: UINT;
 
 function ApplicationProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
@@ -188,16 +189,30 @@ begin
     (Control is TCustomGroupBox);
 end;
 
+procedure QueueScrollThemeRefresh(Wnd: HWND);
+begin
+  if wsScrollBar in NativeStyles then Exit;
+  if ScrollRefreshMessage = 0 then
+    ScrollRefreshMessage := RegisterWindowMessageW('LazDark.RefreshScrollTheme');
+  if ScrollRefreshMessage <> 0 then
+    PostMessage(Wnd, ScrollRefreshMessage, NativePolicyRevision, 0);
+end;
+
 { SynEdit and the Object Inspector may add scrollbars after handle creation.
   Leave unrelated custom controls alone. Record ownership before SetWindowTheme
   sends WM_THEMECHANGED, which can trigger another nonclient paint. }
-procedure StyleCustomScrollBars(Wnd: HWND);
+procedure StyleCustomScrollBars(Wnd: HWND; Refresh: Boolean = False);
 begin
   if GetPropW(Wnd, ScrollTheme) = 0 then
-    if SetPropW(Wnd, ScrollTheme, 1) then StyleWindow(Wnd, wsExplorer, True);
+  begin
+    if not SetPropW(Wnd, ScrollTheme, 1) then Exit;
+    StyleWindow(Wnd, wsExplorer, True);
+    QueueScrollThemeRefresh(Wnd);
+  end
+  else if Refresh then StyleWindow(Wnd, wsExplorer, True);
 end;
 
-procedure ApplyControl(Wnd: HWND; Control: TWinControl);
+procedure ApplyControl(Wnd: HWND; Control: TWinControl; RefreshScroll: Boolean = False);
 var
   Combo: TComboBoxInfo;
   Info: PWin32WindowInfo;
@@ -280,7 +295,7 @@ begin
       if RemovePropW(Wnd, ScrollTheme) <> 0 then StyleWindow(Wnd, wsExplorer, False);
     end
     else if GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0 then
-      StyleCustomScrollBars(Wnd);
+      StyleCustomScrollBars(Wnd, RefreshScroll);
   end;
 end;
 
@@ -364,6 +379,17 @@ var
   Standalone, Border, Scrolling, Edit, CustomView: Boolean;
   Track: Windows.TTrackMouseEvent;
 begin
+  if (ScrollRefreshMessage <> 0) and (Msg = ScrollRefreshMessage) then
+  begin
+    if DarkActive and (W = NativePolicyRevision) and not (wsScrollBar in NativeStyles) and
+      (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0) then
+    begin
+      ApplyControl(Wnd, TWinControl(Data), True);
+      if IsWindow(Wnd) then
+        RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_NOCHILDREN);
+    end;
+    Exit(0);
+  end;
   Scrolling := False;
   Standalone := False;
   if Assigned(UpdateVirtualTreeGlyphs) and ((Msg = WM_PAINT) or (Msg = WM_PRINT) or (Msg = WM_PRINTCLIENT)) then
@@ -474,7 +500,13 @@ procedure AttachControl(Wnd: HWND; Control: TWinControl);
 begin
   if (GetWindowThreadProcessId(Wnd, nil) = MainThreadID) and
     InstallSubclass(Wnd, @ControlProc, ControlID, PtrUInt(Control)) and
-    DarkActive then ApplyControl(Wnd, Control);
+    DarkActive then
+  begin
+    ApplyControl(Wnd, Control);
+    if (GetPropW(Wnd, ScrollTheme) = 0) and not (Control is TCustomForm) and
+      (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0) then
+      QueueScrollThemeRefresh(Wnd);
+  end;
 end;
 
 procedure DetachControl(Wnd: HWND);
@@ -498,7 +530,7 @@ begin
   if (GetWindowThreadProcessId(Wnd, nil) = MainThreadID) and
     QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
   begin
-    ApplyControl(Wnd, TWinControl(Data));
+    ApplyControl(Wnd, TWinControl(Data), True);
     if Assigned(UpdateVirtualTreeGlyphs) then
       UpdateVirtualTreeGlyphs(TWinControl(Data), DarkActive);
   end;
@@ -511,7 +543,7 @@ var
 begin
   if QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
   begin
-    ApplyControl(Wnd, TWinControl(Data));
+    ApplyControl(Wnd, TWinControl(Data), True);
     EnumChildWindows(Wnd, @RefreshControl, 0);
     RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_ERASE or RDW_ALLCHILDREN);
   end
