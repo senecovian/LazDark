@@ -19,7 +19,10 @@
       </Item>
     </Files>
     <RequiredPkgs>
-      <Item><PackageName Value="LazDarkRuntime"/></Item>
+      <Item>
+        <PackageName Value="LazDarkRuntime"/>
+        <DefaultFilename Value="../lazdarkruntime.lpk"/>
+      </Item>
       <Item><PackageName Value="laz.virtualtreeview_package"/></Item>
     </RequiredPkgs>
     <UsageOptions><UnitPath Value="$(PkgOutDir)"/></UsageOptions>

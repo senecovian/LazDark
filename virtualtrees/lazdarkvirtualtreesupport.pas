@@ -25,7 +25,7 @@ type
   end;
 
 var
-  NativeGlyphTrees, NativeGlyphThemes: TFPList;
+  NativeGlyphTrees, NativeGlyphThemes, NativeExplorerThemes: TFPList;
   NativeTreeTracker: TNativeTreeTracker;
   PreviousOpenTheme: function(Wnd: HWND; ClassName: LPCWSTR): HTHEME; stdcall;
   PreviousCloseTheme: function(Theme: HTHEME): HRESULT; stdcall;
@@ -53,9 +53,8 @@ begin
     begin
       Result := Win32Int.OpenThemeDataForDpi(0, 'DarkMode_Explorer::TreeView',
         Win32Int.GetDpiForWindow(Wnd));
-      if (Result = 0) and (IsWindows10 or
-        not (dfExplorerTreeGlyphs in GetDarkFeatures)) then
-        Result := PreviousOpenTheme(Wnd, ClassName);
+      if Result <> 0 then NativeExplorerThemes.Add(Pointer(PtrUInt(Result)))
+      else Result := PreviousOpenTheme(Wnd, ClassName);
       if Result <> 0 then
       begin
         NativeGlyphThemes.Add(Pointer(PtrUInt(Result)));
@@ -69,8 +68,12 @@ end;
 function CloseNativeTreeTheme(Theme: HTHEME): HRESULT; stdcall;
 begin
   Result := PreviousCloseTheme(Theme);
-  if (Result = S_OK) and (GetCurrentThreadId = MainThreadID) then
+  if (Result = S_OK) and (GetCurrentThreadId = MainThreadID) and
+    (NativeGlyphThemes <> nil) then
+  begin
     NativeGlyphThemes.Remove(Pointer(PtrUInt(Theme)));
+    NativeExplorerThemes.Remove(Pointer(PtrUInt(Theme)));
+  end;
 end;
 
 function DrawNativeTreeTheme(Theme: HTHEME; DC: HDC; Part, State: Integer;
@@ -85,7 +88,8 @@ begin
     (Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
     (State in [GLPS_CLOSED, GLPS_OPENED]) then
   begin
-    if not IsWindows10 and (dfExplorerTreeGlyphs in GetDarkFeatures) then
+    if not IsWindows10 and (dfExplorerTreeGlyphs in GetDarkFeatures) and
+      (NativeExplorerThemes.IndexOf(Pointer(PtrUInt(Theme))) >= 0) then
     begin
       Bounds := R;
       Size := Default(TSize);
@@ -147,6 +151,7 @@ begin
   begin
     NativeGlyphTrees := TFPList.Create;
     NativeGlyphThemes := TFPList.Create;
+    NativeExplorerThemes := TFPList.Create;
     NativeTreeTracker := TNativeTreeTracker.Create(nil);
     PreviousOpenTheme := UxTheme.OpenThemeData;
     PreviousCloseTheme := UxTheme.CloseThemeData;
@@ -171,6 +176,7 @@ finalization
     FreeAndNil(NativeTreeTracker);
     FreeAndNil(NativeGlyphTrees);
     FreeAndNil(NativeGlyphThemes);
+    FreeAndNil(NativeExplorerThemes);
   end;
 
 {$ELSE}

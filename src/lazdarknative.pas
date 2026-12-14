@@ -603,7 +603,7 @@ end;
 
 function IndicatorWindowStyle(Wnd: HWND): TWindowStyle;
 begin
-  case GetWindowLong(Wnd, GWL_STYLE) and BS_TYPEMASK of
+  case GetWindowLong(Wnd, GWL_STYLE) and $F of
     BS_RADIOBUTTON, BS_AUTORADIOBUTTON: Result := wsRadio;
     BS_GROUPBOX: Result := wsGroupBox;
     else Result := wsIndicator;

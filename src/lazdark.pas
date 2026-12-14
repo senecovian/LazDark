@@ -73,6 +73,21 @@ implementation
 uses Windows, SysUtils, LCLType, Themes, Forms, Controls, ComCtrls, Win32Int, Win32Def,
   LazVersion, LCLResCache, AVL_Tree, LazDarkNative, LazDarkTheme, LazDarkControls, LazDarkEdges;
 
+{$ENDIF}
+
+function ExpandNativeControls(Controls: TNativeControls): TNativeControls;
+begin
+  Result := Controls * IndependentNativeControls;
+  if ncButtons in Controls then
+    Result := Result + [ncPushButtons, ncCheckBoxes, ncRadioButtons, ncGroupBoxes, ncToolBars];
+  if ncInputs in Controls then
+    Result := Result + [ncEditFields, ncComboBoxes, ncListBoxes];
+  if ncScrollBars in Controls then
+    Result := Result + [ncScrollBarsOnly, ncTreeViews, ncListViews];
+end;
+
+{$IFDEF LCLWin32}
+
 {$if laz_major < 4}
   {$fatal LazDark requires Lazarus 4.0 or newer}
 {$endif}
@@ -747,16 +762,5 @@ begin
 end;
 
 {$ENDIF}
-
-function ExpandNativeControls(Controls: TNativeControls): TNativeControls;
-begin
-  Result := Controls * IndependentNativeControls;
-  if ncButtons in Controls then
-    Result := Result + [ncPushButtons, ncCheckBoxes, ncRadioButtons, ncGroupBoxes, ncToolBars];
-  if ncInputs in Controls then
-    Result := Result + [ncEditFields, ncComboBoxes, ncListBoxes];
-  if ncScrollBars in Controls then
-    Result := Result + [ncScrollBarsOnly, ncTreeViews, ncListViews];
-end;
 
 end.
