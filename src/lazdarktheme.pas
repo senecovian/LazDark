@@ -70,7 +70,26 @@ implementation
 
 uses Types, LCLType, LCLProc, Win32Int, LazUTF8, UxTheme, LazDarkNative, LazDark, Math, TmSchema;
 
+type
+  TIndicatorImage = record
+    DC: HDC;
+    Bitmap: HBITMAP;
+    Previous: HGDIOBJ;
+    Side: Integer;
+    Border, Fill, Ink: COLORREF;
+    Bold: Boolean;
+  end;
+
+  TIndicatorBlend = packed record
+    Operation, Flags, Alpha, Format: Byte;
+  end;
+
+function BlendIndicator(DC: HDC; X, Y, Width, Height: Integer;
+  Source: HDC; SourceX, SourceY, SourceWidth, SourceHeight: Integer;
+  Blend: TIndicatorBlend): BOOL; stdcall; external 'msimg32.dll' name 'AlphaBlend';
+
 var
+  IndicatorImages: array[Boolean, 1..12] of TIndicatorImage;
   OriginalColors: Boolean;
   { A brush already borrowed by the LCL stays valid across palette changes. }
   Brushes: array[Boolean, 0..COLOR_FORM] of HBRUSH;
@@ -147,11 +166,24 @@ begin
   Result := False;
 end;
 
+procedure ReleaseIndicatorImage(var Image: TIndicatorImage);
+begin
+  if Image.DC <> 0 then
+  begin
+    if Image.Previous <> 0 then Windows.SelectObject(Image.DC, Image.Previous);
+    DeleteDC(Image.DC);
+  end;
+  if Image.Bitmap <> 0 then Windows.DeleteObject(Image.Bitmap);
+  Image := Default(TIndicatorImage);
+end;
+
 procedure ReleaseBrushes;
 var
   Index: Integer;
   Original: Boolean;
 begin
+  for Original := False to True do
+    for Index := 1 to 12 do ReleaseIndicatorImage(IndicatorImages[Original, Index]);
   for Original := False to True do
     for Index := 0 to COLOR_FORM do
       if Brushes[Original, Index] <> 0 then Windows.DeleteObject(Brushes[Original, Index]);
@@ -686,8 +718,13 @@ var
   Bounds, Visible: TRect;
   Side, X, Y, SX, SY, Red, Green, Blue, Outside, Saved, State: Integer;
   PX, PY, Stroke, MarkRadius: Double;
-  Radio, Checked, Mixed, Disabled: Boolean;
-  Border, Fill, Ink, Pixel, Back: COLORREF;
+  Radio, Checked, Mixed, Disabled, Bold: Boolean;
+  Border, Fill, Ink, Pixel: COLORREF;
+  Image: ^TIndicatorImage;
+  Info: Windows.TBitmapInfo;
+  Bits: Pointer;
+  Dest: PDWORD;
+  Blend: TIndicatorBlend;
 
   function InsideShape(AX, AY, Inset: Double): Boolean;
   var
@@ -758,7 +795,8 @@ begin
 
   Stroke := Min(0.25, Max(1.0 / Side, 1.0 / 13.0));
   MarkRadius := Max(0.5 / Side, 0.055);
-  if doBoldCheckBoxMark in GetVisualOptions then MarkRadius := Max(MarkRadius, 0.075);
+  Bold := doBoldCheckBoxMark in GetVisualOptions;
+  if Bold then MarkRadius := Max(MarkRadius, 0.075);
   Border := HotEdge;
   Fill := FieldColor;
   Ink := Accent;
@@ -790,12 +828,37 @@ begin
     end;
   end;
 
-  Saved := SaveDC(DC);
-  if Saved = 0 then Exit;
-  try
-    IntersectClipRect(DC, Visible.Left, Visible.Top, Visible.Right, Visible.Bottom);
-    for Y := Visible.Top to Visible.Bottom - 1 do
-      for X := Visible.Left to Visible.Right - 1 do
+  Image := @IndicatorImages[Radio, Details.State];
+  if (Image^.DC = 0) or (Image^.Side <> Side) or
+    (Image^.Border <> Border) or (Image^.Fill <> Fill) or
+    (Image^.Ink <> Ink) or (Image^.Bold <> Bold) then
+  begin
+    ReleaseIndicatorImage(Image^);
+    Image^.DC := CreateCompatibleDC(DC);
+    if Image^.DC = 0 then Exit;
+    Info := Default(Windows.TBitmapInfo);
+    Info.bmiHeader.biSize := SizeOf(Info.bmiHeader);
+    Info.bmiHeader.biWidth := Side;
+    Info.bmiHeader.biHeight := -Side;
+    Info.bmiHeader.biPlanes := 1;
+    Info.bmiHeader.biBitCount := 32;
+    Info.bmiHeader.biCompression := BI_RGB;
+    Bits := nil;
+    Image^.Bitmap := CreateDIBSection(DC, Info, DIB_RGB_COLORS, Bits, 0, 0);
+    if (Image^.Bitmap = 0) or (Bits = nil) then
+    begin
+      ReleaseIndicatorImage(Image^);
+      Exit;
+    end;
+    Image^.Previous := Windows.SelectObject(Image^.DC, Image^.Bitmap);
+    if Image^.Previous = 0 then
+    begin
+      ReleaseIndicatorImage(Image^);
+      Exit;
+    end;
+    Dest := PDWORD(Bits);
+    for Y := 0 to Side - 1 do
+      for X := 0 to Side - 1 do
       begin
         Red := 0;
         Green := 0;
@@ -804,8 +867,8 @@ begin
         for SY := 0 to Samples - 1 do
           for SX := 0 to Samples - 1 do
           begin
-            PX := (X - Bounds.Left + (SX + 0.5) / Samples) / Side;
-            PY := (Y - Bounds.Top + (SY + 0.5) / Samples) / Side;
+            PX := (X + (SX + 0.5) / Samples) / Side;
+            PY := (Y + (SY + 0.5) / Samples) / Side;
             Pixel := SampleColor(PX, PY);
             if Pixel = CLR_INVALID then Inc(Outside)
             else
@@ -815,25 +878,34 @@ begin
               Inc(Blue, GetBValue(Pixel));
             end;
           end;
-        if Outside = SampleCount then Continue;
-        if Outside <> 0 then
-        begin
-          Back := GetPixel(DC, X, Y);
-          if Back = CLR_INVALID then Back := GetBkColor(DC);
-          if Back = CLR_INVALID then Back := Surface;
-          Inc(Red, Outside * GetRValue(Back));
-          Inc(Green, Outside * GetGValue(Back));
-          Inc(Blue, Outside * GetBValue(Back));
-        end;
-        SetPixelV(DC, X, Y, RGB((Red + SampleCount div 2) div SampleCount,
-          (Green + SampleCount div 2) div SampleCount,
-          (Blue + SampleCount div 2) div SampleCount));
+        Dest^ := (DWORD(((SampleCount - Outside) * 255 + SampleCount div 2) div SampleCount) shl 24) or
+          (DWORD((Red + SampleCount div 2) div SampleCount) shl 16) or
+          (DWORD((Green + SampleCount div 2) div SampleCount) shl 8) or
+          DWORD((Blue + SampleCount div 2) div SampleCount);
+        Inc(Dest);
       end;
-    Result := True;
+    Image^.Side := Side;
+    Image^.Border := Border;
+    Image^.Fill := Fill;
+    Image^.Ink := Ink;
+    Image^.Bold := Bold;
+  end;
+
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    IntersectClipRect(DC, Visible.Left, Visible.Top, Visible.Right, Visible.Bottom);
+    Blend.Operation := 0;
+    Blend.Flags := 0;
+    Blend.Alpha := 255;
+    Blend.Format := 1;
+    Result := BlendIndicator(DC, Bounds.Left, Bounds.Top, Side, Side,
+      Image^.DC, 0, 0, Side, Side, Blend);
   finally
     RestoreDC(DC, Saved);
   end;
 end;
+
 
 procedure TDarkThemeServices.DrawElement(DC: HDC; Details: TThemedElementDetails;
   const R: TRect; ClipRect: PRect);
@@ -843,9 +915,10 @@ var
   Fill, Saved: Integer;
   Direction: TArrowDirection;
 begin
+  if DarkActive and IsWindows10 and
+    DrawLegacyIndicator(DC, Details, R, ClipRect) then Exit;
   if DarkActive and ThemesEnabled then
   begin
-    if IsWindows10 and DrawLegacyIndicator(DC, Details, R, ClipRect) then Exit;
     if (Details.Element = teTreeview) and
       (Details.Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
       (Details.State in [GLPS_CLOSED, GLPS_OPENED]) then
