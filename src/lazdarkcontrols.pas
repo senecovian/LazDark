@@ -232,7 +232,11 @@ begin
       if Info <> nil then StyleUpDown(Info^.UpDown, DarkActive);
     end;
   end
-  else if Control is TCustomListBox then StyleWindow(Wnd, wsListBox, DarkActive)
+  else if Control is TCustomListBox then
+  begin
+    if IsWindows10 then StyleWindow(Wnd, wsExplorer, DarkActive)
+    else StyleWindow(Wnd, wsListBox, DarkActive);
+  end
   else if Control is TCustomTreeView then StyleWindow(Wnd, wsTreeView, DarkActive)
   else if Control is TCustomListView then
   begin
@@ -394,7 +398,10 @@ begin
       if Msg = WM_ERASEBKGND then Exit(1);
       Exit(0);
     end;
-    if EdgeMessage(Msg) then
+    if EdgeMessage(Msg) or
+      (IsWindows10 and (TWinControl(Data) is TCustomListBox) and
+       not ScrollBarsOwnedByTheme(Wnd) and
+       ((Msg = LB_SETTOPINDEX) or (Msg = WM_KEYDOWN) or (Msg = WM_CANCELMODE))) then
     begin
       Child := TWinControl(Data);
       Edit := Child is TCustomEdit;
