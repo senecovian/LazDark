@@ -13,7 +13,7 @@ uses Windows, CommCtrl, Graphics;
 type
   TWindowStyle = (wsExplorer, wsEdit, wsCombo, wsHeader, wsTab, wsProgress,
     wsListBox, wsTooltip, wsButton, wsIndicator, wsStatus, wsScrollBar, wsUpDown,
-    wsToolBar, wsTreeView, wsListView);
+    wsToolBar, wsTreeView, wsListView, wsRadio, wsGroupBox);
   TWindowStyles = set of TWindowStyle;
   TScrollPartPainter = function(DC: HDC; Part, State: Integer;
     const Bounds: TRect; Clip: PRect): Boolean;
@@ -37,7 +37,9 @@ function NativePopupMenus: Boolean;
 function ScrollThemeName: PWideChar;
 function ScrollBarsOwnedByTheme(Wnd: HWND): Boolean;
 function NativePolicyRevision: PtrUInt;
-procedure SetAppAppearance(Dark, FollowSystem, InContrast: Boolean; Preferred: TWindowStyles);
+function IndicatorWindowStyle(Wnd: HWND): TWindowStyle;
+procedure SetAppAppearance(Dark, FollowSystem, InContrast: Boolean; Preferred: TWindowStyles;
+  PreferNativeMenus: Boolean = True);
 procedure ConfigureFrame(Corners: DWORD; Border, Caption, Text: TColor);
 procedure SetCaptionDark(Wnd: HWND; Dark: Boolean);
 procedure SetPopupBorder(Wnd: HWND; Dark: Boolean; Color: COLORREF);
@@ -599,7 +601,17 @@ begin
   end;
 end;
 
-procedure SetAppAppearance(Dark, FollowSystem, InContrast: Boolean; Preferred: TWindowStyles);
+function IndicatorWindowStyle(Wnd: HWND): TWindowStyle;
+begin
+  case GetWindowLong(Wnd, GWL_STYLE) and BS_TYPEMASK of
+    BS_RADIOBUTTON, BS_AUTORADIOBUTTON: Result := wsRadio;
+    BS_GROUPBOX: Result := wsGroupBox;
+    else Result := wsIndicator;
+  end;
+end;
+
+procedure SetAppAppearance(Dark, FollowSystem, InContrast: Boolean; Preferred: TWindowStyles;
+  PreferNativeMenus: Boolean);
 const
   AllowDark = 1;
   ForceDark = 2;
@@ -639,11 +651,12 @@ begin
   begin
     if BuildNumber >= 22000 then
     begin
-      UseNativeMenus := SystemNativeDark and
+      UseNativeMenus := PreferNativeMenus and SystemNativeDark and
         (HasDarkBackground('DarkMode::Menu', MENU_POPUPBACKGROUND, 0) or
          HasDarkBackground('DarkMode::Menu', MENU_POPUPBACKGROUND, 1));
-      if HasLightText('DarkMode_DarkTheme::Button', BP_PUSHBUTTON) then
-        ActiveStyles := ActiveStyles + (Preferred * [wsButton, wsIndicator]);
+      if (Preferred * [wsButton, wsIndicator, wsRadio, wsGroupBox] <> []) and
+        HasLightText('DarkMode_DarkTheme::Button', BP_PUSHBUTTON) then
+        ActiveStyles := ActiveStyles + (Preferred * [wsButton, wsIndicator, wsRadio, wsGroupBox]);
       if (wsEdit in Preferred) and HasLightText('DarkMode_DarkTheme::Edit', EP_EDITTEXT) then
         Include(ActiveStyles, wsEdit);
       if (wsCombo in Preferred) and HasDarkBackground('DarkMode_DarkTheme::ComboBox', CP_READONLY, 1) then
@@ -753,7 +766,7 @@ begin
     if (Style in ActiveStyles) and
       (SetWindowTheme(Wnd, 'DarkMode_DarkTheme', nil) = S_OK) then Exit;
     case Style of
-      wsIndicator, wsListBox:
+      wsIndicator, wsRadio, wsGroupBox, wsListBox:
         begin
           { Classic buttons honor the parent's text color. List boxes use
             the system highlight pair instead of Explorer's white selection. }

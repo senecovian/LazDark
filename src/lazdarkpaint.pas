@@ -217,7 +217,7 @@ end;
 
 function UseIndicatorPainting(Wnd: HWND): Boolean;
 begin
-  Result := not (wsIndicator in NativeStyles) or
+  Result := not (IndicatorWindowStyle(Wnd) in NativeStyles) or
     ((doBoldCheckBoxMark in GetVisualOptions) and
     (GetWindowLong(Wnd, GWL_STYLE) and $F in
       [BS_CHECKBOX, BS_AUTOCHECKBOX, BS_3STATE, BS_AUTO3STATE]));

@@ -15,7 +15,7 @@ uses
   {$IFDEF LCLWin32}
   LazUTF8, InterfaceBase,
   {$ENDIF}
-  Graphics;
+  Classes, Graphics;
 
 type
   TDarkMode = (dmSystem, dmLight, dmDark);
@@ -23,8 +23,12 @@ type
 
   { Select native rendering by control family independently of light/dark mode. }
   TNativeControl = (ncButtons, ncInputs, ncHeaders, ncTabs, ncStatusBar,
-    ncScrollBars, ncSpinButtons);
+    ncScrollBars, ncSpinButtons, ncPushButtons, ncEditFields, ncScrollBarsOnly,
+    ncCheckBoxes, ncRadioButtons, ncGroupBoxes, ncToolBars, ncComboBoxes,
+    ncListBoxes, ncTreeViews, ncListViews);
   TNativeControls = set of TNativeControl;
+  TDarkFeature = (dfNativePopupMenus, dfNativeDialogs, dfExplorerTreeGlyphs);
+  TDarkFeatures = set of TDarkFeature;
 
   TDarkOption = (doTabAccent, doEditAccent, doRoundedTools, doFlatBevels, doOriginalColors,
     doHideMenuDivider, doMatchMenuBar, doNoStatusBarFill, doBoldCheckBoxMark);
@@ -32,15 +36,26 @@ type
 
 const
   PreferWin32 = [];
-  PreferNative = [Low(TNativeControl)..High(TNativeControl)];
-  DefaultNativeControls = [ncButtons, ncInputs, ncHeaders, ncTabs, ncStatusBar, ncScrollBars];
+  PreferNative = [ncButtons, ncInputs, ncHeaders, ncTabs, ncStatusBar, ncScrollBars, ncSpinButtons];
+  DefaultNativeControls = PreferNative - [ncSpinButtons];
+  IndependentNativeControls = [ncHeaders, ncTabs, ncStatusBar, ncSpinButtons,
+    ncPushButtons, ncEditFields, ncScrollBarsOnly, ncCheckBoxes, ncRadioButtons,
+    ncGroupBoxes, ncToolBars, ncComboBoxes, ncListBoxes, ncTreeViews, ncListViews];
+  DefaultIndependentControls = IndependentNativeControls - [ncSpinButtons];
+  DefaultDarkFeatures = [Low(TDarkFeature)..High(TDarkFeature)];
   WindowsOptions = [doTabAccent, doHideMenuDivider];
   ClassicOptions: TDarkOptions = [doTabAccent, doEditAccent, doRoundedTools,
     doFlatBevels, doOriginalColors];
 
 procedure Initialize(Mode: TDarkMode = dmSystem;
   NativeControls: TNativeControls = DefaultNativeControls;
-  Options: TDarkOptions = WindowsOptions; Windows10Compatibility: Boolean = True);
+  Options: TDarkOptions = WindowsOptions; Windows10Compatibility: Boolean = True;
+  Features: TDarkFeatures = DefaultDarkFeatures);
+function ExpandNativeControls(Controls: TNativeControls): TNativeControls;
+procedure SetDarkFeatures(Features: TDarkFeatures);
+function GetDarkFeatures: TDarkFeatures;
+procedure AddAppearanceListener(Handler: TNotifyEvent);
+procedure RemoveAppearanceListener(Handler: TNotifyEvent);
 procedure SetMode(Mode: TDarkMode);
 procedure SetVisualOptions(Options: TDarkOptions);
 procedure SetTealInspectorText(Value: Boolean);
@@ -53,9 +68,20 @@ procedure SetDarkFrame(Corners: TDarkCorners; Border: TColor = clDefault;
 
 implementation
 
+function ExpandNativeControls(Controls: TNativeControls): TNativeControls;
+begin
+  Result := Controls * IndependentNativeControls;
+  if ncButtons in Controls then
+    Result := Result + [ncPushButtons, ncCheckBoxes, ncRadioButtons, ncGroupBoxes, ncToolBars];
+  if ncInputs in Controls then
+    Result := Result + [ncEditFields, ncComboBoxes, ncListBoxes];
+  if ncScrollBars in Controls then
+    Result := Result + [ncScrollBarsOnly, ncTreeViews, ncListViews];
+end;
+
 {$IFDEF LCLWin32}
 
-uses Windows, SysUtils, Classes, LCLType, Themes, Forms, Controls, ComCtrls, Win32Int, Win32Def,
+uses Windows, SysUtils, LCLType, Themes, Forms, Controls, ComCtrls, Win32Int, Win32Def,
   LazVersion, LCLResCache, AVL_Tree, LazDarkNative, LazDarkTheme, LazDarkControls, LazDarkEdges;
 
 {$if laz_major < 4}
@@ -97,6 +123,9 @@ var
   LegacyEnabled: Boolean = True;
   RequestedOptions: TDarkOptions = WindowsOptions;
   ActiveOptions: TDarkOptions = WindowsOptions;
+  RequestedFeatures: TDarkFeatures = DefaultDarkFeatures;
+  ActiveFeatures: TDarkFeatures = DefaultDarkFeatures;
+  AppearanceListeners: array of TNotifyEvent;
   Started, Updating, Pending, OwnsInterface: Boolean;
   SystemPens: array of TSystemPen;
   { Low-byte filters keep unrelated GDI selections out of the cache lock.
@@ -123,16 +152,63 @@ begin
   Result := ActiveOptions;
 end;
 
+function GetDarkFeatures: TDarkFeatures;
+begin
+  Result := ActiveFeatures;
+end;
+
+function SameListener(A, B: TNotifyEvent): Boolean;
+begin
+  Result := (TMethod(A).Code = TMethod(B).Code) and
+    (TMethod(A).Data = TMethod(B).Data);
+end;
+
+function ListenerIndex(Handler: TNotifyEvent): Integer;
+begin
+  for Result := 0 to High(AppearanceListeners) do
+    if SameListener(AppearanceListeners[Result], Handler) then Exit;
+  Result := -1;
+end;
+
+procedure AddAppearanceListener(Handler: TNotifyEvent);
+begin
+  if not Assigned(Handler) or (ListenerIndex(Handler) >= 0) then Exit;
+  SetLength(AppearanceListeners, Length(AppearanceListeners) + 1);
+  AppearanceListeners[High(AppearanceListeners)] := Handler;
+end;
+
+procedure RemoveAppearanceListener(Handler: TNotifyEvent);
+var
+  I, J: Integer;
+begin
+  I := ListenerIndex(Handler);
+  if I < 0 then Exit;
+  for J := I to High(AppearanceListeners) - 1 do
+    AppearanceListeners[J] := AppearanceListeners[J + 1];
+  SetLength(AppearanceListeners, Length(AppearanceListeners) - 1);
+end;
+
+procedure NotifyAppearanceListeners;
+var
+  Snapshot: array of TNotifyEvent;
+  Handler: TNotifyEvent;
+begin
+  Snapshot := Copy(AppearanceListeners, 0, Length(AppearanceListeners));
+  for Handler in Snapshot do
+    if ListenerIndex(Handler) >= 0 then Handler(nil);
+end;
+
 function PreferredStyles: TWindowStyles;
 const
   Styles: array[TNativeControl] of TWindowStyles = (
-    [wsButton, wsIndicator, wsToolBar], [wsEdit, wsCombo, wsListBox], [wsHeader],
-    [wsTab], [wsStatus], [wsScrollBar, wsTreeView, wsListView], [wsUpDown]);
+    [], [], [wsHeader], [wsTab], [wsStatus], [], [wsUpDown],
+    [wsButton], [wsEdit], [wsScrollBar], [wsIndicator], [wsRadio], [wsGroupBox],
+    [wsToolBar], [wsCombo], [wsListBox], [wsTreeView], [wsListView]);
 var
   Group: TNativeControl;
 begin
   Result := [];
-  for Group in Preferences do Result := Result + Styles[Group];
+  for Group in ExpandNativeControls(Preferences) do Result := Result + Styles[Group];
   { Explicit visual choices only override the necessary Windows parts. }
   if doTabAccent in ActiveOptions then Exclude(Result, wsTab);
   if doEditAccent in ActiveOptions then Exclude(Result, wsEdit);
@@ -269,6 +345,7 @@ var
   Previous: TWindowStyles;
   PreviousPolicy: PtrUInt;
   PreviousOptions: TDarkOptions;
+  PreviousFeatures: TDarkFeatures;
   Mode: TDarkMode;
 begin
   if not Started or not NativeAvailable then Exit;
@@ -289,12 +366,16 @@ begin
       Previous := NativeStyles;
       PreviousPolicy := NativePolicyRevision;
       PreviousOptions := ActiveOptions;
+      PreviousFeatures := ActiveFeatures;
       ActiveOptions := RequestedOptions;
+      ActiveFeatures := RequestedFeatures;
       SelectColors(doOriginalColors in ActiveOptions);
-      SetAppAppearance(Dark, (Mode = dmSystem) and not LegacyDisabled, Accessible, PreferredStyles);
+      SetAppAppearance(Dark, (Mode = dmSystem) and not LegacyDisabled, Accessible,
+        PreferredStyles, dfNativePopupMenus in ActiveFeatures);
       if (Dark = DarkActive) and (Previous = NativeStyles) and
         (PreviousPolicy = NativePolicyRevision) and
-        (not Dark or (PreviousOptions = ActiveOptions)) then Continue;
+        (not Dark or ((PreviousOptions = ActiveOptions) and
+        (PreviousFeatures = ActiveFeatures))) then Continue;
       PaletteChanged := (Dark <> DarkActive) or
         ((doMatchMenuBar in PreviousOptions) <> (doMatchMenuBar in ActiveOptions)) or
         ((doOriginalColors in PreviousOptions) <> (doOriginalColors in ActiveOptions));
@@ -304,6 +385,7 @@ begin
       RefreshSystemBrushes;
       RefreshWindows;
       ThemeServices.IntfDoOnThemeChange;
+      NotifyAppearanceListeners;
     until not Pending;
   finally
     Updating := False;
@@ -335,12 +417,13 @@ begin
 end;
 
 procedure Initialize(Mode: TDarkMode; NativeControls: TNativeControls;
-  Options: TDarkOptions; Windows10Compatibility: Boolean);
+  Options: TDarkOptions; Windows10Compatibility: Boolean; Features: TDarkFeatures);
 begin
   CheckThread;
   Preferences := NativeControls;
   LegacyEnabled := Windows10Compatibility;
   RequestedOptions := Options;
+  RequestedFeatures := Features;
   Requested := Mode;
   Started := True;
   UpdateAppearance;
@@ -348,12 +431,17 @@ end;
 
 procedure SetMode(Mode: TDarkMode);
 begin
-  Initialize(Mode, Preferences, RequestedOptions, LegacyEnabled);
+  Initialize(Mode, Preferences, RequestedOptions, LegacyEnabled, RequestedFeatures);
 end;
 
 procedure SetVisualOptions(Options: TDarkOptions);
 begin
-  Initialize(Requested, Preferences, Options, LegacyEnabled);
+  Initialize(Requested, Preferences, Options, LegacyEnabled, RequestedFeatures);
+end;
+
+procedure SetDarkFeatures(Features: TDarkFeatures);
+begin
+  Initialize(Requested, Preferences, RequestedOptions, LegacyEnabled, Features);
 end;
 
 procedure SetTealInspectorText(Value: Boolean);
@@ -601,12 +689,32 @@ finalization
 var
   Requested: TDarkMode;
   RequestedOptions: TDarkOptions = WindowsOptions;
+  RequestedFeatures: TDarkFeatures = DefaultDarkFeatures;
 
 procedure Initialize(Mode: TDarkMode; NativeControls: TNativeControls;
-  Options: TDarkOptions; Windows10Compatibility: Boolean);
+  Options: TDarkOptions; Windows10Compatibility: Boolean; Features: TDarkFeatures);
 begin
   Requested := Mode;
   RequestedOptions := Options;
+  RequestedFeatures := Features;
+end;
+
+procedure SetDarkFeatures(Features: TDarkFeatures);
+begin
+  RequestedFeatures := Features;
+end;
+
+function GetDarkFeatures: TDarkFeatures;
+begin
+  Result := RequestedFeatures;
+end;
+
+procedure AddAppearanceListener(Handler: TNotifyEvent);
+begin
+end;
+
+procedure RemoveAppearanceListener(Handler: TNotifyEvent);
+begin
 end;
 
 procedure SetMode(Mode: TDarkMode);
