@@ -266,16 +266,21 @@ begin
       BS_RADIOBUTTON, BS_AUTORADIOBUTTON]);
 end;
 
+const
+  IndicatorHover = 'LazDark.IndicatorHover';
+
 function IndicatorProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
 var
   DC: HDC;
   PS: TPaintStruct;
   Track: Windows.TTrackMouseEvent;
-  LegacyButton: Boolean;
+  Mouse: TPoint;
+  LegacyButton, Hovered, PreviousHover: Boolean;
 begin
   if Msg = WM_NCDESTROY then
   begin
+    RemovePropW(Wnd, IndicatorHover);
     UninstallSubclass(Wnd, @LazDarkPaint.IndicatorProc, ID);
     Exit(NextSubclass(Wnd, Msg, W, L));
   end;
@@ -310,22 +315,28 @@ begin
     case Msg of
       WM_MOUSEMOVE:
         begin
-          Track := Default(Windows.TTrackMouseEvent);
-          Track.cbSize := SizeOf(Track);
-          Track.dwFlags := TME_QUERY;
-          Track.hwndTrack := Wnd;
-          if not Windows.TrackMouseEvent(Track) or
-            (Track.dwFlags and TME_LEAVE = 0) then
+          PreviousHover := GetPropW(Wnd, IndicatorHover) <> 0;
+          Hovered := GetCursorPos(Mouse) and (WindowFromPoint(Mouse) = Wnd);
+          if Hovered <> PreviousHover then
           begin
-            Track := Default(Windows.TTrackMouseEvent);
-            Track.cbSize := SizeOf(Track);
-            Track.dwFlags := TME_LEAVE;
-            Track.hwndTrack := Wnd;
-            Windows.TrackMouseEvent(Track);
+            if Hovered then
+            begin
+              Track := Default(Windows.TTrackMouseEvent);
+              Track.cbSize := SizeOf(Track);
+              Track.dwFlags := TME_LEAVE;
+              Track.hwndTrack := Wnd;
+              if Windows.TrackMouseEvent(Track) then SetPropW(Wnd, IndicatorHover, 1);
+            end
+            else RemovePropW(Wnd, IndicatorHover);
             InvalidateRect(Wnd, nil, False);
           end;
         end;
-      WM_MOUSELEAVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_CAPTURECHANGED,
+      WM_MOUSELEAVE:
+        begin
+          RemovePropW(Wnd, IndicatorHover);
+          InvalidateRect(Wnd, nil, False);
+        end;
+      WM_LBUTTONDOWN, WM_LBUTTONUP, WM_CAPTURECHANGED,
       WM_KEYDOWN, WM_KEYUP, WM_CANCELMODE, WM_ENABLE, BM_SETCHECK, BM_SETSTATE,
       WM_SETFOCUS, WM_KILLFOCUS, WM_SETTEXT, WM_SETFONT, WM_UPDATEUISTATE,
       WM_STYLECHANGED, WM_SIZE:
@@ -351,7 +362,11 @@ end;
 procedure StyleIndicator(Wnd: HWND; Enable: Boolean);
 begin
   if Enable and UseIndicatorPainting(Wnd) then InstallSubclass(Wnd, @IndicatorProc, 1, 0)
-  else UninstallSubclass(Wnd, @IndicatorProc, 1);
+  else
+  begin
+    RemovePropW(Wnd, IndicatorHover);
+    UninstallSubclass(Wnd, @IndicatorProc, 1);
+  end;
 end;
 
 { Both the spin edit's buddy and overflow tabs use msctls_updown32.

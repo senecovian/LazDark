@@ -784,7 +784,7 @@ begin
   Mixed := not Radio and (Details.State >= CBS_MIXEDNORMAL);
   Disabled := State = 3;
 
-  Side := Min(Min(R.Width, R.Height), Max(1, MulDiv(16, PaintDpi(DC), 96)));
+  Side := Min(Min(R.Width, R.Height), 256);
   Bounds := Types.Rect(R.Left + (R.Width - Side) div 2,
     R.Top + (R.Height - Side) div 2, 0, 0);
   Bounds.Right := Bounds.Left + Side;
