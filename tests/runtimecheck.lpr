@@ -660,6 +660,59 @@ end;
   white ComboLBox or a white-on-white selection. }
 function PrintWindow(Wnd: HWND; DC: HDC; Flags: UINT): BOOL; stdcall; external 'user32';
 
+procedure CheckProgressTracks;
+var
+  Bar: TProgressBar;
+  Image: TBitmap;
+
+  procedure CheckTrack(Control: TProgressBar; Dark: Boolean);
+  var
+    X, LightPixels: Integer;
+    Color: COLORREF;
+  begin
+    Image.SetSize(Control.ClientWidth, Control.ClientHeight);
+    PatBlt(Image.Canvas.Handle, 0, 0, Image.Width, Image.Height, WHITENESS);
+    Check(PrintWindow(Control.Handle, Image.Canvas.Handle, 1), 'Cannot render progress control');
+    LightPixels := 0;
+    for X := 2 to Image.Width - 3 do
+    begin
+      Color := GetPixel(Image.Canvas.Handle, X, Image.Height div 2);
+      Check(Color <> CLR_INVALID, 'Missing progress track pixel');
+      if (GetRValue(Color) >= 160) and (GetGValue(Color) >= 160) and
+        (GetBValue(Color) >= 160) then Inc(LightPixels);
+    end;
+    if Dark then Check(LightPixels < Image.Width div 4, 'Light progress track')
+    else Check(LightPixels > Image.Width div 2, 'Light progress track was not restored');
+  end;
+
+begin
+  Bar := TProgressBar.Create(nil);
+  Image := TBitmap.Create;
+  try
+    MainWindow.Pages.ActivePage := MainWindow.Overview;
+    Bar.Style := pbstMarquee;
+    Bar.SetBounds(0, 0, 704, 14);
+    Bar.Parent := MainWindow;
+    Bar.HandleNeeded;
+    CheckTrack(Bar, True);
+    CheckTrack(MainWindow.Progress, True);
+    CheckMode(dmLight);
+    CheckTrack(Bar, False);
+    CheckMode(dmDark);
+    CheckTrack(Bar, True);
+    RecreateWnd(Bar);
+    CheckTrack(Bar, True);
+    Bar.Style := pbstNormal;
+    Bar.Position := 0;
+    CheckTrack(Bar, True);
+    Bar.Style := pbstMarquee;
+    CheckTrack(Bar, True);
+  finally
+    Image.Free;
+    Bar.Free;
+  end;
+end;
+
 procedure CheckDropDown(Combo: TComboBox; Dark: Boolean; Expected: TColor = clDefault);
 var
   Info: TComboBoxInfo;
@@ -1063,6 +1116,7 @@ begin
   MainWindow.Show;
   try
     CheckStatusBar;
+    CheckProgressTracks;
     CheckDockDrawing;
     CheckDesignerToolbar;
     CheckDesignerRefresh;

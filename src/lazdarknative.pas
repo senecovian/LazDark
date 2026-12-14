@@ -20,6 +20,7 @@ type
 
 var
   ScrollPartPainter: TScrollPartPainter;
+  ProgressPartPainter: TScrollPartPainter;
   InstallSubclass: function(Wnd: HWND; Proc: SUBCLASSPROC; ID, Data: PtrUInt): BOOL; stdcall;
   QuerySubclass: function(Wnd: HWND; Proc: SUBCLASSPROC; ID: PtrUInt;
     out Data: PtrUInt): BOOL; stdcall;
@@ -82,6 +83,7 @@ var
   CornerPreference: DWORD;
   FrameColors: array[34..36] of TColor;
   SystemNativeDark, UseNativeMenus, HookActive, CustomHookActive: Boolean;
+  ProgressHookActive: Boolean;
   NativeScrollClass: PWideChar;
   PolicyRevision: PtrUInt = 1;
 
@@ -106,6 +108,10 @@ type
     Revision: PtrUInt;
     Native: Boolean;
   end;
+  TProgressHandle = record
+    Theme: HTHEME;
+    Wnd: HWND;
+  end;
 
 const
   ScrollProperty = 'LazDark.ThemeScrollBar';
@@ -118,6 +124,7 @@ var
   OriginalBackground: TThemeBackground;
   OpenHook, OpenNCHook, CloseHook, BackgroundHook: TImportHook;
   ScrollHandles: array of TScrollHandle;
+  ProgressHandles: array of TProgressHandle;
 
 function IsLightDesignerWindow(Wnd: HWND): Boolean;
 begin
@@ -460,14 +467,43 @@ begin
   RememberScrollTheme(Result, Wnd, False);
 end;
 
+function ProgressHandleIndex(Theme: HTHEME): Integer;
+var
+  I: Integer;
+begin
+  for I := High(ProgressHandles) downto 0 do
+    if ProgressHandles[I].Theme = Theme then Exit(I);
+  Result := -1;
+end;
+
+function OpenTrackedTheme(Original: TThemeOpen; Wnd: HWND; Name: LPCWSTR): HTHEME;
+var
+  Index: Integer;
+begin
+  Result := OpenScrollTheme(Original, Wnd, Name);
+  if (Result = 0) or (Name = nil) or (GetCurrentThreadId <> MainThreadID) or
+    (CloseHook.Slot = nil) or (BackgroundHook.Slot = nil) then Exit;
+  if (lstrcmpiW(Name, 'Progress') <> 0) and
+    (lstrcmpiW(Name, 'Indeterminate::Progress') <> 0) and
+    (lstrcmpiW(Name, 'DarkMode_CopyEngine::Progress') <> 0) then Exit;
+  Index := ProgressHandleIndex(Result);
+  if Index < 0 then
+  begin
+    Index := Length(ProgressHandles);
+    SetLength(ProgressHandles, Index + 1);
+  end;
+  ProgressHandles[Index].Theme := Result;
+  ProgressHandles[Index].Wnd := Wnd;
+end;
+
 function HookOpen(Wnd: HWND; Name: LPCWSTR): HTHEME; stdcall;
 begin
-  Result := OpenScrollTheme(OriginalOpen, Wnd, Name);
+  Result := OpenTrackedTheme(OriginalOpen, Wnd, Name);
 end;
 
 function HookOpenNC(Wnd: HWND; Name: LPCWSTR): HTHEME; stdcall;
 begin
-  Result := OpenScrollTheme(OriginalOpenNC, Wnd, Name);
+  Result := OpenTrackedTheme(OriginalOpenNC, Wnd, Name);
 end;
 
 function HookClose(Theme: HTHEME): HRESULT; stdcall;
@@ -483,6 +519,12 @@ begin
       ScrollHandles[Index] := ScrollHandles[High(ScrollHandles)];
       SetLength(ScrollHandles, Length(ScrollHandles) - 1);
     end;
+    Index := ProgressHandleIndex(Theme);
+    if Index >= 0 then
+    begin
+      ProgressHandles[Index] := ProgressHandles[High(ProgressHandles)];
+      SetLength(ProgressHandles, Length(ProgressHandles) - 1);
+    end;
   end;
 end;
 
@@ -492,6 +534,15 @@ var
   Index: Integer;
   Wnd: HWND;
 begin
+  if ProgressHookActive and (GetCurrentThreadId = MainThreadID) and
+    not LightDesignerContext and (Part in [PP_TRANSPARENTBAR, PP_TRANSPARENTBARVERT]) then
+  begin
+    Index := ProgressHandleIndex(Theme);
+    if (Index >= 0) and not IsLightDesignerWindow(ProgressHandles[Index].Wnd) and
+      not IsLightDesignerWindow(WindowFromDC(DC)) and
+      Assigned(ProgressPartPainter) and ProgressPartPainter(DC, Part, State, Bounds, Clip) then
+      Exit(S_OK);
+  end;
   if HookActive and CustomHookActive and (GetCurrentThreadId = MainThreadID) and
     not LightDesignerContext then
   begin
@@ -529,7 +580,7 @@ begin
   Result := OriginalBackground(Theme, DC, Part, State, Bounds, Clip);
 end;
 
-procedure EnableScrollHooks;
+procedure EnableThemeHooks(ScrollFallback: Boolean);
 var
   Opened, OpenedNC, Closed, Drawn: Boolean;
 begin
@@ -541,12 +592,13 @@ begin
     Pointer(OriginalClose), @HookClose);
   Drawn := InstallThemeHook(BackgroundHook, 'DrawThemeBackground', 0,
     Pointer(OriginalBackground), @HookBackground);
-  CustomHookActive := Closed and Drawn and Assigned(ScrollPartPainter);
+  CustomHookActive := ScrollFallback and Closed and Drawn and Assigned(ScrollPartPainter);
   Opened := InstallThemeHook(OpenHook, 'OpenThemeData', 0,
     Pointer(OriginalOpen), @HookOpen);
   OpenedNC := InstallThemeHook(OpenNCHook, nil, 49,
     Pointer(OriginalOpenNC), @HookOpenNC);
-  HookActive := Opened or OpenedNC;
+  HookActive := ScrollFallback and (Opened or OpenedNC);
+  ProgressHookActive := (Opened or OpenedNC) and Closed and Drawn and Assigned(ProgressPartPainter);
 end;
 
 function HasLightText(Name: PWideChar; Part: Integer): Boolean;
@@ -640,6 +692,7 @@ const
   ExplorerScroll: PWideChar = 'Explorer::ScrollBar';
 var
   PreviousMenus, PreviousHook, PreviousCustom, PreviousSystem, SystemIsDark: Boolean;
+  PreviousProgress: Boolean;
   PreviousScroll: PWideChar;
 begin
   if not NativeAvailable then Exit;
@@ -647,6 +700,7 @@ begin
   PreviousSystem := SystemNativeDark;
   PreviousHook := HookActive;
   PreviousCustom := CustomHookActive;
+  PreviousProgress := ProgressHookActive;
   PreviousScroll := NativeScrollClass;
   SystemIsDark := SystemDark;
   SystemNativeDark := Dark and SystemIsDark and (BuildNumber >= 22000);
@@ -666,6 +720,7 @@ begin
   UseNativeMenus := False;
   HookActive := False;
   CustomHookActive := False;
+  ProgressHookActive := False;
   if Dark then
   begin
     if BuildNumber >= 22000 then
@@ -712,11 +767,12 @@ begin
       else if HasDarkBackground(ExplorerScroll, SBP_LOWERTRACKVERT, 1) then
         NativeScrollClass := ExplorerScroll;
     end;
-    if not (wsScrollBar in ActiveStyles) then EnableScrollHooks;
+    EnableThemeHooks(not (wsScrollBar in ActiveStyles));
   end;
   if (PreviousMenus <> UseNativeMenus) or (PreviousSystem <> SystemNativeDark) or
     (PreviousHook <> HookActive) or
-    (PreviousCustom <> CustomHookActive) or (PreviousScroll <> NativeScrollClass) then
+    (PreviousCustom <> CustomHookActive) or (PreviousProgress <> ProgressHookActive) or
+    (PreviousScroll <> NativeScrollClass) then
   begin
     Inc(PolicyRevision);
     if PolicyRevision = 0 then Inc(PolicyRevision);
@@ -832,6 +888,7 @@ procedure ReleaseSupport;
 begin
   HookActive := False;
   CustomHookActive := False;
+  ProgressHookActive := False;
   UseNativeMenus := False;
   SystemNativeDark := False;
   RestoreThemeHook(OpenHook);
@@ -839,6 +896,7 @@ begin
   RestoreThemeHook(BackgroundHook);
   RestoreThemeHook(CloseHook);
   ScrollHandles := nil;
+  ProgressHandles := nil;
   if DwmModule <> 0 then FreeLibrary(DwmModule);
   if ThemeModule <> 0 then FreeLibrary(ThemeModule);
   if ControlsModule <> 0 then FreeLibrary(ControlsModule);

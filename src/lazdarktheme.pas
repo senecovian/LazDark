@@ -1182,8 +1182,29 @@ begin
   Result := DarkActive and not LightDesignerContext and DrawScrollBarElement(DC, Details, Bounds, Clip, PaintDpi(DC));
 end;
 
+function PaintProgressTrack(DC: HDC; Part, State: Integer;
+  const Bounds: TRect; Clip: PRect): Boolean;
+var
+  Saved: Integer;
+begin
+  Result := False;
+  if not DarkActive or LightDesignerContext or (DC = 0) or
+    not (Part in [PP_TRANSPARENTBAR, PP_TRANSPARENTBARVERT]) then Exit;
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    if Clip <> nil then
+      IntersectClipRect(DC, Clip^.Left, Clip^.Top, Clip^.Right, Clip^.Bottom);
+    Result := (Windows.FillRect(DC, Bounds, DarkBrush(COLOR_BTNFACE)) <> 0) and
+      (Windows.FrameRect(DC, Bounds, DarkBrush(COLOR_BTNSHADOW)) <> 0);
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
 initialization
   ScrollPartPainter := @PaintInterceptedScrollPart;
+  ProgressPartPainter := @PaintProgressTrack;
   SelectColors(False);
   RegisterInterfaceFinalizationHandler(@ReleaseBrushes);
 {$ENDIF}
