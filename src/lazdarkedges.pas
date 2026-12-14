@@ -23,7 +23,7 @@ implementation
 
 {$IFDEF LCLWin32}
 
-uses Types, Themes, Math, Win32Int, LazDarkNative, LazDarkTheme, LazDark;
+uses Types, Themes, Math, Win32Int, UxTheme, LazDarkNative, LazDarkTheme, LazDark;
 
 const
   OBJID_HSCROLL = -6;
@@ -107,11 +107,13 @@ procedure DrawBarParts(DC: HDC; const Bar: TScrollBarInfo; const Mouse: TPoint;
 var
   Extent, Arrow, ThumbStart, ThumbEnd, TrackEnd: Integer;
   FirstArrow, LastArrow, Thumb, FirstTrack, LastTrack: TThemedScrollBar;
+  Theme: HTHEME;
 
   procedure Part(Index, A, B: Integer; Kind: TThemedScrollBar);
   var
     R: TRect;
     State: Integer;
+    Details: TThemedElementDetails;
   begin
     if (B <= A) or (Bar.State[Index] and STATE_SYSTEM_INVISIBLE <> 0) then Exit;
     R := Bar.Bounds;
@@ -129,12 +131,10 @@ var
     else if Bar.State[Index] and STATE_SYSTEM_PRESSED <> 0 then State := 2
     else if PtInRect(R, Mouse) then State := 1
     else State := 0;
-    if ScrollThemeName <> nil then
-      ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(
-        TThemedScrollBar(Ord(Kind) + State)), R)
-    else
-      DrawScrollBarElement(DC, ThemeServices.GetElementDetails(
-        TThemedScrollBar(Ord(Kind) + State)), R, nil, Dpi);
+    Details := ThemeServices.GetElementDetails(TThemedScrollBar(Ord(Kind) + State));
+    if (Theme = 0) or (DrawThemeBackground(Theme, DC, Details.Part,
+      Details.State, R, nil) <> S_OK) then
+      DrawScrollBarElement(DC, Details, R, nil, Dpi);
     if Focused and (Index = 3) and (State <> 3) then Windows.DrawFocusRect(DC, R);
   end;
 
@@ -164,11 +164,19 @@ begin
   ThumbEnd := EnsureRange(Bar.ThumbEnd, ThumbStart, TrackEnd);
   if Bar.State[3] and STATE_SYSTEM_INVISIBLE <> 0 then
     ThumbEnd := ThumbStart;
-  Part(1, 0, Arrow, FirstArrow);
-  Part(2, Arrow, ThumbStart, FirstTrack);
-  Part(3, ThumbStart, ThumbEnd, Thumb);
-  Part(4, ThumbEnd, TrackEnd, LastTrack);
-  Part(5, TrackEnd, Extent, LastArrow);
+  Theme := 0;
+  if (ScrollThemeName <> nil) and Assigned(DrawThemeBackground) and
+    Assigned(CloseThemeData) then
+    Theme := Win32Int.OpenThemeDataForDpi(0, ScrollThemeName, Dpi);
+  try
+    Part(1, 0, Arrow, FirstArrow);
+    Part(2, Arrow, ThumbStart, FirstTrack);
+    Part(3, ThumbStart, ThumbEnd, Thumb);
+    Part(4, ThumbEnd, TrackEnd, LastTrack);
+    Part(5, TrackEnd, Extent, LastArrow);
+  finally
+    if Theme <> 0 then CloseThemeData(Theme);
+  end;
 end;
 
 procedure DrawBar(Wnd: HWND; DC: HDC; const Origin: TRect;

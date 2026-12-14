@@ -135,6 +135,32 @@ begin
   StyleWindow(Wnd, Style, StyleEnabled(TDialogKind(Param)));
 end;
 
+function DialogUsesNativeDark(Wnd: HWND): Boolean;
+var
+  DC: HDC;
+  Brush: HBRUSH;
+  Info: Windows.TLogBrush;
+  Ink: COLORREF;
+begin
+  Result := False;
+  if not NativeSystemDark then Exit;
+  DC := GetDC(Wnd);
+  if DC = 0 then Exit;
+  try
+    SetTextColor(DC, RGB(0, 0, 0));
+    Brush := HBRUSH(SendMessage(Wnd, WM_CTLCOLORDLG, WPARAM(DC), LPARAM(Wnd)));
+    if (Brush = 0) or
+      (Windows.GetObject(Brush, SizeOf(Info), @Info) <> SizeOf(Info)) or
+      (Info.lbStyle <> BS_SOLID) then Exit;
+    Ink := GetTextColor(DC);
+    Result := (GetRValue(Info.lbColor) < 128) and
+      (GetGValue(Info.lbColor) < 128) and (GetBValue(Info.lbColor) < 128) and
+      (GetRValue(Ink) >= 160) and (GetGValue(Ink) >= 160) and (GetBValue(Ink) >= 160);
+  finally
+    ReleaseDC(Wnd, DC);
+  end;
+end;
+
 procedure StyleDialog(Wnd: HWND);
 var
   Kind: TDialogKind;
@@ -152,6 +178,7 @@ begin
     if not DarkActive then Exit;
     Kind := DialogKind(Wnd);
     if (Kind = dkUnknown) or not StyleEnabled(Kind) or
+      DialogUsesNativeDark(Wnd) or
       not InstallSubclass(Wnd, @DialogProc, DialogID, Ord(Kind)) then Exit;
   end;
   SetCaptionDark(Wnd, StyleEnabled(Kind));

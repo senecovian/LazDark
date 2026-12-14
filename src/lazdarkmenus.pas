@@ -131,7 +131,8 @@ begin
     Item := Popup.FindItem(Info.wID, fkCommand);
     if (Item = nil) or (PtrUInt(Item) <> Info.dwItemData) or
       Assigned(Item.OnDrawItem) or Assigned(Item.OnMeasureItem) or
-      (Item.ImageIndex >= 0) or not Item.Bitmap.Empty then Exit;
+      (Item.ImageIndex >= 0) or
+      (Assigned(Item.Bitmap) and not Item.Bitmap.Empty) then Exit;
   end;
   for I := 0 to Count - 1 do
   begin
@@ -161,10 +162,10 @@ begin
     if Info.fType and MFT_SEPARATOR = 0 then
     begin
       Caption := UTF8ToUTF16(Item.Caption);
-      if Item.ShortCut <> scNone then
+      if Item.ShortCut <> 0 then
       begin
         Caption := Caption + #9 + UTF8ToUTF16(ShortCutToText(Item.ShortCut));
-        if Item.ShortCutKey2 <> scNone then
+        if Item.ShortCutKey2 <> 0 then
           Caption := Caption + ', ' + UTF8ToUTF16(ShortCutToText(Item.ShortCutKey2));
       end;
       Info.fMask := Info.fMask or MIIM_STRING;
@@ -189,7 +190,7 @@ var
   I: Integer;
 begin
   Result := False;
-  if not NativePopupMenus then Exit;
+  if not NativeSystemDark then Exit;
   Menu := HMENU(SendMessage(Wnd, MN_GETHMENU, 0, 0));
   if Menu = 0 then Exit(True);
   if not IsMenu(Menu) then Exit;

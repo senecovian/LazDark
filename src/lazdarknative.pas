@@ -32,6 +32,7 @@ function VisualStylesActive: Boolean;
 function SystemDark: Boolean;
 function HighContrast: Boolean;
 function NativeStyles: TWindowStyles;
+function NativeSystemDark: Boolean;
 function NativePopupMenus: Boolean;
 function ScrollThemeName: PWideChar;
 function ScrollBarsOwnedByTheme(Wnd: HWND): Boolean;
@@ -73,7 +74,7 @@ var
   FrameConfigured: Boolean;
   CornerPreference: DWORD;
   FrameColors: array[34..36] of TColor;
-  UseNativeMenus, HookActive, CustomHookActive: Boolean;
+  SystemNativeDark, UseNativeMenus, HookActive, CustomHookActive: Boolean;
   NativeScrollClass: PWideChar;
   PolicyRevision: PtrUInt = 1;
 
@@ -96,6 +97,7 @@ type
     Theme: HTHEME;
     Wnd: HWND;
     Revision: PtrUInt;
+    Native: Boolean;
   end;
 
 const
@@ -212,6 +214,11 @@ begin
   Result := ActiveStyles;
 end;
 
+function NativeSystemDark: Boolean;
+begin
+  Result := SystemNativeDark;
+end;
+
 function NativePopupMenus: Boolean;
 begin
   Result := UseNativeMenus;
@@ -230,7 +237,7 @@ end;
 function ScrollBarsOwnedByTheme(Wnd: HWND): Boolean;
 begin
   Result := (wsScrollBar in ActiveStyles) or
-    (HookActive and (Wnd <> 0) and
+    ((HookActive or (NativeScrollClass <> nil)) and (Wnd <> 0) and
       (GetPropW(Wnd, ScrollProperty) = PolicyRevision));
 end;
 
@@ -374,9 +381,11 @@ begin
 end;
 
 function ScrollHandleIndex(Theme: HTHEME): Integer;
+var
+  I: Integer;
 begin
-  for Result := High(ScrollHandles) downto 0 do
-    if ScrollHandles[Result].Theme = Theme then Exit;
+  for I := High(ScrollHandles) downto 0 do
+    if ScrollHandles[I].Theme = Theme then Exit(I);
   Result := -1;
 end;
 
@@ -386,9 +395,24 @@ begin
     SetPropW(Wnd, ScrollProperty, PolicyRevision);
 end;
 
-function OpenScrollTheme(Original: TThemeOpen; Wnd: HWND; Name: LPCWSTR): HTHEME;
+procedure RememberScrollTheme(Theme: HTHEME; Wnd: HWND; IsNative: Boolean);
 var
   Index: Integer;
+begin
+  if (Theme = 0) or not CustomHookActive then Exit;
+  Index := ScrollHandleIndex(Theme);
+  if Index < 0 then
+  begin
+    Index := Length(ScrollHandles);
+    SetLength(ScrollHandles, Index + 1);
+  end;
+  ScrollHandles[Index].Theme := Theme;
+  ScrollHandles[Index].Wnd := Wnd;
+  ScrollHandles[Index].Revision := PolicyRevision;
+  ScrollHandles[Index].Native := IsNative;
+end;
+
+function OpenScrollTheme(Original: TThemeOpen; Wnd: HWND; Name: LPCWSTR): HTHEME;
 begin
   if not HookActive or (GetCurrentThreadId <> MainThreadID) or
     not IsScrollClass(Name) then Exit(Original(Wnd, Name));
@@ -399,21 +423,13 @@ begin
     Result := Original(0, NativeScrollClass);
     if Result <> 0 then
     begin
+      RememberScrollTheme(Result, Wnd, True);
       MarkScrollWindow(Wnd);
       Exit;
     end;
   end;
   Result := Original(Wnd, Name);
-  if (Result = 0) or not CustomHookActive then Exit;
-  Index := ScrollHandleIndex(Result);
-  if Index < 0 then
-  begin
-    Index := Length(ScrollHandles);
-    SetLength(ScrollHandles, Index + 1);
-  end;
-  ScrollHandles[Index].Theme := Result;
-  ScrollHandles[Index].Wnd := Wnd;
-  ScrollHandles[Index].Revision := PolicyRevision;
+  RememberScrollTheme(Result, Wnd, False);
 end;
 
 function HookOpen(Wnd: HWND; Name: LPCWSTR): HTHEME; stdcall;
@@ -448,17 +464,35 @@ var
   Index: Integer;
   Wnd: HWND;
 begin
-  if HookActive and CustomHookActive and Assigned(ScrollPartPainter) and
-    (GetCurrentThreadId = MainThreadID) then
+  if HookActive and CustomHookActive and (GetCurrentThreadId = MainThreadID) then
   begin
     Index := ScrollHandleIndex(Theme);
-    if (Index >= 0) and (ScrollHandles[Index].Revision = PolicyRevision) and
-      ScrollPartPainter(DC, Part, State, Bounds, Clip) then
+    if (Index >= 0) and (ScrollHandles[Index].Revision = PolicyRevision) then
     begin
       Wnd := ScrollHandles[Index].Wnd;
       if Wnd = 0 then Wnd := WindowFromDC(DC);
-      MarkScrollWindow(Wnd);
-      Exit(S_OK);
+      if ScrollHandles[Index].Native then
+      begin
+        Result := OriginalBackground(Theme, DC, Part, State, Bounds, Clip);
+        if Result = S_OK then
+        begin
+          MarkScrollWindow(Wnd);
+          Exit;
+        end;
+        if Assigned(ScrollPartPainter) and
+          ScrollPartPainter(DC, Part, State, Bounds, Clip) then
+        begin
+          MarkScrollWindow(Wnd);
+          Exit(S_OK);
+        end;
+        Exit;
+      end;
+      if Assigned(ScrollPartPainter) and
+        ScrollPartPainter(DC, Part, State, Bounds, Clip) then
+      begin
+        MarkScrollWindow(Wnd);
+        Exit(S_OK);
+      end;
     end;
   end;
   Result := OriginalBackground(Theme, DC, Part, State, Bounds, Clip);
@@ -504,9 +538,8 @@ begin
   end;
 end;
 
-function HasDarkBackground(Name: PWideChar; Part, State: Integer): Boolean;
+function ThemeBackgroundIsDark(Theme: HTHEME; Part, State: Integer): Boolean;
 var
-  Theme: HTHEME;
   ScreenDC, DC: HDC;
   Bitmap: HBITMAP;
   Previous: HGDIOBJ;
@@ -514,44 +547,52 @@ var
   R: TRect;
 begin
   Result := False;
-  if not (Assigned(OpenThemeData) and Assigned(CloseThemeData) and
-    Assigned(DrawThemeBackground)) then Exit;
+  if (Theme = 0) or not Assigned(DrawThemeBackground) then Exit;
+  ScreenDC := GetDC(0);
+  if ScreenDC = 0 then Exit;
+  try
+    DC := CreateCompatibleDC(ScreenDC);
+    if DC = 0 then Exit;
+    try
+      Bitmap := CreateCompatibleBitmap(ScreenDC, 48, 48);
+      if Bitmap = 0 then Exit;
+      try
+        Previous := Windows.SelectObject(DC, Bitmap);
+        if Previous = 0 then Exit;
+        try
+          R.Left := 0;
+          R.Top := 0;
+          R.Right := 48;
+          R.Bottom := 48;
+          PatBlt(DC, 0, 0, 48, 48, WHITENESS);
+          if DrawThemeBackground(Theme, DC, Part, State, R, nil) <> S_OK then Exit;
+          Color := GetPixel(DC, 24, 24);
+          Result := (Color <> DWORD($FFFFFFFF)) and (GetRValue(Color) < 128) and
+            (GetGValue(Color) < 128) and (GetBValue(Color) < 128);
+        finally
+          Windows.SelectObject(DC, Previous);
+        end;
+      finally
+        Windows.DeleteObject(Bitmap);
+      end;
+    finally
+      DeleteDC(DC);
+    end;
+  finally
+    ReleaseDC(0, ScreenDC);
+  end;
+end;
+
+function HasDarkBackground(Name: PWideChar; Part, State: Integer): Boolean;
+var
+  Theme: HTHEME;
+begin
+  Result := False;
+  if not (Assigned(OpenThemeData) and Assigned(CloseThemeData)) then Exit;
   Theme := OpenThemeData(0, Name);
   if Theme = 0 then Exit;
   try
-    ScreenDC := GetDC(0);
-    if ScreenDC = 0 then Exit;
-    try
-      DC := CreateCompatibleDC(ScreenDC);
-      if DC = 0 then Exit;
-      try
-        Bitmap := CreateCompatibleBitmap(ScreenDC, 48, 48);
-        if Bitmap = 0 then Exit;
-        try
-          Previous := Windows.SelectObject(DC, Bitmap);
-          if Previous = 0 then Exit;
-          try
-            R.Left := 0;
-            R.Top := 0;
-            R.Right := 48;
-            R.Bottom := 48;
-            PatBlt(DC, 0, 0, 48, 48, WHITENESS);
-            if DrawThemeBackground(Theme, DC, Part, State, R, nil) <> S_OK then Exit;
-            Color := GetPixel(DC, 24, 24);
-            Result := (Color <> DWORD($FFFFFFFF)) and (GetRValue(Color) < 128) and
-              (GetGValue(Color) < 128) and (GetBValue(Color) < 128);
-          finally
-            Windows.SelectObject(DC, Previous);
-          end;
-        finally
-          Windows.DeleteObject(Bitmap);
-        end;
-      finally
-        DeleteDC(DC);
-      end;
-    finally
-      ReleaseDC(0, ScreenDC);
-    end;
+    Result := ThemeBackgroundIsDark(Theme, Part, State);
   finally
     CloseThemeData(Theme);
   end;
@@ -566,15 +607,17 @@ const
   LegacyScroll: PWideChar = 'DarkMode_Explorer::ScrollBar';
   ExplorerScroll: PWideChar = 'Explorer::ScrollBar';
 var
-  PreviousMenus, PreviousHook, PreviousCustom, SystemIsDark: Boolean;
+  PreviousMenus, PreviousHook, PreviousCustom, PreviousSystem, SystemIsDark: Boolean;
   PreviousScroll: PWideChar;
 begin
   if not NativeAvailable then Exit;
   PreviousMenus := UseNativeMenus;
+  PreviousSystem := SystemNativeDark;
   PreviousHook := HookActive;
   PreviousCustom := CustomHookActive;
   PreviousScroll := NativeScrollClass;
   SystemIsDark := SystemDark;
+  SystemNativeDark := Dark and SystemIsDark and (BuildNumber >= 22000);
   if Assigned(PreferApp) then
   begin
     if InContrast then PreferApp(0)
@@ -595,7 +638,7 @@ begin
   begin
     if BuildNumber >= 22000 then
     begin
-      UseNativeMenus := SystemIsDark and
+      UseNativeMenus := SystemNativeDark and
         (HasDarkBackground('DarkMode::Menu', MENU_POPUPBACKGROUND, 0) or
          HasDarkBackground('DarkMode::Menu', MENU_POPUPBACKGROUND, 1));
       if HasLightText('DarkMode_DarkTheme::Button', BP_PUSHBUTTON) then
@@ -612,13 +655,17 @@ begin
         Include(ActiveStyles, wsTreeView);
       if (wsListView in Preferred) and HasLightText('DarkMode_DarkTheme::ListView', LVP_LISTITEM) then
         Include(ActiveStyles, wsListView);
-      if (wsUpDown in Preferred) and HasDarkBackground('DarkMode_DarkTheme::Spin', SPNP_UP, 1) then
+      if (wsUpDown in Preferred) and
+        (HasLightText('DarkMode_DarkTheme::Spin', SPNP_UP) or
+         HasDarkBackground('DarkMode_DarkTheme::Spin', SPNP_UP, 1)) then
         Include(ActiveStyles, wsUpDown);
       if (wsToolBar in Preferred) and HasLightText('DarkMode_DarkTheme::Toolbar', TP_BUTTON) then
         Include(ActiveStyles, wsToolBar);
       if (wsTab in Preferred) and HasLightText('DarkMode_DarkTheme::Tab', TABP_TABITEM) then
         Include(ActiveStyles, wsTab);
-      if (wsStatus in Preferred) and HasDarkBackground('DarkMode_DarkTheme::Status', SP_PANE, 1) then
+      if (wsStatus in Preferred) and
+        (HasLightText('DarkMode_DarkTheme::Status', SP_PANE) or
+         HasDarkBackground('DarkMode_DarkTheme::Status', SP_PANE, 1)) then
         Include(ActiveStyles, wsStatus);
     end;
     if wsScrollBar in Preferred then
@@ -635,7 +682,8 @@ begin
     end;
     if not (wsScrollBar in ActiveStyles) then EnableScrollHooks;
   end;
-  if (PreviousMenus <> UseNativeMenus) or (PreviousHook <> HookActive) or
+  if (PreviousMenus <> UseNativeMenus) or (PreviousSystem <> SystemNativeDark) or
+    (PreviousHook <> HookActive) or
     (PreviousCustom <> CustomHookActive) or (PreviousScroll <> NativeScrollClass) then
   begin
     Inc(PolicyRevision);
@@ -692,6 +740,7 @@ end;
 procedure StyleWindow(Wnd: HWND; Style: TWindowStyle; Dark: Boolean);
 var
   Name: PWideChar;
+  Theme: HTHEME;
 begin
   if not Supported or (Wnd = 0) or
     (GetWindowThreadProcessId(Wnd, nil) <> GetCurrentThreadId) then Exit;
@@ -713,11 +762,27 @@ begin
       wsEdit, wsCombo: Name := 'DarkMode_CFD';
       wsHeader: Name := 'DarkMode_ItemsView';
       wsProgress: Name := 'DarkMode_CopyEngine';
+      wsScrollBar:
+        if (NativeScrollClass <> nil) and
+          (lstrcmpiW(NativeScrollClass, 'Explorer::ScrollBar') = 0) then Name := 'Explorer'
+        else Name := 'DarkMode_Explorer';
       wsTab: Name := nil;
       else Name := 'DarkMode_Explorer';
     end;
   end;
-  SetWindowTheme(Wnd, Name, nil);
+  if (SetWindowTheme(Wnd, Name, nil) = S_OK) and Dark and
+    (Style = wsScrollBar) and (NativeScrollClass <> nil) and
+    Assigned(OpenThemeData) and Assigned(CloseThemeData) then
+  begin
+    Theme := OpenThemeData(Wnd, 'ScrollBar');
+    if Theme <> 0 then
+    try
+      if ThemeBackgroundIsDark(Theme, SBP_LOWERTRACKVERT, 1) then
+        MarkScrollWindow(Wnd);
+    finally
+      CloseThemeData(Theme);
+    end;
+  end;
 end;
 
 procedure ReleaseSupport;
@@ -725,6 +790,7 @@ begin
   HookActive := False;
   CustomHookActive := False;
   UseNativeMenus := False;
+  SystemNativeDark := False;
   RestoreThemeHook(OpenHook);
   RestoreThemeHook(OpenNCHook);
   RestoreThemeHook(BackgroundHook);
