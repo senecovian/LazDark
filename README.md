@@ -9,10 +9,15 @@ Give your existing Lazarus applications a dark mode without redesigning your for
 ## Why LazDark?
 
 - **Native Windows controls.** Windows still handles input, focus, scrolling and keyboard navigation. LazDark changes the appearance rather than replacing the controls.
+
 - **Dark mode throughout the application.** Menus, scrollbars, combo box popups, tree views, grids, toolbars, message dialogs and task dialogs are covered alongside ordinary buttons and text fields.
+
 - **Live switching.** Follow the Windows app theme or switch between light and dark while the application is running. Newly created and recreated controls are styled automatically.
+
 - **Control over rendering.** Use native dark styles, compatibility drawing or a mixture of both. Choose which control families use native styles in your own applications.
+
 - **One component or a few lines of Pascal.** Add dark mode to an existing project using `TLazDark` or the runtime API. No IDE rebuild is needed if you only use the API.
+
 - **Windows 10 and 11.** Supports both 32-bit and 64-bit Win32 LCL applications and respects Windows high contrast settings.
 
 ## Lazarus IDE
@@ -25,7 +30,7 @@ Prefer designing light forms? The experimental **Light form editor** option keep
 
 - Lazarus 4.0+ and Free Pascal 3.2.2+
 - Windows 10 version 1809 or later, or Windows 11
-- LCL **Win32** widgetset for both 32-bit and 64-bit builds
+- LCL **Win32** widgetset
 
 Keep the source folder where Lazarus can find it. For applications, enable **Common Controls v6** in the project manifest.
 
