@@ -76,7 +76,7 @@ begin
         end;
     end;
   Result := NextSubclass(Wnd, Msg, W, L);
-  if DarkActive and (TDialogKind(Data) = dkFont) and EdgeMessage(Msg) then
+  if DarkActive and (TDialogKind(Data) = dkFont) and EdgeMessage(Wnd, Msg) then
     PaintEdges(Wnd, Msg, W, L, False, True, True);
 end;
 
