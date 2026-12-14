@@ -22,16 +22,17 @@ implementation
 {$IFDEF LCLWin32}
 
 uses Classes, Forms, ComCtrls, CommCtrl, Graphics, Themes, Win32Int, Win32WSComCtrls,
-  LazUTF8, LazDarkTheme, LazDarkMenus, LazDarkNative, LazDark;
+  LazUTF8, LazDarkTheme, LazDarkMenus, LazDarkNative, LazDark, Math;
 
 { Classic BUTTON paints an embossed white shadow even when the parent
   supplies a dark background. Replace just the disabled label. }
-procedure DrawDisabledLabel(Wnd: HWND; DC: HDC; Style: UINT; Bounds: TRect;
-  const Glyph: TRect; Pad: Integer);
+procedure DrawIndicatorLabel(Wnd: HWND; DC: HDC; Style: UINT; Bounds: TRect;
+  const Glyph: TRect; Pad: Integer; Ink: COLORREF; FullPaint: Boolean);
 var
   Caption: UnicodeString;
   Flags: UINT;
   Measured: TRect;
+  TextWidth, TextHeight: Integer;
 begin
   if Style and (BS_BITMAP or BS_ICON or BS_PUSHLIKE) <> 0 then Exit;
   SetLength(Caption, GetWindowTextLengthW(Wnd) + 1);
@@ -39,7 +40,7 @@ begin
   if Caption = '' then Exit;
   if Style and BS_LEFTTEXT <> 0 then Bounds.Right := Glyph.Left
   else Bounds.Left := Glyph.Right;
-  ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @Bounds, nil, 0, nil);
+  if not FullPaint then ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @Bounds, nil, 0, nil);
   if Style and BS_LEFTTEXT <> 0 then Dec(Bounds.Right, 2 * Pad)
   else Inc(Bounds.Left, 2 * Pad);
   Flags := DT_SINGLELINE;
@@ -52,6 +53,7 @@ begin
     Flags := Flags or DT_RTLREADING;
   if SendMessage(Wnd, WM_QUERYUISTATE, 0, 0) and UISF_HIDEACCEL <> 0 then
     Flags := Flags or DT_HIDEPREFIX;
+  if IsRectEmpty(Bounds) then Exit;
   Measured := Bounds;
   DrawTextW(DC, PWideChar(Caption), Length(Caption), Measured, Flags or DT_CALCRECT);
   case Style and BS_VCENTER of
@@ -59,11 +61,28 @@ begin
     BS_BOTTOM: Bounds.Top := Bounds.Bottom - Measured.Height;
     else Inc(Bounds.Top, (Bounds.Height - Measured.Height) div 2);
   end;
-  SetTextColor(DC, DisabledText);
+  SetTextColor(DC, Ink);
+  if FullPaint then SetBkMode(DC, TRANSPARENT);
   DrawTextW(DC, PWideChar(Caption), Length(Caption), Bounds, Flags);
+  if FullPaint and (GetFocus = Wnd) and IsWindowEnabled(Wnd) and
+    (SendMessage(Wnd, WM_QUERYUISTATE, 0, 0) and UISF_HIDEFOCUS = 0) then
+  begin
+    TextWidth := Min(Measured.Width, Bounds.Width);
+    TextHeight := Min(Measured.Height, Bounds.Height);
+    case Style and BS_CENTER of
+      BS_RIGHT: Measured.Left := Bounds.Right - TextWidth;
+      BS_CENTER: Measured.Left := Bounds.Left + (Bounds.Width - TextWidth) div 2;
+      else Measured.Left := Bounds.Left;
+    end;
+    Measured.Top := Bounds.Top;
+    Measured.Right := Measured.Left + TextWidth;
+    Measured.Bottom := Measured.Top + TextHeight;
+    InflateRect(Measured, 1, 1);
+    Windows.DrawFocusRect(DC, Measured);
+  end;
 end;
 
-procedure DrawIndicator(Wnd: HWND; DC: HDC);
+procedure DrawIndicator(Wnd: HWND; DC: HDC; FullPaint: Boolean = False);
 var
   Control: TWinControl;
   Part: TThemedButton;
@@ -72,7 +91,9 @@ var
   Size: TSize;
   Caption: UnicodeString;
   Pad, Saved: Integer;
-  Back: COLORREF;
+  Back, Ink: COLORREF;
+  Mouse: TPoint;
+  Hovered: Boolean;
 begin
   Saved := SaveDC(DC);
   if Saved = 0 then Exit;
@@ -83,6 +104,12 @@ begin
     SelectObject(DC, HFONT(SendMessage(Wnd, WM_GETFONT, 0, 0)));
     SetBkColor(DC, Back);
     GetClientRect(Wnd, Bounds);
+    if FullPaint then
+    begin
+      if Control <> nil then SelectObject(DC, Control.Font.Handle);
+      SetTextAlign(DC, TA_LEFT or TA_TOP or TA_NOUPDATECP);
+      ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @Bounds, nil, 0, nil);
+    end;
     Style := GetWindowLong(Wnd, GWL_STYLE);
     ButtonType := Style and $F;
     Dpi := Win32Int.GetDpiForWindow(Wnd);
@@ -134,8 +161,12 @@ begin
       Exit;
     end;
 
+    if IsWindows10 and (Style and (BS_BITMAP or BS_ICON or BS_PUSHLIKE) <> 0) then Exit;
     Check := SendMessage(Wnd, BM_GETCHECK, 0, 0);
     State := SendMessage(Wnd, BM_GETSTATE, 0, 0);
+    Hovered := State and $200 <> 0;
+    if IsWindows10 and GetCursorPos(Mouse) then
+      Hovered := WindowFromPoint(Mouse) = Wnd;
     if ButtonType in [BS_RADIOBUTTON, BS_AUTORADIOBUTTON] then
     begin
       if Check = BST_CHECKED then Part := tbRadioButtonCheckedNormal
@@ -148,8 +179,15 @@ begin
     end;
     if not IsWindowEnabled(Wnd) then Inc(Part, 3)
     else if State and BST_PUSHED <> 0 then Inc(Part, 2)
-    else if State and $200 <> 0 then Inc(Part);
+    else if Hovered then Inc(Part);
     Size := ThemeServices.GetDetailSizeForPPI(ThemeServices.GetElementDetails(Part), Dpi);
+    if FullPaint then
+    begin
+      if Size.cx <= 0 then Size.cx := MulDiv(13, Dpi, 96);
+      if Size.cy <= 0 then Size.cy := MulDiv(13, Dpi, 96);
+      Size.cx := Min(Size.cx, Bounds.Width);
+      Size.cy := Min(Size.cy, Bounds.Height);
+    end;
     if (Size.cx <= 0) or (Size.cy <= 0) then Exit;
     R := Bounds;
     if Style and BS_LEFTTEXT <> 0 then R.Left := R.Right - Size.cx
@@ -162,7 +200,16 @@ begin
     R.Bottom := R.Top + Size.cy;
     ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @R, nil, 0, nil);
     ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(Part), R);
-    if not IsWindowEnabled(Wnd) then DrawDisabledLabel(Wnd, DC, Style, Bounds, R, Pad);
+    if FullPaint then
+    begin
+      Ink := Foreground;
+      if not IsWindowEnabled(Wnd) then Ink := DisabledText
+      else if (Control <> nil) and (Control.Font.Color <> clDefault) then
+        Ink := ColorToRGB(Control.Font.Color);
+      DrawIndicatorLabel(Wnd, DC, Style, Bounds, R, Pad, Ink, True);
+    end
+    else if not IsWindowEnabled(Wnd) then
+      DrawIndicatorLabel(Wnd, DC, Style, Bounds, R, Pad, DisabledText, False);
   finally
     RestoreDC(DC, Saved);
   end;
@@ -176,14 +223,127 @@ begin
       [BS_CHECKBOX, BS_AUTOCHECKBOX, BS_3STATE, BS_AUTO3STATE]));
 end;
 
+procedure PaintLegacyButton(Wnd: HWND; DC: HDC);
+var
+  Bounds: TRect;
+  Buffer: HDC;
+  Bitmap: HBITMAP;
+  Previous: HGDIOBJ;
+begin
+  if DC = 0 then Exit;
+  if not GetClientRect(Wnd, Bounds) or IsRectEmpty(Bounds) then Exit;
+  Buffer := CreateCompatibleDC(DC);
+  if Buffer <> 0 then
+  try
+    Bitmap := CreateCompatibleBitmap(DC, Bounds.Width, Bounds.Height);
+    if Bitmap <> 0 then
+    try
+      Previous := Windows.SelectObject(Buffer, Bitmap);
+      if Previous <> 0 then
+      try
+        DrawIndicator(Wnd, Buffer, True);
+        if Windows.BitBlt(DC, 0, 0, Bounds.Width, Bounds.Height,
+          Buffer, 0, 0, SRCCOPY) then Exit;
+      finally
+        Windows.SelectObject(Buffer, Previous);
+      end;
+    finally
+      Windows.DeleteObject(Bitmap);
+    end;
+  finally
+    DeleteDC(Buffer);
+  end;
+  DrawIndicator(Wnd, DC, True);
+end;
+
+function LegacyIndicatorButton(Wnd: HWND): Boolean;
+var
+  Style: DWORD;
+begin
+  Style := GetWindowLong(Wnd, GWL_STYLE);
+  Result := IsWindows10 and (Style and (BS_BITMAP or BS_ICON or BS_PUSHLIKE) = 0) and
+    (Style and $F in [BS_CHECKBOX, BS_AUTOCHECKBOX, BS_3STATE, BS_AUTO3STATE,
+      BS_RADIOBUTTON, BS_AUTORADIOBUTTON]);
+end;
+
+const
+  IndicatorHover = 'LazDark.IndicatorHover';
+
 function IndicatorProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
 var
   DC: HDC;
+  PS: TPaintStruct;
+  Track: Windows.TTrackMouseEvent;
+  Mouse: TPoint;
+  LegacyButton, Hovered, PreviousHover: Boolean;
 begin
-  if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkPaint.IndicatorProc, ID);
+  if Msg = WM_NCDESTROY then
+  begin
+    RemovePropW(Wnd, IndicatorHover);
+    UninstallSubclass(Wnd, @LazDarkPaint.IndicatorProc, ID);
+    Exit(NextSubclass(Wnd, Msg, W, L));
+  end;
+  LegacyButton := DarkActive and UseIndicatorPainting(Wnd) and LegacyIndicatorButton(Wnd);
+  if LegacyButton then
+    case Msg of
+      WM_ERASEBKGND: Exit(1);
+      WM_PAINT:
+        begin
+          if W <> 0 then PaintLegacyButton(Wnd, HDC(W))
+          else
+          begin
+            DC := BeginPaint(Wnd, @PS);
+            try
+              PaintLegacyButton(Wnd, DC);
+            finally
+              EndPaint(Wnd, PS);
+            end;
+          end;
+          Exit(0);
+        end;
+      WM_PRINTCLIENT:
+        begin
+          PaintLegacyButton(Wnd, HDC(W));
+          Exit(0);
+        end;
+    end;
   Result := NextSubclass(Wnd, Msg, W, L);
-  if not DarkActive or not UseIndicatorPainting(Wnd) then Exit;
+  if not IsWindow(Wnd) or not DarkActive or not UseIndicatorPainting(Wnd) then Exit;
+  if LegacyButton then
+  begin
+    case Msg of
+      WM_MOUSEMOVE:
+        begin
+          PreviousHover := GetPropW(Wnd, IndicatorHover) <> 0;
+          Hovered := GetCursorPos(Mouse) and (WindowFromPoint(Mouse) = Wnd);
+          if Hovered <> PreviousHover then
+          begin
+            if Hovered then
+            begin
+              Track := Default(Windows.TTrackMouseEvent);
+              Track.cbSize := SizeOf(Track);
+              Track.dwFlags := TME_LEAVE;
+              Track.hwndTrack := Wnd;
+              if Windows.TrackMouseEvent(Track) then SetPropW(Wnd, IndicatorHover, 1);
+            end
+            else RemovePropW(Wnd, IndicatorHover);
+            InvalidateRect(Wnd, nil, False);
+          end;
+        end;
+      WM_MOUSELEAVE:
+        begin
+          RemovePropW(Wnd, IndicatorHover);
+          InvalidateRect(Wnd, nil, False);
+        end;
+      WM_LBUTTONDOWN, WM_LBUTTONUP, WM_CAPTURECHANGED,
+      WM_KEYDOWN, WM_KEYUP, WM_CANCELMODE, WM_ENABLE, BM_SETCHECK, BM_SETSTATE,
+      WM_SETFOCUS, WM_KILLFOCUS, WM_SETTEXT, WM_SETFONT, WM_UPDATEUISTATE,
+      WM_STYLECHANGED, WM_SIZE:
+        InvalidateRect(Wnd, nil, False);
+    end;
+    Exit;
+  end;
   case Msg of
     WM_PRINTCLIENT: DrawIndicator(Wnd, HDC(W));
     WM_PAINT, WM_ENABLE, BM_SETCHECK, BM_SETSTATE, WM_SETFOCUS, WM_KILLFOCUS:
@@ -202,7 +362,11 @@ end;
 procedure StyleIndicator(Wnd: HWND; Enable: Boolean);
 begin
   if Enable and UseIndicatorPainting(Wnd) then InstallSubclass(Wnd, @IndicatorProc, 1, 0)
-  else UninstallSubclass(Wnd, @IndicatorProc, 1);
+  else
+  begin
+    RemovePropW(Wnd, IndicatorHover);
+    UninstallSubclass(Wnd, @IndicatorProc, 1);
+  end;
 end;
 
 { Both the spin edit's buddy and overflow tabs use msctls_updown32.
@@ -451,6 +615,33 @@ begin
   end;
 end;
 
+type
+  TStatusBarAccess = class(TStatusBar);
+
+procedure DrawStatusOwnerPanel(Bar: TStatusBar; Panel: TStatusPanel;
+  DC: HDC; const Bounds: TRect);
+var
+  Previous: HDC;
+  Saved: Integer;
+begin
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    if IntersectClipRect(DC, Bounds.Left, Bounds.Top, Bounds.Right,
+      Bounds.Bottom) = NULLREGION then Exit;
+    if Bar.Canvas.HandleAllocated then Previous := Bar.Canvas.Handle
+    else Previous := 0;
+    Bar.Canvas.Handle := DC;
+    try
+      TStatusBarAccess(Bar).DrawPanel(Panel, Bounds);
+    finally
+      Bar.Canvas.Handle := Previous;
+    end;
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
 procedure DrawStatus(Wnd: HWND; Bar: TStatusBar; DC: HDC);
 const
   AlignFlags: array[TAlignment] of UINT = (DT_LEFT, DT_RIGHT, DT_CENTER);
@@ -490,9 +681,16 @@ begin
     if SendMessage(Wnd, SB_GETRECT, I, LPARAM(@R)) = 0 then Continue;
     if Bar.UseRightToLeftAlignment then Index := Bar.Panels.Count - 1 - I else Index := I;
     Panel := Bar.Panels[Index];
+    if R.Right > Bounds.Right then R.Right := Bounds.Right;
+    if R.Left < Bounds.Left then R.Left := Bounds.Left;
+    if IsRectEmpty(R) then Continue;
     if Panel.Bevel <> pbNone then
       Windows.FillRect(DC, Rect(R.Right - 1, R.Top, R.Right, R.Bottom), DarkBrush(COLOR_BTNSHADOW));
-    if R.Right > Bounds.Right then R.Right := Bounds.Right;
+    if Panel.Style = psOwnerDraw then
+    begin
+      DrawStatusOwnerPanel(Bar, Panel, DC, R);
+      Continue;
+    end;
     InflateRect(R, -Pad, 0);
     Text := UTF8ToUTF16(Panel.Text);
     if R.Right > R.Left then
@@ -507,18 +705,12 @@ function PaintCommonControl(Wnd: HWND; Control: TWinControl; Msg: UINT; W: WPARA
 var
   DC: HDC;
   PS: TPaintStruct;
-  Saved, I: Integer;
+  Saved: Integer;
   OwnDC: Boolean;
 begin
   Result := False;
   if Control is TStatusBar then
-  begin
-    { Keep the complete native paint cycle for owner-drawn panels. }
-    if not TStatusBar(Control).SimplePanel then
-      for I := 0 to TStatusBar(Control).Panels.Count - 1 do
-        if TStatusBar(Control).Panels[I].Style = psOwnerDraw then Exit;
-    TWin32WSStatusBar.DoUpdate(TStatusBar(Control));
-  end
+    TWin32WSStatusBar.DoUpdate(TStatusBar(Control))
   else if not (Control is TCustomTabControl) or (Control is TTabControl) or
     TTabAccess(Control).OwnerDraw or
     (GetWindowLong(Wnd, GWL_STYLE) and TCS_OWNERDRAWFIXED <> 0) then Exit;
