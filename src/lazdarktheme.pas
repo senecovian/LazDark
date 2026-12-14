@@ -55,6 +55,8 @@ function OwnsBrush(Handle: HGDIOBJ): Boolean;
 
 procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
   Color: COLORREF; Size: Integer);
+function DrawTreeExpandGlyph(DC: HDC; Part, State: Integer; const R: TRect;
+  ClipRect: PRect): Boolean;
 function DrawScrollBarElement(DC: HDC; const Details: TThemedElementDetails;
   const R: TRect; ClipRect: PRect; Dpi: Integer): Boolean;
 
@@ -276,6 +278,37 @@ begin
     Windows.FillRect(DC, Line, GetStockObject(18)); // DC_BRUSH
   end;
   SetDCBrushColor(DC, Old);
+end;
+
+function DrawTreeExpandGlyph(DC: HDC; Part, State: Integer; const R: TRect;
+  ClipRect: PRect): Boolean;
+var
+  Saved, Size: Integer;
+  Direction: TArrowDirection;
+  Ink: COLORREF;
+begin
+  Result := False;
+  if not (Part in [TVP_GLYPH, TVP_HOTGLYPH]) or
+    not (State in [GLPS_CLOSED, GLPS_OPENED]) then Exit;
+  if IsRectEmpty(R) then Exit(True);
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    IntersectClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
+    if ClipRect <> nil then
+      IntersectClipRect(DC, ClipRect^.Left, ClipRect^.Top,
+        ClipRect^.Right, ClipRect^.Bottom);
+    if State = GLPS_OPENED then Direction := adDown
+    else Direction := adRight;
+    if Part = TVP_HOTGLYPH then Ink := Foreground
+    else Ink := ItemText;
+    Size := Min(Max(1, MulDiv(3, PaintDpi(DC), 96)),
+      (Min(R.Width, R.Height) - 1) div 2);
+    DrawChevron(DC, R, Direction, Ink, Size);
+    Result := True;
+  finally
+    RestoreDC(DC, Saved);
+  end;
 end;
 
 function DrawScrollBarElement(DC: HDC; const Details: TThemedElementDetails;
@@ -632,6 +665,8 @@ var
 begin
   if DarkActive and ThemesEnabled then
   begin
+    if (Details.Element = teTreeview) and
+      DrawTreeExpandGlyph(DC, Details.Part, Details.State, R, ClipRect) then Exit;
     if (Details.Element = teScrollBar) and (ScrollThemeName = nil) and
       DrawScrollBarElement(DC, Details, R, ClipRect, PaintDpi(DC)) then Exit;
     { The Lazarus menu designer draws its bar through theme services. }
