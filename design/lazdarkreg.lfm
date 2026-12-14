@@ -203,7 +203,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
       object NativeLabel: TLabel
         Left = 12
         Top = 96
-        Caption = 'Native control families'
+        Caption = 'Native control families (Custom to edit)'
         Font.Style = [fsBold]
         ParentFont = False
       end

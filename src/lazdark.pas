@@ -170,9 +170,11 @@ begin
 end;
 
 function ListenerIndex(Handler: TNotifyEvent): Integer;
+var
+  I: Integer;
 begin
-  for Result := 0 to High(AppearanceListeners) do
-    if SameListener(AppearanceListeners[Result], Handler) then Exit;
+  for I := 0 to High(AppearanceListeners) do
+    if SameListener(AppearanceListeners[I], Handler) then Exit(I);
   Result := -1;
 end;
 

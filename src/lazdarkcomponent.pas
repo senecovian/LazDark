@@ -83,10 +83,10 @@ implementation
 function RendererControls(Renderer: TDarkRenderer; Custom: TNativeControls): TNativeControls;
 begin
   case Renderer of
-    drNative: Result := IndependentNativeControls;
+    drNative: Result := PreferNative;
     drWin32: Result := PreferWin32;
     drCustom: Result := Custom;
-    else Result := DefaultIndependentControls;
+    else Result := DefaultNativeControls;
   end;
 end;
 
@@ -191,8 +191,8 @@ begin
     Exit;
   end;
   FPending := False;
-  ApplyAppearance;
   ApplyFrame;
+  ApplyAppearance;
 end;
 
 procedure TLazDark.ApplyAppearance;

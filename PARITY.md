@@ -32,7 +32,7 @@ finally
 end;
 ```
 
-Nested updates apply at the outermost `EndUpdate` when `AutoApply=True`; otherwise call `Apply`. `OnAppearanceChanged` notifies after effective theme, palette or renderer-policy changes, including Windows theme changes. It may fire during loading. Frame-only changes do not trigger it. `ActiveDark` and `Supported` are read-only runtime properties.
+Nested updates apply at the outermost `EndUpdate` when `AutoApply=True`; otherwise call `Apply`. `OnAppearanceChanged` notifies after effective theme, palette or renderer-policy changes, including Windows theme changes. It may fire during loading. Frame-only and Inspector text-only changes do not trigger it. `ActiveDark` and `Supported` are read-only runtime properties.
 
 `TDarkFeatures` contains `dfNativePopupMenus`, `dfNativeDialogs`, and `dfExplorerTreeGlyphs`. Dialog preferences apply to newly opened supported dialogs; native Windows-owned controls can still draw their own parts.
 
@@ -47,7 +47,7 @@ Nested updates apply at the outermost `EndUpdate` when `AutoApply=True`; otherwi
 | Views | `ncTreeViews`, `ncListViews`, `ncHeaders`, `ncScrollBarsOnly` |
 | Bars and tabs | `ncToolBars`, `ncStatusBar`, `ncTabs` |
 
-`ncButtons`, `ncInputs` and `ncScrollBars` retain their original grouped behavior for existing projects. `ExpandNativeControls` converts them to independent families. `PreferNative` and `DefaultNativeControls` remain legacy grouped presets; use `IndependentNativeControls` or `DefaultIndependentControls` for new custom sets. Windows handles input and scrolling in all modes.
+`ncButtons`, `ncInputs` and `ncScrollBars` retain their original grouped behavior for existing projects. `ExpandNativeControls` converts them to independent families. Clear legacy groups before editing their individual members in the Object Inspector. `PreferNative` and `DefaultNativeControls` remain legacy grouped presets; use `IndependentNativeControls` or `DefaultIndependentControls` for new custom sets. Windows handles input and scrolling in all modes.
 
 - [Theme services](src/lazdarktheme.pas) fall back to Win32 drawing when a native dark style is unavailable. Accents and rounded toolbar highlights override native drawing for those parts.
 - [Tabs](src/lazdarkpaint.pas) use custom drawing for vertical labels and the selected tab line. Disable the line to allow native horizontal tabs.

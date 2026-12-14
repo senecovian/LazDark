@@ -290,10 +290,15 @@ begin
   FFeatureChecks[dfNativePopupMenus] := PreferNativePopupMenus;
   FFeatureChecks[dfNativeDialogs] := PreferNativeDialogs;
   FFeatureChecks[dfExplorerTreeGlyphs] := UseExplorerTreeGlyphs;
-  AppearanceBox.Clear;
-  RendererBox.Clear;
-  for M in TDarkMode do AppearanceBox.Items.Add(ModeNames[M]);
-  for R := Low(TIDERenderer) to High(TIDERenderer) do RendererBox.Items.Add(RendererNames[R]);
+  FReading := True;
+  try
+    AppearanceBox.Clear;
+    RendererBox.Clear;
+    for M in TDarkMode do AppearanceBox.Items.Add(ModeNames[M]);
+    for R := Low(TIDERenderer) to High(TIDERenderer) do RendererBox.Items.Add(RendererNames[R]);
+  finally
+    FReading := False;
+  end;
 end;
 
 procedure TLazDarkOptionsFrame.ReadSettings(AOptions: TAbstractIDEOptions);
@@ -350,7 +355,8 @@ begin
   Custom := RendererBox.ItemIndex = Ord(drCustom);
   if (RendererBox.ItemIndex < Ord(Low(TIDERenderer))) or
     (RendererBox.ItemIndex > Ord(High(TIDERenderer))) then Exit;
-  Profile := RendererControls(TIDERenderer(RendererBox.ItemIndex), FCustomControls);
+  Profile := ExpandNativeControls(RendererControls(TIDERenderer(RendererBox.ItemIndex),
+    FCustomControls));
   for Family in IndependentNativeControls do
   begin
     FNativeChecks[Family].Enabled := Custom;

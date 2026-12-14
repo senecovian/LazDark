@@ -1,10 +1,12 @@
 # Lazarus package sources generated from the .lpk files
 /lazdarkruntime.pas
 /design/lazdarkdsgn.pas
+/virtualtrees/lazdarkvirtualtrees.pas
 
 # Lazarus and Free Pascal build output
 /lib/
 /design/lib/
+/virtualtrees/lib/
 /examples/showcase/lib/
 /tests/lib/
 *.compiled
