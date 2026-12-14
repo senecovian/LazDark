@@ -11,7 +11,7 @@ interface
 uses Windows;
 
 procedure WatchPopups(Enable: Boolean);
-procedure RefreshPopup(Wnd: HWND);
+procedure RefreshPopup(Wnd: HWND; Refresh: Boolean = False);
 
 {$ENDIF}
 
@@ -161,7 +161,7 @@ begin
   end;
 end;
 
-procedure StyleDialog(Wnd: HWND);
+procedure StyleDialog(Wnd: HWND; Refresh: Boolean);
 var
   Kind: TDialogKind;
   Data: PtrUInt;
@@ -170,8 +170,11 @@ begin
   if QuerySubclass(Wnd, @DialogProc, DialogID, Data) then
   begin
     Kind := TDialogKind(Data);
-    if StyleEnabled(Kind) then Exit;
-    UninstallSubclass(Wnd, @DialogProc, DialogID);
+    if StyleEnabled(Kind) then
+    begin
+      if not Refresh then Exit;
+    end
+    else UninstallSubclass(Wnd, @DialogProc, DialogID);
   end
   else
   begin
@@ -187,11 +190,11 @@ begin
   RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_ERASE or RDW_ALLCHILDREN);
 end;
 
-procedure RefreshPopup(Wnd: HWND);
+procedure RefreshPopup(Wnd: HWND; Refresh: Boolean);
 begin
   case GetClassLongW(Wnd, GCW_ATOM) of
     MenuAtom: StylePopup(Wnd);
-    DialogAtom: StyleDialog(Wnd);
+    DialogAtom: StyleDialog(Wnd, Refresh);
   end;
 end;
 

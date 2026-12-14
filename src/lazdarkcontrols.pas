@@ -294,7 +294,8 @@ begin
     begin
       if RemovePropW(Wnd, ScrollTheme) <> 0 then StyleWindow(Wnd, wsExplorer, False);
     end
-    else if GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0 then
+    else if (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0) or
+      (RefreshScroll and (GetPropW(Wnd, ScrollTheme) <> 0)) then
       StyleCustomScrollBars(Wnd, RefreshScroll);
   end;
 end;
@@ -547,7 +548,7 @@ begin
     EnumChildWindows(Wnd, @RefreshControl, 0);
     RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_ERASE or RDW_ALLCHILDREN);
   end
-  else RefreshPopup(Wnd);
+  else RefreshPopup(Wnd, True);
   Result := True;
 end;
 
