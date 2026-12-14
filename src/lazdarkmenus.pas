@@ -13,6 +13,7 @@ uses Windows, Menus;
 function PaintMenuItem(Wnd: HWND; Menu: TMenu; L: LPARAM): Boolean;
 procedure StylePopup(Wnd: HWND);
 procedure UpdatePopupBackground(Msg: UINT; Menu: HMENU; L: LPARAM);
+procedure RestoreNativePopups;
 procedure PaintMenuDivider(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
 
 {$ENDIF}
@@ -31,6 +32,14 @@ type
   end;
   TArrowList = array of TArrow;
   PArrowList = ^TArrowList;
+  TNativeMenuItem = record
+    Menu: HMENU;
+    ID, ItemType: UINT;
+    Data: PtrUInt;
+  end;
+
+var
+  NativeMenuItems: array of TNativeMenuItem;
 
 threadvar
   PendingArrows: PArrowList;
@@ -65,12 +74,143 @@ begin
   end;
 end;
 
+procedure RestoreNativePopup(Menu: HMENU);
+var
+  I, J: Integer;
+  Info: Windows.TMenuItemInfoW;
+  Item: TNativeMenuItem;
+begin
+  for I := High(NativeMenuItems) downto 0 do
+  begin
+    Item := NativeMenuItems[I];
+    if (Menu <> 0) and (Item.Menu <> Menu) then Continue;
+    if IsMenu(Item.Menu) then
+      for J := 0 to GetMenuItemCount(Item.Menu) - 1 do
+      begin
+        Info := Default(Windows.TMenuItemInfoW);
+        Info.cbSize := SizeOf(Info);
+        Info.fMask := MIIM_ID or MIIM_DATA or MIIM_FTYPE;
+        if not GetMenuItemInfoW(Item.Menu, J, True, @Info) or
+          (Info.wID <> Item.ID) or (Info.dwItemData <> Item.Data) then Continue;
+        Info.fMask := MIIM_FTYPE;
+        Info.fType := Info.fType or (Item.ItemType and MFT_OWNERDRAW);
+        SetMenuItemInfoW(Item.Menu, J, True, @Info);
+        Break;
+      end;
+    NativeMenuItems[I] := NativeMenuItems[High(NativeMenuItems)];
+    SetLength(NativeMenuItems, Length(NativeMenuItems) - 1);
+  end;
+end;
+
+procedure RestoreNativePopups;
+begin
+  RestoreNativePopup(0);
+end;
+
+function PrepareNativePopup(Menu: HMENU): Boolean;
+var
+  Popup: TPopupMenu;
+  Item: TMenuItem;
+  Info: Windows.TMenuItemInfoW;
+  I, Count, Index: Integer;
+  Caption: UnicodeString;
+begin
+  Result := False;
+  Popup := ActivePopupMenu;
+  if (Popup = nil) or Popup.OwnerDraw or Assigned(Popup.OnDrawItem) or
+    Assigned(Popup.OnMeasureItem) then Exit;
+  Count := GetMenuItemCount(Menu);
+  if Count <= 0 then Exit;
+  for I := 0 to Count - 1 do
+  begin
+    Info := Default(Windows.TMenuItemInfoW);
+    Info.cbSize := SizeOf(Info);
+    Info.fMask := MIIM_ID or MIIM_DATA or MIIM_FTYPE;
+    if not GetMenuItemInfoW(Menu, I, True, @Info) then Exit;
+    if Info.fType and MFT_OWNERDRAW = 0 then Continue;
+    Item := Popup.FindItem(Info.wID, fkCommand);
+    if (Item = nil) or (PtrUInt(Item) <> Info.dwItemData) or
+      Assigned(Item.OnDrawItem) or Assigned(Item.OnMeasureItem) or
+      (Item.ImageIndex >= 0) or not Item.Bitmap.Empty then Exit;
+  end;
+  for I := 0 to Count - 1 do
+  begin
+    Info := Default(Windows.TMenuItemInfoW);
+    Info.cbSize := SizeOf(Info);
+    Info.fMask := MIIM_ID or MIIM_DATA or MIIM_FTYPE;
+    if not GetMenuItemInfoW(Menu, I, True, @Info) then
+    begin
+      RestoreNativePopup(Menu);
+      Exit;
+    end;
+    if Info.fType and MFT_OWNERDRAW = 0 then Continue;
+    Item := Popup.FindItem(Info.wID, fkCommand);
+    if (Item = nil) or (PtrUInt(Item) <> Info.dwItemData) then
+    begin
+      RestoreNativePopup(Menu);
+      Exit;
+    end;
+    Index := Length(NativeMenuItems);
+    SetLength(NativeMenuItems, Index + 1);
+    NativeMenuItems[Index].Menu := Menu;
+    NativeMenuItems[Index].ID := Info.wID;
+    NativeMenuItems[Index].ItemType := Info.fType;
+    NativeMenuItems[Index].Data := Info.dwItemData;
+    Info.fMask := MIIM_FTYPE;
+    Info.fType := Info.fType and not UINT(MFT_OWNERDRAW);
+    if Info.fType and MFT_SEPARATOR = 0 then
+    begin
+      Caption := UTF8ToUTF16(Item.Caption);
+      if Item.ShortCut <> scNone then
+      begin
+        Caption := Caption + #9 + UTF8ToUTF16(ShortCutToText(Item.ShortCut));
+        if Item.ShortCutKey2 <> scNone then
+          Caption := Caption + ', ' + UTF8ToUTF16(ShortCutToText(Item.ShortCutKey2));
+      end;
+      Info.fMask := Info.fMask or MIIM_STRING;
+      Info.dwTypeData := PWideChar(Caption);
+      Info.cch := Length(Caption);
+    end;
+    if not SetMenuItemInfoW(Menu, I, True, @Info) then
+    begin
+      RestoreNativePopup(Menu);
+      Exit;
+    end;
+  end;
+  Result := True;
+end;
+
+function PopupUsesNative(Wnd: HWND): Boolean;
+const
+  MN_GETHMENU = $01E1;
+var
+  Menu: HMENU;
+  Info: Windows.TMenuItemInfoW;
+  I: Integer;
+begin
+  Result := False;
+  if not NativePopupMenus then Exit;
+  Menu := HMENU(SendMessage(Wnd, MN_GETHMENU, 0, 0));
+  if Menu = 0 then Exit(True);
+  if not IsMenu(Menu) then Exit;
+  for I := 0 to GetMenuItemCount(Menu) - 1 do
+  begin
+    Info := Default(Windows.TMenuItemInfoW);
+    Info.cbSize := SizeOf(Info);
+    Info.fMask := MIIM_FTYPE;
+    if not GetMenuItemInfoW(Menu, I, True, @Info) or
+      (Info.fType and MFT_OWNERDRAW <> 0) then Exit;
+  end;
+  Result := True;
+end;
+
 procedure UpdatePopupBackground(Msg: UINT; Menu: HMENU; L: LPARAM);
 var
   Info: Windows.TMenuInfo;
   I: Integer;
   Item: Windows.TMenuItemInfoW;
 begin
+  if Msg = WM_UNINITMENUPOPUP then RestoreNativePopup(Menu);
   Info := Default(Windows.TMenuInfo);
   Info.cbSize := SizeOf(Info);
   Info.fMask := MIM_BACKGROUND;
@@ -85,6 +225,7 @@ begin
     { USER32 fills the gaps around owner-drawn rows before WM_DRAWITEM.
       Leave system menus, native text and application brushes alone. }
     if not DarkActive or (HiWord(L) <> 0) or (Info.hbrBack <> 0) then Exit;
+    if NativePopupMenus and PrepareNativePopup(Menu) then Exit;
     Item := Default(Windows.TMenuItemInfoW);
     Item.cbSize := SizeOf(Item);
     Item.fMask := MIIM_FTYPE;
@@ -148,7 +289,9 @@ var
   Arrows: TArrowList;
   Previous: PArrowList;
 begin
-  if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkMenus.PopupProc, ID);
+  if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkMenus.PopupProc, ID)
+  else if (Msg = $01E1) or PopupUsesNative(Wnd) then
+    Exit(NextSubclass(Wnd, Msg, W, L));
   if DarkActive and (Msg = WM_NCPAINT) then
   begin
     DC := GetWindowDC(Wnd);
@@ -191,7 +334,7 @@ procedure StylePopup(Wnd: HWND);
 const
   PopupID = 1;
 begin
-  if DarkActive then
+  if DarkActive and not PopupUsesNative(Wnd) then
   begin
     if InstallSubclass(Wnd, @PopupProc, PopupID, 0) then
       SetPopupBorder(Wnd, True, EdgeColor);

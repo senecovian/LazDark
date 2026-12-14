@@ -13,7 +13,6 @@ uses Windows;
 function EdgeMessage(Msg: UINT): Boolean;
 function HandleScrollBarPaint(Wnd: HWND; Msg: UINT; W: WPARAM): Boolean;
 procedure RefreshScrollBar(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
-function HandleScrollFramePaint(Wnd: HWND; W: WPARAM; Border, Edit: Boolean): Boolean;
 procedure PaintEdges(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   Standalone, Border: Boolean; Edit: Boolean);
 procedure PaintBevel(DC: HDC; var Bounds: TRect; Edge, Sides: Cardinal);
@@ -130,8 +129,12 @@ var
     else if Bar.State[Index] and STATE_SYSTEM_PRESSED <> 0 then State := 2
     else if PtInRect(R, Mouse) then State := 1
     else State := 0;
-    DrawScrollBarElement(DC, ThemeServices.GetElementDetails(
-      TThemedScrollBar(Ord(Kind) + State)), R, nil, Dpi);
+    if ScrollThemeName <> nil then
+      ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(
+        TThemedScrollBar(Ord(Kind) + State)), R)
+    else
+      DrawScrollBarElement(DC, ThemeServices.GetElementDetails(
+        TThemedScrollBar(Ord(Kind) + State)), R, nil, Dpi);
     if Focused and (Index = 3) and (State <> 3) then Windows.DrawFocusRect(DC, R);
   end;
 
@@ -218,7 +221,7 @@ function StandaloneBar(Wnd: HWND; out Info: TWindowInfo;
 begin
   Info := Default(TWindowInfo);
   Info.cbSize := SizeOf(Info);
-  Result := not (wsScrollBar in NativeStyles) and GetWindowInfo(Wnd, @Info) and
+  Result := not ScrollBarsOwnedByTheme(Wnd) and GetWindowInfo(Wnd, @Info) and
     (Info.dwStyle and WS_CHILD <> 0) and
     (Info.dwStyle and (SBS_SIZEBOX or SBS_SIZEGRIP) = 0) and
     (Info.dwExStyle and WS_EX_LAYOUTRTL = 0) and
@@ -254,7 +257,7 @@ procedure RefreshScrollBar(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
 var
   Track: Windows.TTrackMouseEvent;
 begin
-  if (wsScrollBar in NativeStyles) or
+  if ScrollBarsOwnedByTheme(Wnd) or
     (GetWindowLong(Wnd, GWL_STYLE) and (SBS_SIZEBOX or SBS_SIZEGRIP) <> 0) then Exit;
   case Msg of
     WM_MOUSEMOVE:
@@ -286,25 +289,24 @@ begin
   end;
 end;
 
-function PaintWindowEdges(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
-  Standalone, Border, Edit, OwnFrame: Boolean): Boolean;
+procedure PaintEdges(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
+  Standalone, Border: Boolean; Edit: Boolean);
 var
   Info: TWindowInfo;
   V, H: TScrollBarInfo;
   HasV, HasH, OwnDC: Boolean;
   DC: HDC;
-  Saved, Gaps: Integer;
+  Saved: Integer;
   R: TRect;
   Color: COLORREF;
-  Active: Boolean;
-  Region: HRGN;
+  Active, ThemedScroll: Boolean;
 
 begin
-  Result := False;
+  ThemedScroll := ScrollBarsOwnedByTheme(Wnd);
   if (Msg = WM_NCMOUSEMOVE) or (Msg = WM_NCMOUSELEAVE) then Border := False;
   if (Msg = WM_PRINTCLIENT) and not Standalone then Exit;
   if (Msg = WM_PRINT) and (L and PRF_NONCLIENT = 0) then Exit;
-  if Standalone and (wsScrollBar in NativeStyles) then Exit;
+  if Standalone and ThemedScroll then Exit;
   Info := Default(TWindowInfo);
   Info.cbSize := SizeOf(Info);
   if not GetWindowInfo(Wnd, @Info) or (Info.dwStyle and WS_CHILD = 0) then Exit;
@@ -324,43 +326,14 @@ begin
       ReadBar(Wnd, OBJID_VSCROLL, Info.rcWindow, V);
     HasH := (Info.dwStyle and WS_HSCROLL <> 0) and
       ReadBar(Wnd, OBJID_HSCROLL, Info.rcWindow, H);
+    if ThemedScroll and (Msg <> WM_NCPAINT) and (Msg <> WM_PRINT) and
+      (Msg <> WM_ENABLE) and (Msg <> WM_SETFOCUS) and (Msg <> WM_KILLFOCUS) then Exit;
     if not Border and not (HasV and HasH) and
-      ((wsScrollBar in NativeStyles) or not (HasV or HasH)) then Exit;
-  end;
-
-  if OwnFrame then
-  begin
-    if Standalone or (wsScrollBar in NativeStyles) or not (HasV or HasH) or
-      (Info.dwStyle and (WS_DLGFRAME or WS_THICKFRAME) <> 0) or
-      (Info.dwExStyle and (WS_EX_DLGMODALFRAME or WS_EX_WINDOWEDGE or
-        WS_EX_STATICEDGE or WS_EX_LAYOUTRTL) <> 0) then Exit;
-    if not Border and ((Info.dwStyle and WS_BORDER <> 0) or
-      (Info.dwExStyle and WS_EX_CLIENTEDGE <> 0)) then Exit;
-    if ((Info.dwStyle and WS_VSCROLL <> 0) and not HasV) or
-      ((Info.dwStyle and WS_HSCROLL <> 0) and not HasH) then Exit;
+      (ThemedScroll or not (HasV or HasH)) then Exit;
   end;
 
   OwnDC := (Msg <> WM_PRINT) and (Msg <> WM_PRINTCLIENT);
-  if OwnFrame then
-  begin
-    if W = 1 then
-      DC := GetDCEx(Wnd, 0, DCX_WINDOW or DCX_CACHE or DCX_CLIPSIBLINGS)
-    else
-    begin
-      if W = 0 then Exit;
-      Region := CreateRectRgn(0, 0, 0, 0);
-      if Region = 0 then Exit;
-      if CombineRgn(Region, HRGN(W), 0, RGN_COPY) = 0 then
-      begin
-        Windows.DeleteObject(Region);
-        Exit;
-      end;
-      DC := GetDCEx(Wnd, Region, DCX_WINDOW or DCX_CACHE or
-        DCX_CLIPSIBLINGS or DCX_INTERSECTRGN);
-      if DC = 0 then Windows.DeleteObject(Region);
-    end;
-  end
-  else if OwnDC then DC := GetWindowDC(Wnd)
+  if OwnDC then DC := GetWindowDC(Wnd)
   else DC := HDC(W);
   if DC = 0 then Exit;
   try
@@ -372,22 +345,7 @@ begin
         R := Info.rcClient;
         Windows.OffsetRect(R, -Info.rcWindow.Left, -Info.rcWindow.Top);
         ExcludeClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
-        if OwnFrame then
-        begin
-          Gaps := SaveDC(DC);
-          if Gaps = 0 then Exit;
-          try
-            if HasV then ExcludeClipRect(DC, V.Bounds.Left, V.Bounds.Top,
-              V.Bounds.Right, V.Bounds.Bottom);
-            if HasH then ExcludeClipRect(DC, H.Bounds.Left, H.Bounds.Top,
-              H.Bounds.Right, H.Bounds.Bottom);
-            Windows.FillRect(DC, Rect(0, 0, Info.rcWindow.Width,
-              Info.rcWindow.Height), DarkBrush(COLOR_BTNFACE));
-          finally
-            RestoreDC(DC, Gaps);
-          end;
-        end;
-        if HasV and HasH then
+        if HasV and HasH and not ThemedScroll then
           Windows.FillRect(DC, Rect(V.Bounds.Left, H.Bounds.Top, V.Bounds.Right,
             H.Bounds.Bottom), DarkBrush(COLOR_SCROLLBAR));
         if Border then
@@ -411,29 +369,17 @@ begin
           end;
         end;
       end;
-      if not (wsScrollBar in NativeStyles) then
+      if not ThemedScroll then
       begin
         if HasV then DrawBar(Wnd, DC, Info.rcWindow, V, True, Standalone and (GetFocus = Wnd));
         if HasH then DrawBar(Wnd, DC, Info.rcWindow, H, False, Standalone and (GetFocus = Wnd));
       end;
-      Result := True;
     finally
       RestoreDC(DC, Saved);
     end;
   finally
     if OwnDC then ReleaseDC(Wnd, DC);
   end;
-end;
-
-function HandleScrollFramePaint(Wnd: HWND; W: WPARAM; Border, Edit: Boolean): Boolean;
-begin
-  Result := PaintWindowEdges(Wnd, WM_NCPAINT, W, 0, False, Border, Edit, True);
-end;
-
-procedure PaintEdges(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
-  Standalone, Border: Boolean; Edit: Boolean);
-begin
-  PaintWindowEdges(Wnd, Msg, W, L, Standalone, Border, Edit, False);
 end;
 
 {$ENDIF}

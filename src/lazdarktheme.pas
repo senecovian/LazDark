@@ -206,11 +206,29 @@ begin
     teButton:
       if wsButton in NativeStyles then Name := 'DarkMode_DarkTheme::Button'
       else Name := 'DarkMode_Explorer::Button';
-    teTreeview: Name := 'DarkMode_Explorer::TreeView';
+    teTreeview:
+      if wsTreeView in NativeStyles then Name := 'DarkMode_DarkTheme::TreeView'
+      else Name := 'DarkMode_Explorer::TreeView';
+    teListView:
+      if wsListView in NativeStyles then Name := 'DarkMode_DarkTheme::ListView'
+      else Exit(0);
+    teHeader:
+      if wsHeader in NativeStyles then Name := 'DarkMode_DarkTheme::Header'
+      else Exit(0);
+    teTab:
+      if wsTab in NativeStyles then Name := 'DarkMode_DarkTheme::Tab'
+      else Exit(0);
+    teSpin:
+      if wsUpDown in NativeStyles then Name := 'DarkMode_DarkTheme::Spin'
+      else Exit(0);
     teToolBar:
       if wsToolBar in NativeStyles then Name := 'DarkMode_DarkTheme::Toolbar'
       else Exit(0);
-    teScrollBar: Name := 'DarkMode_Explorer::Scrollbar';
+    teScrollBar:
+      begin
+        Name := ScrollThemeName;
+        if Name = nil then Exit(0);
+      end;
     teStatus:
       if wsStatus in NativeStyles then Name := 'DarkMode_DarkTheme::Status'
       else Exit(0);
@@ -614,7 +632,7 @@ var
 begin
   if DarkActive and ThemesEnabled then
   begin
-    if (Details.Element = teScrollBar) and not (wsScrollBar in NativeStyles) and
+    if (Details.Element = teScrollBar) and (ScrollThemeName = nil) and
       DrawScrollBarElement(DC, Details, R, ClipRect, PaintDpi(DC)) then Exit;
     { The Lazarus menu designer draws its bar through theme services. }
     if (Details.Element = teMenu) and (Details.Part in [MENU_BARBACKGROUND, MENU_BARITEM]) then
@@ -643,6 +661,9 @@ begin
     if ((Details.Element = teSpin) and (Details.Part in [SPNP_UP..SPNP_DOWNHORZ])) or
       ((Details.Element = teHeader) and (Details.Part = HP_HEADERSORTARROW)) then
     begin
+      ThemeHandle := ElementTheme(DC, Details.Element);
+      if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC, Details.Part,
+        Details.State, R, ClipRect) = S_OK) then Exit;
       Saved := SaveDC(DC);
       if Saved = 0 then Exit;
       try
@@ -703,6 +724,9 @@ begin
       ((Details.Element = teTab) and (Details.Part in [TABP_PANE, TABP_BODY])) or
       ((Details.Element = teStatus) and (Details.Part = 0)) then
     begin
+      ThemeHandle := ElementTheme(DC, Details.Element);
+      if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC, Details.Part,
+        Details.State, R, ClipRect) = S_OK) then Exit;
       Bounds := R;
       if Assigned(ClipRect) then IntersectRect(Bounds, R, ClipRect^);
       Fill := COLOR_BTNFACE;
@@ -763,7 +787,20 @@ begin
   end;
 end;
 
+function PaintInterceptedScrollPart(DC: HDC; Part, State: Integer;
+  const Bounds: TRect; Clip: PRect): Boolean;
+var
+  Details: TThemedElementDetails;
+begin
+  Details := Default(TThemedElementDetails);
+  Details.Element := teScrollBar;
+  Details.Part := Part;
+  Details.State := State;
+  Result := DarkActive and DrawScrollBarElement(DC, Details, Bounds, Clip, PaintDpi(DC));
+end;
+
 initialization
+  ScrollPartPainter := @PaintInterceptedScrollPart;
   SelectColors(False);
   RegisterInterfaceFinalizationHandler(@ReleaseBrushes);
 {$ENDIF}

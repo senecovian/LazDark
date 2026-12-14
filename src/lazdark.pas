@@ -127,7 +127,7 @@ function PreferredStyles: TWindowStyles;
 const
   Styles: array[TNativeControl] of TWindowStyles = (
     [wsButton, wsIndicator, wsToolBar], [wsEdit, wsCombo, wsListBox], [wsHeader],
-    [wsTab], [wsStatus], [wsScrollBar], [wsUpDown]);
+    [wsTab], [wsStatus], [wsScrollBar, wsTreeView, wsListView], [wsUpDown]);
 var
   Group: TNativeControl;
 begin
@@ -267,6 +267,7 @@ procedure UpdateAppearance;
 var
   Accessible, Dark, PaletteChanged, LegacyDisabled: Boolean;
   Previous: TWindowStyles;
+  PreviousPolicy: PtrUInt;
   PreviousOptions: TDarkOptions;
   Mode: TDarkMode;
 begin
@@ -286,11 +287,13 @@ begin
       Dark := not Accessible and not LegacyDisabled and ((Mode = dmDark) or
         ((Mode = dmSystem) and SystemDark));
       Previous := NativeStyles;
+      PreviousPolicy := NativePolicyRevision;
       PreviousOptions := ActiveOptions;
       ActiveOptions := RequestedOptions;
       SelectColors(doOriginalColors in ActiveOptions);
       SetAppAppearance(Dark, (Mode = dmSystem) and not LegacyDisabled, Accessible, PreferredStyles);
       if (Dark = DarkActive) and (Previous = NativeStyles) and
+        (PreviousPolicy = NativePolicyRevision) and
         (not Dark or (PreviousOptions = ActiveOptions)) then Continue;
       PaletteChanged := (Dark <> DarkActive) or
         ((doMatchMenuBar in PreviousOptions) <> (doMatchMenuBar in ActiveOptions)) or

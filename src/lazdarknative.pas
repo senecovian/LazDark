@@ -12,10 +12,14 @@ uses Windows, CommCtrl, Graphics;
 
 type
   TWindowStyle = (wsExplorer, wsEdit, wsCombo, wsHeader, wsTab, wsProgress,
-    wsListBox, wsTooltip, wsButton, wsIndicator, wsStatus, wsScrollBar, wsUpDown, wsToolBar);
+    wsListBox, wsTooltip, wsButton, wsIndicator, wsStatus, wsScrollBar, wsUpDown,
+    wsToolBar, wsTreeView, wsListView);
   TWindowStyles = set of TWindowStyle;
+  TScrollPartPainter = function(DC: HDC; Part, State: Integer;
+    const Bounds: TRect; Clip: PRect): Boolean;
 
 var
+  ScrollPartPainter: TScrollPartPainter;
   InstallSubclass: function(Wnd: HWND; Proc: SUBCLASSPROC; ID, Data: PtrUInt): BOOL; stdcall;
   QuerySubclass: function(Wnd: HWND; Proc: SUBCLASSPROC; ID: PtrUInt;
     out Data: PtrUInt): BOOL; stdcall;
@@ -28,6 +32,10 @@ function VisualStylesActive: Boolean;
 function SystemDark: Boolean;
 function HighContrast: Boolean;
 function NativeStyles: TWindowStyles;
+function NativePopupMenus: Boolean;
+function ScrollThemeName: PWideChar;
+function ScrollBarsOwnedByTheme(Wnd: HWND): Boolean;
+function NativePolicyRevision: PtrUInt;
 procedure SetAppAppearance(Dark, FollowSystem, InContrast: Boolean; Preferred: TWindowStyles);
 procedure ConfigureFrame(Corners: DWORD; Border, Caption, Text: TColor);
 procedure SetCaptionDark(Wnd: HWND; Dark: Boolean);
@@ -40,7 +48,7 @@ implementation
 
 {$IFDEF LCLWin32}
 
-uses UxTheme, LCLProc;
+uses UxTheme, LCLProc, TmSchema;
 
 type
   TVersionNumbers = procedure(out Major, Minor, Build: DWORD); stdcall;
@@ -53,7 +61,7 @@ type
     Size: DWORD): HRESULT; stdcall;
 
 var
-  Loaded, Supported, HasModernClasses: Boolean;
+  Loaded, Supported: Boolean;
   ActiveStyles: TWindowStyles;
   BuildNumber: DWORD;
   ThemeModule, DwmModule, ControlsModule: HMODULE;
@@ -65,6 +73,40 @@ var
   FrameConfigured: Boolean;
   CornerPreference: DWORD;
   FrameColors: array[34..36] of TColor;
+  UseNativeMenus, HookActive, CustomHookActive: Boolean;
+  NativeScrollClass: PWideChar;
+  PolicyRevision: PtrUInt = 1;
+
+type
+  TThemeOpen = function(Wnd: HWND; Name: LPCWSTR): HTHEME; stdcall;
+  TThemeClose = function(Theme: HTHEME): HRESULT; stdcall;
+  TThemeBackground = function(Theme: HTHEME; DC: HDC; Part, State: Integer;
+    const Bounds: TRect; Clip: PRect): HRESULT; stdcall;
+  TDelayDescriptor = packed record
+    Attributes, NameRva, ModuleRva, IatRva, IntRva, BoundRva,
+      UnloadRva, TimeStamp: DWORD;
+  end;
+  PDelayDescriptor = ^TDelayDescriptor;
+  PThunkValue = ^PtrUInt;
+  TImportHook = record
+    Slot: PPointer;
+    Original, Replacement: Pointer;
+  end;
+  TScrollHandle = record
+    Theme: HTHEME;
+    Wnd: HWND;
+    Revision: PtrUInt;
+  end;
+
+const
+  ScrollProperty = 'LazDark.ThemeScrollBar';
+
+var
+  OriginalOpen, OriginalOpenNC: TThemeOpen;
+  OriginalClose: TThemeClose;
+  OriginalBackground: TThemeBackground;
+  OpenHook, OpenNCHook, CloseHook, BackgroundHook: TImportHook;
+  ScrollHandles: array of TScrollHandle;
 
 function ReadNumber(Root: HKEY; Path, Name: PWideChar; Default: DWORD): DWORD;
 var
@@ -146,11 +188,6 @@ begin
   DwmModule := LoadLibraryExW('dwmapi.dll', 0, System32Only);
   if DwmModule <> 0 then
     Pointer(SetAttribute) := GetProcAddress(DwmModule, 'DwmSetWindowAttribute');
-  { The expanded DarkTheme classes arrived via servicing on 24H2 and 25H2. }
-  HasModernClasses := (BuildNumber > 26200) or
-    (((BuildNumber = 26100) or (BuildNumber = 26200)) and
-    (ReadNumber(HKEY_LOCAL_MACHINE, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion',
-      'UBR', 0) >= 6899));
 end;
 
 function NativeAvailable: Boolean;
@@ -175,6 +212,278 @@ begin
   Result := ActiveStyles;
 end;
 
+function NativePopupMenus: Boolean;
+begin
+  Result := UseNativeMenus;
+end;
+
+function ScrollThemeName: PWideChar;
+begin
+  Result := NativeScrollClass;
+end;
+
+function NativePolicyRevision: PtrUInt;
+begin
+  Result := PolicyRevision;
+end;
+
+function ScrollBarsOwnedByTheme(Wnd: HWND): Boolean;
+begin
+  Result := (wsScrollBar in ActiveStyles) or
+    (HookActive and (Wnd <> 0) and
+      (GetPropW(Wnd, ScrollProperty) = PolicyRevision));
+end;
+
+function FindDelaySlot(Module: HMODULE; Name: PAnsiChar; Ordinal: Word;
+  out ImageSize: DWORD): PPointer;
+const
+  DelayDirectory = 13;
+var
+  Base, Header, Optional: PByte;
+  Offset, DirectoryOffset, DirectoryRva, DirectorySize: DWORD;
+  HeaderSize, Magic: Word;
+  Descriptor: PDelayDescriptor;
+  TableOffset, IatOffset, Entry: PtrUInt;
+  OrdinalFlag: PtrUInt;
+
+  function ValidRva(Rva, Bytes: PtrUInt): Boolean;
+  begin
+    Result := (Rva < ImageSize) and (Bytes <= ImageSize - Rva);
+  end;
+
+  function Matches(Rva: PtrUInt; Expected: PAnsiChar): Boolean;
+  var
+    Len: Integer;
+  begin
+    Len := lstrlenA(Expected);
+    Result := ValidRva(Rva, Len + 1) and
+      (PByte(Base + Rva + Len)^ = 0) and
+      (lstrcmpiA(PAnsiChar(Base + Rva), Expected) = 0);
+  end;
+
+begin
+  Result := nil;
+  ImageSize := 0;
+  if Module = 0 then Exit;
+  Base := PByte(Module);
+  if PWord(Base)^ <> $5A4D then Exit;
+  Offset := PDWORD(Base + $3C)^;
+  if (Offset < $40) or (Offset > $F00) then Exit;
+  Header := Base + Offset;
+  if PDWORD(Header)^ <> $00004550 then Exit;
+  HeaderSize := PWord(Header + 20)^;
+  Optional := Header + 24;
+  Magic := PWord(Optional)^;
+  if Magic = $10B then DirectoryOffset := 96
+  else if Magic = $20B then DirectoryOffset := 112
+  else Exit;
+  if HeaderSize < DirectoryOffset + (DelayDirectory + 1) * 8 then Exit;
+  if PDWORD(Optional + DirectoryOffset - 4)^ <= DelayDirectory then Exit;
+  ImageSize := PDWORD(Optional + 56)^;
+  if not ValidRva(Offset, 24 + HeaderSize) then Exit;
+  DirectoryRva := PDWORD(Optional + DirectoryOffset + DelayDirectory * 8)^;
+  DirectorySize := PDWORD(Optional + DirectoryOffset + DelayDirectory * 8 + 4)^;
+  if (DirectoryRva = 0) or (DirectorySize < SizeOf(TDelayDescriptor)) or
+    not ValidRva(DirectoryRva, DirectorySize) then Exit;
+  OrdinalFlag := PtrUInt(1) shl (SizeOf(PtrUInt) * 8 - 1);
+  Offset := 0;
+  while Offset <= DirectorySize - SizeOf(TDelayDescriptor) do
+  begin
+    Descriptor := PDelayDescriptor(Base + DirectoryRva + Offset);
+    if Descriptor^.NameRva = 0 then Exit;
+    if (Descriptor^.Attributes = 1) and
+      Matches(Descriptor^.NameRva, 'uxtheme.dll') then
+    begin
+      TableOffset := Descriptor^.IntRva;
+      IatOffset := Descriptor^.IatRva;
+      if (TableOffset = 0) or (IatOffset = 0) then Exit;
+      while ValidRva(TableOffset, SizeOf(PtrUInt)) and
+        ValidRva(IatOffset, SizeOf(PtrUInt)) do
+      begin
+        Entry := PThunkValue(Base + TableOffset)^;
+        if Entry = 0 then Exit;
+        if ((Name = nil) and (Entry and OrdinalFlag <> 0) and
+          (Word(Entry and $FFFF) = Ordinal)) or
+          ((Name <> nil) and (Entry and OrdinalFlag = 0) and
+          ValidRva(Entry, 2) and Matches(Entry + 2, Name)) then
+          Exit(PPointer(Base + IatOffset));
+        Inc(TableOffset, SizeOf(PtrUInt));
+        Inc(IatOffset, SizeOf(PtrUInt));
+      end;
+      Exit;
+    end;
+    Inc(Offset, SizeOf(TDelayDescriptor));
+  end;
+end;
+
+function ExchangeImport(Slot: PPointer; Expected, Replacement: Pointer): Boolean;
+var
+  Protection, Ignored: DWORD;
+begin
+  Result := False;
+  if (Slot = nil) or not VirtualProtect(Slot, SizeOf(Pointer),
+    PAGE_READWRITE, @Protection) then Exit;
+  try
+    if Slot^ <> Expected then Exit;
+    Slot^ := Replacement;
+    Result := True;
+  finally
+    VirtualProtect(Slot, SizeOf(Pointer), Protection, @Ignored);
+  end;
+end;
+
+function InstallThemeHook(var Hook: TImportHook; Name: PAnsiChar; Ordinal: Word;
+  Original, Replacement: Pointer): Boolean;
+var
+  Slot: PPointer;
+  ImageSize: DWORD;
+  Current: Pointer;
+begin
+  Result := False;
+  if (Original = nil) or (Replacement = nil) then Exit;
+  if Hook.Slot <> nil then Exit(Hook.Slot^ = Hook.Replacement);
+  Slot := FindDelaySlot(ControlsModule, Name, Ordinal, ImageSize);
+  if Slot = nil then Exit;
+  Current := Slot^;
+  if (Current = nil) or ((Current <> Original) and
+    ((PtrUInt(Current) < PtrUInt(ControlsModule)) or
+     (PtrUInt(Current) - PtrUInt(ControlsModule) >= ImageSize))) then Exit;
+  if not ExchangeImport(Slot, Current, Replacement) then Exit;
+  Hook.Slot := Slot;
+  Hook.Original := Current;
+  Hook.Replacement := Replacement;
+  Result := True;
+end;
+
+procedure RestoreThemeHook(var Hook: TImportHook);
+begin
+  if Hook.Slot <> nil then
+  begin
+    ExchangeImport(Hook.Slot, Hook.Replacement, Hook.Original);
+    Hook := Default(TImportHook);
+  end;
+end;
+
+function IsScrollClass(Name: LPCWSTR): Boolean;
+begin
+  Result := (Name <> nil) and
+    ((lstrcmpiW(Name, 'ScrollBar') = 0) or
+     (lstrcmpiW(Name, 'Explorer::ScrollBar') = 0) or
+     (lstrcmpiW(Name, 'DarkMode_Explorer::ScrollBar') = 0) or
+     (lstrcmpiW(Name, 'DarkMode_DarkTheme::ScrollBar') = 0));
+end;
+
+function ScrollHandleIndex(Theme: HTHEME): Integer;
+begin
+  for Result := High(ScrollHandles) downto 0 do
+    if ScrollHandles[Result].Theme = Theme then Exit;
+  Result := -1;
+end;
+
+procedure MarkScrollWindow(Wnd: HWND);
+begin
+  if (Wnd <> 0) and (GetWindowThreadProcessId(Wnd, nil) = MainThreadID) then
+    SetPropW(Wnd, ScrollProperty, PolicyRevision);
+end;
+
+function OpenScrollTheme(Original: TThemeOpen; Wnd: HWND; Name: LPCWSTR): HTHEME;
+var
+  Index: Integer;
+begin
+  if not HookActive or (GetCurrentThreadId <> MainThreadID) or
+    not IsScrollClass(Name) then Exit(Original(Wnd, Name));
+  if (Wnd <> 0) and (GetWindowThreadProcessId(Wnd, nil) = MainThreadID) then
+    RemovePropW(Wnd, ScrollProperty);
+  if NativeScrollClass <> nil then
+  begin
+    Result := Original(0, NativeScrollClass);
+    if Result <> 0 then
+    begin
+      MarkScrollWindow(Wnd);
+      Exit;
+    end;
+  end;
+  Result := Original(Wnd, Name);
+  if (Result = 0) or not CustomHookActive then Exit;
+  Index := ScrollHandleIndex(Result);
+  if Index < 0 then
+  begin
+    Index := Length(ScrollHandles);
+    SetLength(ScrollHandles, Index + 1);
+  end;
+  ScrollHandles[Index].Theme := Result;
+  ScrollHandles[Index].Wnd := Wnd;
+  ScrollHandles[Index].Revision := PolicyRevision;
+end;
+
+function HookOpen(Wnd: HWND; Name: LPCWSTR): HTHEME; stdcall;
+begin
+  Result := OpenScrollTheme(OriginalOpen, Wnd, Name);
+end;
+
+function HookOpenNC(Wnd: HWND; Name: LPCWSTR): HTHEME; stdcall;
+begin
+  Result := OpenScrollTheme(OriginalOpenNC, Wnd, Name);
+end;
+
+function HookClose(Theme: HTHEME): HRESULT; stdcall;
+var
+  Index: Integer;
+begin
+  Result := OriginalClose(Theme);
+  if (Result = S_OK) and (GetCurrentThreadId = MainThreadID) then
+  begin
+    Index := ScrollHandleIndex(Theme);
+    if Index >= 0 then
+    begin
+      ScrollHandles[Index] := ScrollHandles[High(ScrollHandles)];
+      SetLength(ScrollHandles, Length(ScrollHandles) - 1);
+    end;
+  end;
+end;
+
+function HookBackground(Theme: HTHEME; DC: HDC; Part, State: Integer;
+  const Bounds: TRect; Clip: PRect): HRESULT; stdcall;
+var
+  Index: Integer;
+  Wnd: HWND;
+begin
+  if HookActive and CustomHookActive and Assigned(ScrollPartPainter) and
+    (GetCurrentThreadId = MainThreadID) then
+  begin
+    Index := ScrollHandleIndex(Theme);
+    if (Index >= 0) and (ScrollHandles[Index].Revision = PolicyRevision) and
+      ScrollPartPainter(DC, Part, State, Bounds, Clip) then
+    begin
+      Wnd := ScrollHandles[Index].Wnd;
+      if Wnd = 0 then Wnd := WindowFromDC(DC);
+      MarkScrollWindow(Wnd);
+      Exit(S_OK);
+    end;
+  end;
+  Result := OriginalBackground(Theme, DC, Part, State, Bounds, Clip);
+end;
+
+procedure EnableScrollHooks;
+var
+  Opened, OpenedNC, Closed, Drawn: Boolean;
+begin
+  Pointer(OriginalOpen) := GetProcAddress(ThemeModule, 'OpenThemeData');
+  Pointer(OriginalOpenNC) := GetProcAddress(ThemeModule, PAnsiChar(49));
+  Pointer(OriginalClose) := GetProcAddress(ThemeModule, 'CloseThemeData');
+  Pointer(OriginalBackground) := GetProcAddress(ThemeModule, 'DrawThemeBackground');
+  Closed := InstallThemeHook(CloseHook, 'CloseThemeData', 0,
+    Pointer(OriginalClose), @HookClose);
+  Drawn := InstallThemeHook(BackgroundHook, 'DrawThemeBackground', 0,
+    Pointer(OriginalBackground), @HookBackground);
+  CustomHookActive := Closed and Drawn and Assigned(ScrollPartPainter);
+  Opened := InstallThemeHook(OpenHook, 'OpenThemeData', 0,
+    Pointer(OriginalOpen), @HookOpen);
+  OpenedNC := InstallThemeHook(OpenNCHook, nil, 49,
+    Pointer(OriginalOpenNC), @HookOpenNC);
+  HookActive := Opened or OpenedNC;
+end;
+
 function HasLightText(Name: PWideChar; Part: Integer): Boolean;
 const
   TMT_TEXTCOLOR = 3803;
@@ -195,36 +504,144 @@ begin
   end;
 end;
 
+function HasDarkBackground(Name: PWideChar; Part, State: Integer): Boolean;
+var
+  Theme: HTHEME;
+  ScreenDC, DC: HDC;
+  Bitmap: HBITMAP;
+  Previous: HGDIOBJ;
+  Color: COLORREF;
+  R: TRect;
+begin
+  Result := False;
+  if not (Assigned(OpenThemeData) and Assigned(CloseThemeData) and
+    Assigned(DrawThemeBackground)) then Exit;
+  Theme := OpenThemeData(0, Name);
+  if Theme = 0 then Exit;
+  try
+    ScreenDC := GetDC(0);
+    if ScreenDC = 0 then Exit;
+    try
+      DC := CreateCompatibleDC(ScreenDC);
+      if DC = 0 then Exit;
+      try
+        Bitmap := CreateCompatibleBitmap(ScreenDC, 48, 48);
+        if Bitmap = 0 then Exit;
+        try
+          Previous := Windows.SelectObject(DC, Bitmap);
+          if Previous = 0 then Exit;
+          try
+            R.Left := 0;
+            R.Top := 0;
+            R.Right := 48;
+            R.Bottom := 48;
+            PatBlt(DC, 0, 0, 48, 48, WHITENESS);
+            if DrawThemeBackground(Theme, DC, Part, State, R, nil) <> S_OK then Exit;
+            Color := GetPixel(DC, 24, 24);
+            Result := (Color <> DWORD($FFFFFFFF)) and (GetRValue(Color) < 128) and
+              (GetGValue(Color) < 128) and (GetBValue(Color) < 128);
+          finally
+            Windows.SelectObject(DC, Previous);
+          end;
+        finally
+          Windows.DeleteObject(Bitmap);
+        end;
+      finally
+        DeleteDC(DC);
+      end;
+    finally
+      ReleaseDC(0, ScreenDC);
+    end;
+  finally
+    CloseThemeData(Theme);
+  end;
+end;
+
 procedure SetAppAppearance(Dark, FollowSystem, InContrast: Boolean; Preferred: TWindowStyles);
 const
   AllowDark = 1;
   ForceDark = 2;
   ForceLight = 3;
+  ModernScroll: PWideChar = 'DarkMode_DarkTheme::ScrollBar';
+  LegacyScroll: PWideChar = 'DarkMode_Explorer::ScrollBar';
+  ExplorerScroll: PWideChar = 'Explorer::ScrollBar';
+var
+  PreviousMenus, PreviousHook, PreviousCustom, SystemIsDark: Boolean;
+  PreviousScroll: PWideChar;
 begin
   if not NativeAvailable then Exit;
+  PreviousMenus := UseNativeMenus;
+  PreviousHook := HookActive;
+  PreviousCustom := CustomHookActive;
+  PreviousScroll := NativeScrollClass;
+  SystemIsDark := SystemDark;
   if Assigned(PreferApp) then
   begin
     if InContrast then PreferApp(0)
-    else if FollowSystem then PreferApp(AllowDark)
+    else if FollowSystem or (Dark and SystemIsDark) then PreferApp(AllowDark)
     else if Dark then PreferApp(ForceDark)
     else PreferApp(ForceLight);
   end
   else AllowApp(Dark);
   if Assigned(RefreshPolicy) then RefreshPolicy();
   if Assigned(FlushMenus) then FlushMenus();
-  { An unknown sub-app name can silently fall back to the light class. }
+
   ActiveStyles := [];
-  if not Dark or not HasModernClasses or (Preferred = []) then Exit;
-  if HasLightText('DarkMode_DarkTheme::Button', 2) then
-    ActiveStyles := Preferred - [wsTab, wsStatus, wsToolBar, wsUpDown];
-  if (wsUpDown in Preferred) and HasLightText('DarkMode_DarkTheme::Spin', 1) then
-    Include(ActiveStyles, wsUpDown);
-  if (wsToolBar in Preferred) and HasLightText('DarkMode_DarkTheme::Toolbar', 1) then
-    Include(ActiveStyles, wsToolBar);
-  if (wsTab in Preferred) and HasLightText('DarkMode_DarkTheme::Tab', 1) then
-    Include(ActiveStyles, wsTab);
-  if (wsStatus in Preferred) and HasLightText('DarkMode_DarkTheme::Status', 1) then
-    Include(ActiveStyles, wsStatus);
+  NativeScrollClass := nil;
+  UseNativeMenus := False;
+  HookActive := False;
+  CustomHookActive := False;
+  if Dark then
+  begin
+    if BuildNumber >= 22000 then
+    begin
+      UseNativeMenus := SystemIsDark and
+        (HasDarkBackground('DarkMode::Menu', MENU_POPUPBACKGROUND, 0) or
+         HasDarkBackground('DarkMode::Menu', MENU_POPUPBACKGROUND, 1));
+      if HasLightText('DarkMode_DarkTheme::Button', BP_PUSHBUTTON) then
+        ActiveStyles := ActiveStyles + (Preferred * [wsButton, wsIndicator]);
+      if (wsEdit in Preferred) and HasLightText('DarkMode_DarkTheme::Edit', EP_EDITTEXT) then
+        Include(ActiveStyles, wsEdit);
+      if (wsCombo in Preferred) and HasDarkBackground('DarkMode_DarkTheme::ComboBox', CP_READONLY, 1) then
+        Include(ActiveStyles, wsCombo);
+      if (wsListBox in Preferred) and HasDarkBackground('DarkMode_DarkTheme::ListBox', LBCP_ITEM, 1) then
+        Include(ActiveStyles, wsListBox);
+      if (wsHeader in Preferred) and HasLightText('DarkMode_DarkTheme::Header', HP_HEADERITEM) then
+        Include(ActiveStyles, wsHeader);
+      if (wsTreeView in Preferred) and HasLightText('DarkMode_DarkTheme::TreeView', TVP_TREEITEM) then
+        Include(ActiveStyles, wsTreeView);
+      if (wsListView in Preferred) and HasLightText('DarkMode_DarkTheme::ListView', LVP_LISTITEM) then
+        Include(ActiveStyles, wsListView);
+      if (wsUpDown in Preferred) and HasDarkBackground('DarkMode_DarkTheme::Spin', SPNP_UP, 1) then
+        Include(ActiveStyles, wsUpDown);
+      if (wsToolBar in Preferred) and HasLightText('DarkMode_DarkTheme::Toolbar', TP_BUTTON) then
+        Include(ActiveStyles, wsToolBar);
+      if (wsTab in Preferred) and HasLightText('DarkMode_DarkTheme::Tab', TABP_TABITEM) then
+        Include(ActiveStyles, wsTab);
+      if (wsStatus in Preferred) and HasDarkBackground('DarkMode_DarkTheme::Status', SP_PANE, 1) then
+        Include(ActiveStyles, wsStatus);
+    end;
+    if wsScrollBar in Preferred then
+    begin
+      if (BuildNumber >= 22000) and HasDarkBackground(ModernScroll, SBP_LOWERTRACKVERT, 1) then
+      begin
+        NativeScrollClass := ModernScroll;
+        Include(ActiveStyles, wsScrollBar);
+      end
+      else if HasDarkBackground(LegacyScroll, SBP_LOWERTRACKVERT, 1) then
+        NativeScrollClass := LegacyScroll
+      else if HasDarkBackground(ExplorerScroll, SBP_LOWERTRACKVERT, 1) then
+        NativeScrollClass := ExplorerScroll;
+    end;
+    if not (wsScrollBar in ActiveStyles) then EnableScrollHooks;
+  end;
+  if (PreviousMenus <> UseNativeMenus) or (PreviousHook <> HookActive) or
+    (PreviousCustom <> CustomHookActive) or (PreviousScroll <> NativeScrollClass) then
+  begin
+    Inc(PolicyRevision);
+    if PolicyRevision = 0 then Inc(PolicyRevision);
+    ScrollHandles := nil;
+  end;
 end;
 
 procedure ConfigureFrame(Corners: DWORD; Border, Caption, Text: TColor);
@@ -278,6 +695,7 @@ var
 begin
   if not Supported or (Wnd = 0) or
     (GetWindowThreadProcessId(Wnd, nil) <> GetCurrentThreadId) then Exit;
+  RemovePropW(Wnd, ScrollProperty);
   AllowWindow(Wnd, Dark);
   Name := nil;
   if Dark then
@@ -304,6 +722,14 @@ end;
 
 procedure ReleaseSupport;
 begin
+  HookActive := False;
+  CustomHookActive := False;
+  UseNativeMenus := False;
+  RestoreThemeHook(OpenHook);
+  RestoreThemeHook(OpenNCHook);
+  RestoreThemeHook(BackgroundHook);
+  RestoreThemeHook(CloseHook);
+  ScrollHandles := nil;
   if DwmModule <> 0 then FreeLibrary(DwmModule);
   if ThemeModule <> 0 then FreeLibrary(ThemeModule);
   if ControlsModule <> 0 then FreeLibrary(ControlsModule);

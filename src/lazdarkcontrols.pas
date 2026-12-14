@@ -59,7 +59,8 @@ begin
     PaintMenuItem(Wnd, nil, L) then Exit(1);
   Result := NextSubclass(Wnd, Msg, W, L);
   if (Msg = WM_INITMENUPOPUP) or (Msg = WM_UNINITMENUPOPUP) then
-    UpdatePopupBackground(Msg, HMENU(W), L);
+    UpdatePopupBackground(Msg, HMENU(W), L)
+  else if Msg = WM_EXITMENULOOP then RestoreNativePopups;
   if Assigned(AppearanceChanged) and
     ((Msg = WM_SETTINGCHANGE) or (Msg = WM_THEMECHANGED) or
      (Msg = WM_SYSCOLORCHANGE)) then AppearanceChanged();
@@ -78,6 +79,7 @@ end;
 procedure StopObserving;
 begin
   WatchPopups(False);
+  RestoreNativePopups;
   if AppWindow <> 0 then UninstallSubclass(AppWindow, @ApplicationProc, ApplicationID);
   AppWindow := 0;
   AppearanceChanged := nil;
@@ -231,11 +233,11 @@ begin
     end;
   end
   else if Control is TCustomListBox then StyleWindow(Wnd, wsListBox, DarkActive)
-  else if Control is TCustomTreeView then StyleWindow(Wnd, wsExplorer, DarkActive)
+  else if Control is TCustomTreeView then StyleWindow(Wnd, wsTreeView, DarkActive)
   else if Control is TCustomListView then
   begin
+    StyleWindow(Wnd, wsListView, DarkActive);
     ListColors(Wnd, Control);
-    StyleWindow(Wnd, wsExplorer, DarkActive);
     StyleWindow(SendMessage(Wnd, LVM_GETHEADER, 0, 0), wsHeader, DarkActive);
     StyleWindow(SendMessage(Wnd, LVM_GETTOOLTIPS, 0, 0), wsTooltip, DarkActive);
   end
@@ -262,8 +264,10 @@ begin
       DrawBitBtnImage(TCustomBitBtn(Control), TCustomBitBtn(Control).Caption);
   end
   else if Control is TStatusBar then StyleWindow(Wnd, wsStatus, DarkActive)
-  else if (Control is TCustomScrollBar) or (Control is TScrollingWinControl)
-    or (Control is TCustomTrackBar) or (Control is TToolBar) or (Control is TCustomGrid) then
+  else if Control is TCustomScrollBar then StyleWindow(Wnd, wsScrollBar, DarkActive)
+  else if Control is TToolBar then StyleWindow(Wnd, wsToolBar, DarkActive)
+  else if (Control is TScrollingWinControl)
+    or (Control is TCustomTrackBar) or (Control is TCustomGrid) then
     StyleWindow(Wnd, wsExplorer, DarkActive)
   else if Control is TCustomControl then
   begin
@@ -403,11 +407,7 @@ begin
         not (Child is TToolBar) then StyleCustomScrollBars(Wnd);
       Border := Border or CustomView;
       Scrolling := Border or (Child is TCustomMemo);
-      if (Msg = WM_NCPAINT) and ((Child is TCustomListBox) or
-        (Child is TCustomTreeView) or (Child is TCustomListView) or
-        (Child is TCustomMemo) or (Child is TCustomEdit)) and
-        HandleScrollFramePaint(Wnd, W, Border, Edit) then Exit(0);
-      if Scrolling and not (wsScrollBar in NativeStyles) and
+      if Scrolling and not ScrollBarsOwnedByTheme(Wnd) and
         (Msg = WM_NCMOUSEMOVE) and ((W = HTVSCROLL) or (W = HTHSCROLL)) then
       begin
         Track := Default(Windows.TTrackMouseEvent);
@@ -432,7 +432,8 @@ begin
   end
   else Result := NextSubclass(Wnd, Msg, W, L);
   if (Msg = WM_INITMENUPOPUP) or (Msg = WM_UNINITMENUPOPUP) then
-    UpdatePopupBackground(Msg, HMENU(W), L);
+    UpdatePopupBackground(Msg, HMENU(W), L)
+  else if Msg = WM_EXITMENULOOP then RestoreNativePopups;
   if not DarkActive then Exit;
   if Msg = WM_NOTIFY then FixListText(PNMHdr(L), Result);
   if TealInspectorText and ((Msg = WM_CTLCOLOREDIT) or (Msg = WM_CTLCOLORSTATIC)) and

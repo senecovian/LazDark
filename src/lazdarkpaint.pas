@@ -620,7 +620,8 @@ begin
     WM_PAINT, WM_PRINTCLIENT:
       if ((Control is TCustomTabControl) and (not (wsTab in NativeStyles) or
         (TCustomTabControl(Control).TabPosition in [tpLeft, tpRight]))) or
-        (Control is TStatusBar) then
+        ((Control is TStatusBar) and (not (wsStatus in NativeStyles) or
+          (doNoStatusBarFill in GetVisualOptions))) then
       begin
         Value := 0;
         Result := PaintCommonControl(Wnd, Control, Msg, W);
