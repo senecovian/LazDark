@@ -21,21 +21,20 @@ Keep the source folder where Lazarus can find it. For applications, enable **Com
 ### Install the IDE package
 
 1. In **Package > Open Package File (.lpk)**, open [lazdarkruntime.lpk](lazdarkruntime.lpk) and click **Compile**.
-2. Open and compile [virtualtrees/lazdarkvirtualtrees.lpk](virtualtrees/lazdarkvirtualtrees.lpk).
-3. Open [design/lazdarkdsgn.lpk](design/lazdarkdsgn.lpk) and choose **Use > Install**. Let Lazarus rebuild and restart.
-4. Open **Tools > Options > Environment > LazDark**. Use **Appearance** for the mode and visual options, **Rendering** for renderer preferences, and **IDE** for designer and editor settings.
+2. Open [design/lazdarkdsgn.lpk](design/lazdarkdsgn.lpk) and choose **Use > Install**. Let Lazarus rebuild and restart.
+3. Open **Tools > Options > Environment > LazDark**. Choose **System**, **Light** or **Dark** and click **Apply**.
 
 Use **Tools > LazDark** to switch modes or open **LazDark options...**. To reset the IDE settings, close Lazarus and rename `lazdark.ini` in its configuration directory.
 
-Tooltips describe each rendering and visual option.
+To remove the gray line under the main menu, check **Hide line below the menu bar**.
+
+![LazDark settings in Lazarus](docs/lazdark-options.png)
 
 ### Add dark mode to an application
 
 With the IDE package installed, drop one **TLazDark** from the **LazDark** palette onto the main form or the first auto-created data module. Accept the **LazDarkRuntime** dependency if prompted. Keep `Interfaces` first in the program's LCL units.
 
-Set **Mode**, **Renderer** and **VisualOptions** in the Object Inspector. These settings apply to the whole application, independently of the IDE. Use one component per application.
-
-`ActiveDark` reports the effective mode, `Supported` checks platform support, and `OnAppearanceChanged` fires on effective theme changes. Set `AutoApply` to `False` and call `Apply` manually, or use `BeginUpdate` / `EndUpdate` to batch changes.
+Set **Mode**, **Renderer** and **VisualOptions** in the Object Inspector. These settings apply to the whole application. The IDE has its own settings.
 
 ### Use LazDark in your application (without rebuilding the IDE)
 
@@ -83,34 +82,15 @@ Choose a renderer in the IDE settings, on `TLazDark`, or with the second argumen
 
 | Renderer | Pascal argument | Behavior |
 | --- | --- | --- |
-| Default | `DefaultIndependentControls` | Native where available, except spin buttons. |
-| Native | `IndependentNativeControls` | Requests native styles for all supported families. |
-| Win32 | `PreferWin32` | Uses legacy styles and custom drawing. |
-| Custom | A `TNativeControls` set | Select individual native control families. |
+| Default | `DefaultNativeControls` | Uses Windows styles where available and draws spin arrows and accented tabs itself. |
+| Native | `PreferNative` | Requests native dark styles for every supported control. |
+| Win32 | `PreferWin32` | Uses older Windows styles and custom drawing. |
 
-Set **Renderer** to **Custom** in the IDE or `drCustom` on the component. For example, prefer native controls except checkboxes and scrollbars:
+For individual controls, set **Renderer** to **drCustom** and edit **NativeControls**. In Pascal, pass a set. This example requests native styles for everything except tabs and input fields.
 
 ```pascal
-LazDark.Initialize(dmSystem, IndependentNativeControls - [ncCheckBoxes, ncScrollBarsOnly]);
+LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 ```
-
-Visual options can override native drawing. Native styles fall back when unavailable. The legacy grouped constants and enum values remain supported; see [native controls](PARITY.md#native-controls).
-
-### Rendering preferences
-
-All three are enabled by default and independent of the renderer profile.
-
-| Component property | Effect |
-| --- | --- |
-| `PreferNativePopupMenus` | Uses native dark rendering for eligible Lazarus popup menus. |
-| `PreferNativeDialogs` | Leaves supported already-dark Windows dialogs alone. |
-| `UseExplorerTreeGlyphs` | Prefers Explorer expansion arrows in supported theme drawing on Windows 11. |
-
-Windows-owned menus and modern file dialogs remain Windows-managed.
-
-### VirtualTreeView
-
-The IDE includes VirtualTreeView glyph support. For an application, add the optional [LazDarkVirtualTrees](virtualtrees/lazdarkvirtualtrees.lpk) package, use `LazDarkVirtualTreeSupport`, and call `EnableVirtualTreeSupport` on the main thread after `Application.Initialize` and before creating forms. LazDarkRuntime alone does not require VirtualTreeView.
 
 ## Windows 10 compatibility
 
@@ -120,7 +100,7 @@ Windows 10 dark mode compatibility is enabled by default. To use the standard li
 LazDark.Initialize(dmSystem, DefaultNativeControls, WindowsOptions, False);
 ```
 
-In the IDE, clear **Enable Windows 10 dark mode** on the Rendering page. This setting does not affect Windows 11.
+In the IDE, clear **Enable Windows 10 dark mode compatibility** in LazDark options. This setting does not affect Windows 11.
 
 ## Visual options
 
@@ -135,8 +115,7 @@ In the IDE, clear **Enable Windows 10 dark mode** on the Rendering page. This se
 | `doOriginalColors` | Uses the original LazDark palette. |
 | `doHideMenuDivider` | Hides the gray line below the menu bar. |
 | `doMatchMenuBar` | Gives the main menu bar the status bar color (`#2C2C2C`). Popup menus keep their usual color. |
-| `doNoStatusBarFill` | Shows the parent background behind the status bar text and resize grip. |
-| `doBoldCheckBoxMark` | Uses a thicker checkmark where supported. |
+| `doNoStatusBarFill` | Shows the parent background behind the status bar text and resize grip. The menu bar color stays independent. |
 
 To hide the tab line in the IDE, clear **Accent the selected tab** under **Controls**. In an application, clear **VisualOptions > doTabAccent** or call
 

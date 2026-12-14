@@ -112,7 +112,7 @@ begin
     if ButtonType in [BS_CHECKBOX..BS_GROUPBOX, BS_AUTORADIOBUTTON] then
     begin
       StyleIndicator(Wnd, StyleEnabled(TDialogKind(Param)));
-      Style := IndicatorWindowStyle(Wnd);
+      Style := wsIndicator;
     end
     else Style := wsButton;
   end
@@ -143,7 +143,7 @@ var
   Ink: COLORREF;
 begin
   Result := False;
-  if not NativeSystemDark or not (dfNativeDialogs in GetDarkFeatures) then Exit;
+  if not NativeSystemDark then Exit;
   DC := GetDC(Wnd);
   if DC = 0 then Exit;
   try

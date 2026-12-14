@@ -252,7 +252,7 @@ begin
   else if IsIndicator(Control) then
   begin
     StyleIndicator(Wnd, DarkActive);
-    StyleWindow(Wnd, IndicatorWindowStyle(Wnd), DarkActive);
+    StyleWindow(Wnd, wsIndicator, DarkActive);
   end
   else if Control is TButtonControl then
   begin
@@ -446,10 +446,11 @@ begin
   end;
   if ((Msg = WM_NCPAINT) or (Msg = WM_NCACTIVATE) or (Msg = WM_PRINT)) and
     (GetMenu(Wnd) <> 0) then PaintMenuDivider(Wnd, Msg, W, L);
-  if (Msg = WM_CTLCOLORBTN) or (Msg = WM_CTLCOLORSTATIC) then
+  if ((Msg = WM_CTLCOLORBTN) or (Msg = WM_CTLCOLORSTATIC))
+    and not (wsIndicator in NativeStyles) then
   begin
     Child := FindControl(HWND(L));
-    if IsIndicator(Child) and not (IndicatorWindowStyle(HWND(L)) in NativeStyles) then
+    if IsIndicator(Child) then
     begin
       if Child is TCustomGroupBox then
       begin

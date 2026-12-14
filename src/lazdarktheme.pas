@@ -29,10 +29,9 @@ type
   private
     FHandles: array[TThemedElement] of THandle;
     FTreeGlyphTheme: THandle;
-    FButtonThemes: array[Boolean] of THandle;
     FDpi: UINT;
     procedure ClearHandles;
-    function ElementTheme(DC: HDC; Element: TThemedElement; Part: Integer = 0): THandle;
+    function ElementTheme(DC: HDC; Element: TThemedElement): THandle;
     function TreeGlyphTheme(DC: HDC): THandle;
   protected
     procedure UnloadThemeData; override;
@@ -207,14 +206,7 @@ end;
 procedure TDarkThemeServices.ClearHandles;
 var
   Element: TThemedElement;
-  Native: Boolean;
 begin
-  for Native := False to True do
-    if FButtonThemes[Native] <> 0 then
-    begin
-      CloseThemeData(FButtonThemes[Native]);
-      FButtonThemes[Native] := 0;
-    end;
   if FTreeGlyphTheme <> 0 then
   begin
     CloseThemeData(FTreeGlyphTheme);
@@ -243,41 +235,18 @@ begin
   else Result := GetDeviceCaps(DC, LOGPIXELSX);
 end;
 
-function TDarkThemeServices.ElementTheme(DC: HDC; Element: TThemedElement;
-  Part: Integer): THandle;
+function TDarkThemeServices.ElementTheme(DC: HDC; Element: TThemedElement): THandle;
 var
   Name: PWideChar;
   Dpi: UINT;
-  Native: Boolean;
-  Style: TWindowStyle;
 begin
-  if Element = teButton then
-  begin
-    case Part of
-      BP_CHECKBOX: Style := wsIndicator;
-      BP_RADIOBUTTON: Style := wsRadio;
-      BP_GROUPBOX: Style := wsGroupBox;
-      else Style := wsButton;
-    end;
-    Native := Style in NativeStyles;
-    Dpi := PaintDpi(DC);
-    if FDpi <> Dpi then
-    begin
-      ClearHandles;
-      FDpi := Dpi;
-    end;
-    if FButtonThemes[Native] = 0 then
-    begin
-      if Native then Name := 'DarkMode_DarkTheme::Button'
-      else Name := 'DarkMode_Explorer::Button';
-      FButtonThemes[Native] := Win32Int.OpenThemeDataForDpi(0, Name, Dpi);
-    end;
-    Exit(FButtonThemes[Native]);
-  end;
   case Element of
     teEdit:
       if wsEdit in NativeStyles then Name := 'DarkMode_DarkTheme::Edit'
       else Name := 'DarkMode_CFD::Edit';
+    teButton:
+      if wsButton in NativeStyles then Name := 'DarkMode_DarkTheme::Button'
+      else Name := 'DarkMode_Explorer::Button';
     teTreeview:
       if wsTreeView in NativeStyles then Name := 'DarkMode_DarkTheme::TreeView'
       else Name := 'DarkMode_Explorer::TreeView';
@@ -954,7 +923,7 @@ begin
       (Details.Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
       (Details.State in [GLPS_CLOSED, GLPS_OPENED]) then
     begin
-      if not IsWindows10 and (dfExplorerTreeGlyphs in GetDarkFeatures) then
+      if not IsWindows10 then
       begin
         ThemeHandle := TreeGlyphTheme(DC);
         if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC,
@@ -1071,7 +1040,7 @@ begin
         Windows.FrameRect(DC, Bounds, DarkBrush(COLOR_BTNSHADOW));
       Exit;
     end;
-    ThemeHandle := ElementTheme(DC, Details.Element, Details.Part);
+    ThemeHandle := ElementTheme(DC, Details.Element);
     if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC, Details.Part,
       Details.State, R, ClipRect) = S_OK) then
     begin

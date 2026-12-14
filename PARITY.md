@@ -4,7 +4,7 @@
 
 ## Runtime settings
 
-Call `LazDark.Initialize(Mode, NativeControls, VisualOptions, Windows10Compatibility, Features)` before `Application.Initialize`. Defaults: `dmSystem`, `DefaultNativeControls`, `WindowsOptions`, `True`, `DefaultDarkFeatures`. The fourth argument disables dark mode on Windows 10 when false.
+Call `LazDark.Initialize(Mode, NativeControls, VisualOptions, Windows10Compatibility)` before `Application.Initialize`. The defaults are `dmSystem`, `DefaultNativeControls`, `WindowsOptions` and `True`. Set the last argument to `False` to disable dark mode on Windows 10. It has no effect on Windows 11.
 
 | Call | Purpose |
 | --- | --- |
@@ -13,48 +13,20 @@ Call `LazDark.Initialize(Mode, NativeControls, VisualOptions, Windows10Compatibi
 | `IsDark` | Check whether the dark palette is active. |
 | `IsSupported` | Check whether Windows provides the required APIs and styles. |
 | `GetVisualOptions`, `SetVisualOptions` | Read or replace the [visual options](README.md#visual-options). |
-| `GetDarkFeatures`, `SetDarkFeatures` | Read or replace the native menu, dialog and Explorer glyph preferences. |
-| `AddAppearanceListener`, `RemoveAppearanceListener` | Subscribe/unsubscribe a `TNotifyEvent` on the LCL main thread. |
 | `SetDarkFrame(dcRound)` | Set Windows 11 window corners. Other values are `dcSystem`, `dcSquare` and `dcRoundSmall`. |
 
 `SetDarkFrame` also accepts border, caption and title text colors, in that order. On the component, use `Corners`, `BorderColor`, `CaptionColor` and `TitleTextColor`. Leave colors at `clDefault` to use Windows defaults.
 
-[TLazDark](src/lazdarkcomponent.pas) applies streamed settings on load unless `AutoApply=False`. Call `Apply` after creating it in code. Freeing it removes its event listener but leaves the current appearance in place.
-
-```pascal
-LazDark1.BeginUpdate;
-try
-  LazDark1.Mode := dmDark;
-  LazDark1.Renderer := drCustom;
-  LazDark1.NativeControls := IndependentNativeControls - [ncCheckBoxes];
-finally
-  LazDark1.EndUpdate;
-end;
-```
-
-Nested updates apply at the outermost `EndUpdate` when `AutoApply=True`; otherwise call `Apply`. `OnAppearanceChanged` notifies after effective theme, palette or renderer-policy changes, including Windows theme changes. It may fire during loading. Frame-only and Inspector text-only changes do not trigger it. `ActiveDark` and `Supported` are read-only runtime properties.
-
-`TDarkFeatures` contains `dfNativePopupMenus`, `dfNativeDialogs`, and `dfExplorerTreeGlyphs`. Dialog preferences apply to newly opened supported dialogs; native Windows-owned controls can still draw their own parts.
+[TLazDark](src/lazdarkcomponent.pas) applies form settings when loading finishes. If you create the component in code, call `Apply` to activate its defaults. Freeing it leaves the current settings in place. The component adds no window, timer or idle callback.
 
 ## Native controls
 
-`NativeControls` accepts these independent families:
-
-| Controls | Options |
-| --- | --- |
-| Buttons | `ncPushButtons`, `ncCheckBoxes`, `ncRadioButtons`, `ncGroupBoxes` |
-| Inputs | `ncEditFields`, `ncComboBoxes`, `ncListBoxes`, `ncSpinButtons` |
-| Views | `ncTreeViews`, `ncListViews`, `ncHeaders`, `ncScrollBarsOnly` |
-| Bars and tabs | `ncToolBars`, `ncStatusBar`, `ncTabs` |
-
-`ncButtons`, `ncInputs` and `ncScrollBars` retain their original grouped behavior for existing projects. `ExpandNativeControls` converts them to independent families. Clear legacy groups before editing their individual members in the Object Inspector. `PreferNative` and `DefaultNativeControls` remain legacy grouped presets; use `IndependentNativeControls` or `DefaultIndependentControls` for new custom sets. Windows handles input and scrolling in all modes.
+`NativeControls` accepts any combination of `ncButtons`, `ncInputs`, `ncHeaders`, `ncTabs`, `ncStatusBar`, `ncScrollBars` and `ncSpinButtons`. Windows handles input and scrolling in all modes.
 
 - [Theme services](src/lazdarktheme.pas) fall back to Win32 drawing when a native dark style is unavailable. Accents and rounded toolbar highlights override native drawing for those parts.
 - [Tabs](src/lazdarkpaint.pas) use custom drawing for vertical labels and the selected tab line. Disable the line to allow native horizontal tabs.
 - [Trees, lists and grids](src/lazdarkcontrols.pas) regain their original colors when dark mode ends, unless the application changed them. LazDark cannot distinguish a color set explicitly to the temporary dark value.
-- [Menus](src/lazdarkmenus.pas) use native dark popup rendering where eligible and preserve application draw handlers. The fallback draws standard items, separators, checks and arrows.
-- [Scrollbars](src/lazdarknative.pas) use native dark themes where available, with UxTheme interception and a custom fallback.
-- [Indicators](src/lazdarkpaint.pas) use cached glyphs and buffered painting on Windows 10.
+- [Menus](src/lazdarkmenus.pas) keep standard keyboard navigation and application draw handlers. LazDark draws standard items, separators, checks and submenu arrows.
 - [Dialogs](src/lazdarkdialogpaint.pas) keep native icons, callbacks and return values. Task dialogs fall back to Windows drawing if LazDark cannot read the labels or theme. Windows handles the appearance of modern file and folder dialogs.
 
 ## Limitations
@@ -97,6 +69,6 @@ lazbuild --ws=win32 tests\runtimecheck.lpi
 
 ## Tested configurations
 
-The earlier 0.1.0 development build passed both standard checks on Windows 11 build 26300 with Lazarus 5.0RC1 and FPC 3.2.2, targeting i386-win32 and x86_64-win64. Earlier builds also ran on Lazarus 4.0. The current rendering and settings changes have not been retested.
+The 0.1.0 development build passed both standard checks on Windows 11 build 26300 with Lazarus 5.0RC1 and FPC 3.2.2, targeting i386-win32 and x86_64-win64. Earlier builds also ran on Lazarus 4.0.
 
 Windows 10, older Windows 11 builds, physical mixed-DPI displays, live high contrast changes, screen readers and full keyboard and right-to-left navigation still need testing.
