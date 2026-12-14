@@ -247,7 +247,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 5
     AutoSize = True
-    Caption = 'Use a light form editor'
+    Caption = 'Use a light form editor (Experimental)'
     OnChange = SelectionChanged
     TabOrder = 15
   end

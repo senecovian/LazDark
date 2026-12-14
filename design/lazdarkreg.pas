@@ -495,7 +495,7 @@ begin
     RendererCommands[R] := Choice(Renderers, 'LazDarkRenderer' + RendererNames[R],
       RendererNames[R]);
   LightFormCommand := RegisterIDEMenuCommand(Root, 'LazDarkLightFormEditor',
-    'Light form editor', nil, @ToggleLightFormEditor);
+    'Light form editor (Experimental)', nil, @ToggleLightFormEditor);
   RegisterIDEMenuCommand(Root, 'LazDarkEditorColors', 'Editor colors...', nil, @EditorColors);
   RegisterIDEMenuCommand(Root, 'LazDarkOptions', 'LazDark options...', nil, @OpenLazDarkOptions);
   try
