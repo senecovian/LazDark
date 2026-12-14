@@ -1,8 +1,8 @@
 # LazDark
 
-Native-first dark mode for the Lazarus IDE and LCL applications on Windows.
+Native first dark mode for the Lazarus IDE and LCL applications on Windows.
 
-LazDark brings the look of Windows 11 to traditional Win32 applications. It uses Windows' own dark visual styles wherever possible and draws the parts that Windows does not provide. You can give an existing Lazarus application a dark mode without redesigning your forms or replacing your controls.
+LazDark brings the look of Windows 11 to traditional Win32 applications. It uses Windows own dark visual styles wherever possible and draws the parts that Windows does not provide. You can give an existing Lazarus application a dark mode without redesigning your forms or replacing your controls.
 
 ![The showcase running on Windows 11](docs/showcase.png)
 
@@ -22,8 +22,6 @@ The IDE package brings dark mode to the Object Inspector, component palette, for
 ![Lazarus IDE with the LazDark editor scheme](docs/editor.png)
 
 Prefer designing light forms? The experimental **Light form editor** option keeps the form editor light while the rest of the IDE stays dark. The IDE and your applications have independent appearance settings.
-
-![Form editor in Lazarus](docs/editor-form.png)
 
 ## Getting started
 
@@ -129,7 +127,7 @@ lazbuild --ws=win32 examples\showcase\showcase.lpi
 - [Rendering and compatibility](PARITY.md) - supported configurations, limitations and regression tests.
 - [Changelog](CHANGELOG.md) - version history.
 
-LazDark is under active development. Custom-painted controls, third-party IDE panes and some Windows visual styles may still need additional work.
+LazDark is under active development. Custom painted controls, third-party IDE panes and some Windows visual styles may still need additional work.
 
 ## Acknowledgments
 
