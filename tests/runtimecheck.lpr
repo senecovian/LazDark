@@ -372,6 +372,66 @@ begin
   MainWindow.Pages.ActivePage := MainWindow.Overview;
 end;
 
+procedure CheckListBoxScrollBars;
+var
+  Image: TBitmap;
+  OriginalCount, I: Integer;
+
+  procedure CheckScrollTrack(Wnd: HWND);
+  var
+    Info: TWindowInfo;
+    X, Y, FirstY, LastY, LightPixels: Integer;
+    Color: COLORREF;
+  begin
+    Info := Default(TWindowInfo);
+    Info.cbSize := SizeOf(Info);
+    Check(GetWindowInfo(Wnd, @Info), 'Cannot read list box bounds');
+    Check(Info.dwStyle and WS_VSCROLL <> 0, 'List box has no vertical scrollbar');
+    Check(not ScrollBarsOwnedByTheme(Wnd), 'List box scrollbar fallback was skipped');
+    Image.SetSize(Info.rcWindow.Width, Info.rcWindow.Height);
+    X := (Info.rcClient.Right + Info.rcWindow.Right) div 2 - Info.rcWindow.Left;
+    FirstY := Info.rcClient.Top - Info.rcWindow.Top;
+    LastY := Info.rcClient.Bottom - Info.rcWindow.Top - 1;
+    PatBlt(Image.Canvas.Handle, 0, 0, Image.Width, Image.Height, WHITENESS);
+    SendMessage(Wnd, WM_PRINT, WPARAM(Image.Canvas.Handle),
+      PRF_NONCLIENT or PRF_CLIENT or PRF_ERASEBKGND);
+    LightPixels := 0;
+    for Y := FirstY to LastY do
+    begin
+      Color := GetPixel(Image.Canvas.Handle, X, Y);
+      Check(Color <> CLR_INVALID, 'Missing scrollbar pixel');
+      if (GetRValue(Color) >= 192) and (GetGValue(Color) >= 192) and
+        (GetBValue(Color) >= 192) then Inc(LightPixels);
+    end;
+    Check(LightPixels < (LastY - FirstY + 1) div 4, 'Light list box scrollbar');
+  end;
+
+begin
+  Image := TBitmap.Create;
+  OriginalCount := MainWindow.Steps.Items.Count;
+  try
+    MainWindow.Pages.ActivePage := MainWindow.Overview;
+    for I := 1 to 30 do MainWindow.Steps.Items.Add('Scroll test ' + IntToStr(I));
+    MainWindow.Steps.HandleNeeded;
+    CheckScrollTrack(MainWindow.Steps.Handle);
+    SendMessage(MainWindow.Steps.Handle, LB_SETTOPINDEX, 5, 0);
+    Check(SendMessage(MainWindow.Steps.Handle, LB_GETTOPINDEX, 0, 0) = 5,
+      'Checklist did not scroll');
+    CheckScrollTrack(MainWindow.Steps.Handle);
+    CheckMode(dmLight);
+    CheckMode(dmDark);
+    CheckScrollTrack(MainWindow.Steps.Handle);
+    MainWindow.Pages.ActivePage := MainWindow.Extra;
+    MainWindow.Items.HandleNeeded;
+    CheckScrollTrack(MainWindow.Items.Handle);
+  finally
+    MainWindow.Pages.ActivePage := MainWindow.Overview;
+    while MainWindow.Steps.Items.Count > OriginalCount do
+      MainWindow.Steps.Items.Delete(MainWindow.Steps.Items.Count - 1);
+    Image.Free;
+  end;
+end;
+
 type
   TInitialScrollControl = class(TCustomControl)
   protected
@@ -934,6 +994,7 @@ begin
     CheckVisualOptions;
     CheckViewDefaults;
     CheckList;
+    CheckListBoxScrollBars;
     CheckCustomScrollBars;
     CheckSwitching;
     if ParamStr(1) = '--dialogs' then

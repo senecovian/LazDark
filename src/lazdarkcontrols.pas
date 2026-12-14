@@ -305,6 +305,7 @@ begin
     end
     else if Control is TCustomListBox then
     begin
+      SetScrollBarFallback(Wnd, Dark);
       if IsWindows10 then StyleWindow(Wnd, wsExplorer, Dark)
       else StyleWindow(Wnd, wsListBox, Dark);
     end
@@ -495,8 +496,8 @@ begin
       if Msg = WM_ERASEBKGND then Exit(1);
       Exit(0);
     end;
-    if EdgeMessage(Msg) or
-      (IsWindows10 and (TWinControl(Data) is TCustomListBox) and
+    if EdgeMessage(Wnd, Msg) or
+      ((TWinControl(Data) is TCustomListBox) and
        not ScrollBarsOwnedByTheme(Wnd) and
        ((Msg = LB_SETTOPINDEX) or (Msg = WM_KEYDOWN) or (Msg = WM_CANCELMODE))) then
     begin
@@ -668,6 +669,7 @@ begin
     if Assigned(QuerySubclass) and QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
       ViewDefaults(Wnd, TWinControl(Data), False);
     RemovePropW(Wnd, ScrollTheme);
+    SetScrollBarFallback(Wnd, False);
     MarkLightDesignerWindow(Wnd, False);
     StyleIndicator(Wnd, False);
     UninstallSubclass(Wnd, @ControlProc, ControlID);

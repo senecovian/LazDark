@@ -41,6 +41,7 @@ function NativeSystemDark: Boolean;
 function NativePopupMenus: Boolean;
 function ScrollThemeName: PWideChar;
 function ScrollBarsOwnedByTheme(Wnd: HWND): Boolean;
+procedure SetScrollBarFallback(Wnd: HWND; Enable: Boolean);
 function NativePolicyRevision: PtrUInt;
 procedure SetAppAppearance(Dark, FollowSystem, InContrast: Boolean; Preferred: TWindowStyles);
 procedure ConfigureFrame(Corners: DWORD; Border, Caption, Text: TColor);
@@ -108,6 +109,7 @@ type
 
 const
   ScrollProperty = 'LazDark.ThemeScrollBar';
+  ScrollFallbackProperty = 'LazDark.ScrollFallback';
   LightDesignerProperty = 'LazDark.LightDesigner';
 
 var
@@ -255,9 +257,16 @@ end;
 
 function ScrollBarsOwnedByTheme(Wnd: HWND): Boolean;
 begin
+  if (Wnd <> 0) and (GetPropW(Wnd, ScrollFallbackProperty) <> 0) then Exit(False);
   Result := (wsScrollBar in ActiveStyles) or
     ((HookActive or (NativeScrollClass <> nil)) and (Wnd <> 0) and
       (GetPropW(Wnd, ScrollProperty) = PolicyRevision));
+end;
+
+procedure SetScrollBarFallback(Wnd: HWND; Enable: Boolean);
+begin
+  if Enable then SetPropW(Wnd, ScrollFallbackProperty, 1)
+  else RemovePropW(Wnd, ScrollFallbackProperty);
 end;
 
 function FindDelaySlot(Module: HMODULE; Name: PAnsiChar; Ordinal: Word;

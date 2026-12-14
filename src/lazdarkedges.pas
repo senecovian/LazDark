@@ -10,7 +10,7 @@ interface
 
 uses Windows;
 
-function EdgeMessage(Msg: UINT): Boolean;
+function EdgeMessage(Wnd: HWND; Msg: UINT): Boolean;
 function HandleScrollBarPaint(Wnd: HWND; Msg: UINT; W: WPARAM): Boolean;
 procedure RefreshScrollBar(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
 procedure PaintEdges(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
@@ -287,12 +287,13 @@ begin
   InvalidateRect(Wnd, nil, False);
 end;
 
-function EdgeMessage(Msg: UINT): Boolean;
+function EdgeMessage(Wnd: HWND; Msg: UINT): Boolean;
 begin
   case Msg of
     WM_NCPAINT, WM_PRINT, WM_PAINT, WM_ENABLE, WM_SETFOCUS, WM_KILLFOCUS: Result := True;
     WM_PRINTCLIENT, WM_HSCROLL, WM_VSCROLL, WM_MOUSEWHEEL, WM_NCMOUSEMOVE,
-    WM_NCMOUSELEAVE, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_CAPTURECHANGED: Result := not (wsScrollBar in NativeStyles);
+    WM_NCMOUSELEAVE, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_CAPTURECHANGED:
+      Result := not (wsScrollBar in NativeStyles) or not ScrollBarsOwnedByTheme(Wnd);
     else Result := False;
   end;
 end;
