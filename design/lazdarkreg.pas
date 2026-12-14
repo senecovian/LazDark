@@ -489,13 +489,13 @@ begin
   Root := RegisterIDESubMenu(itmSecondaryTools, 'LazDarkIDE', 'LazDark');
   for M in TDarkMode do
     ModeCommands[M] := Choice(Root, 'LazDarkMode' + ModeNames[M], ModeNames[M]);
+  LightFormCommand := RegisterIDEMenuCommand(Root, 'LazDarkLightFormEditor',
+    'Light form editor (Experimental)', nil, @ToggleLightFormEditor);
   RendererSection := RegisterIDEMenuSection(Root, 'LazDarkRendererSection');
   Renderers := RegisterIDESubMenu(RendererSection, 'LazDarkRenderer', 'Renderer');
   for R := Low(TIDERenderer) to High(TIDERenderer) do
     RendererCommands[R] := Choice(Renderers, 'LazDarkRenderer' + RendererNames[R],
       RendererNames[R]);
-  LightFormCommand := RegisterIDEMenuCommand(Root, 'LazDarkLightFormEditor',
-    'Light form editor (Experimental)', nil, @ToggleLightFormEditor);
   RegisterIDEMenuCommand(Root, 'LazDarkEditorColors', 'Editor colors...', nil, @EditorColors);
   RegisterIDEMenuCommand(Root, 'LazDarkOptions', 'LazDark options...', nil, @OpenLazDarkOptions);
   try
