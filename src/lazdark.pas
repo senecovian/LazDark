@@ -391,6 +391,7 @@ function TDarkWidgetSet.GetSysColorBrush(NIndex: Integer): HBRUSH;
 begin
   if DarkActive then
   begin
+    if LightDesignerContext then Exit(LightColorBrush(NIndex));
     Result := DarkBrush(NIndex);
     if Result <> 0 then Exit;
   end;
@@ -433,13 +434,15 @@ end;
 
 function TDarkWidgetSet.FillRect(DC: HDC; const Rect: TRect; Brush: HBRUSH): Boolean;
 begin
-  if LightDesignerContext then Brush := LightSystemBrush(Brush);
+  if LightDesignerContext then Brush := LightSystemBrush(Brush)
+  else if DarkActive and StyleDesigner then Brush := DarkSystemBrush(Brush);
   Result := inherited FillRect(DC, Rect, Brush);
 end;
 
 function TDarkWidgetSet.FillRgn(DC: HDC; RegionHnd: HRGN; hbr: HBRUSH): BOOL;
 begin
-  if LightDesignerContext then hbr := LightSystemBrush(hbr);
+  if LightDesignerContext then hbr := LightSystemBrush(hbr)
+  else if DarkActive and StyleDesigner then hbr := DarkSystemBrush(hbr);
   Result := inherited FillRgn(DC, RegionHnd, hbr);
 end;
 
@@ -506,7 +509,8 @@ begin
       EqualRect(ARect, PaintingDesignerControl.ClientRect) then
       hBr := DarkBrush(COLOR_BTNSHADOW);
   end;
-  if LightDesignerContext then hBr := LightSystemBrush(hBr);
+  if LightDesignerContext then hBr := LightSystemBrush(hBr)
+  else if DarkActive and StyleDesigner then hBr := DarkSystemBrush(hBr);
   Result := inherited FrameRect(DC, ARect, hBr);
 end;
 
@@ -607,7 +611,11 @@ begin
       OBJ_PEN, OBJ_EXTPEN: GDIObj := LightSystemPen(GDIObj);
       OBJ_BRUSH: GDIObj := LightSystemBrush(GDIObj);
     end
-  else if Byte(GDIObj) in OriginalKeys then GDIObj := MapPen(GDIObj, False);
+  else
+  begin
+    if Byte(GDIObj) in OriginalKeys then GDIObj := MapPen(GDIObj, False);
+    if DarkActive and StyleDesigner then GDIObj := DarkSystemBrush(GDIObj);
+  end;
   Result := inherited SelectObject(DC, GDIObj);
   { Callers save and restore the original LCL handle. }
   if Byte(Result) in ReplacementKeys then Result := MapPen(Result, True);

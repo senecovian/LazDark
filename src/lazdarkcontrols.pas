@@ -178,7 +178,6 @@ begin
     if csDesigning in Control.ComponentState then Exit(True);
     if (Control is TToolBar) and (Control.Parent <> nil) and
       (Control.Owner = Control.Parent) and Control.Parent.ClassNameIs('TResizeControl') then Exit(True);
-    if Control is TCustomForm then Exit;
     Control := Control.Parent;
   end;
 end;
@@ -227,14 +226,33 @@ begin
   else if Refresh then StyleWindow(Wnd, wsExplorer, True);
 end;
 
+procedure RefreshNativeDesignerChildren(Wnd: HWND; Light: Boolean);
+var
+  Child, Next: HWND;
+begin
+  Child := GetWindow(Wnd, GW_CHILD);
+  while Child <> 0 do
+  begin
+    Next := GetWindow(Child, GW_HWNDNEXT);
+    if FindControl(Child) = nil then
+    begin
+      if IsLightDesignerWindow(Child) <> Light then
+        ResetWindowAppearance(Child, DarkActive and not Light);
+      RefreshNativeDesignerChildren(Child, Light);
+    end;
+    Child := Next;
+  end;
+end;
+
 procedure ApplyControl(Wnd: HWND; Control: TWinControl; RefreshScroll: Boolean = False);
 var
   Combo: TComboBoxInfo;
   Info: PWin32WindowInfo;
   Child: HWND;
-  Dark, PreviousContext: Boolean;
+  Dark, PreviousContext, WasLight: Boolean;
 begin
   if csDestroying in Control.ComponentState then Exit;
+  WasLight := IsLightDesignerWindow(Wnd);
   PreviousContext := LightDesignerContext;
   LightDesignerContext := LightDesignControl(Control);
   Dark := DarkActive and not LightDesignerContext;
@@ -282,7 +300,8 @@ begin
       StyleWindow(SendMessage(Wnd, LVM_GETHEADER, 0, 0), wsHeader, Dark);
       StyleWindow(SendMessage(Wnd, LVM_GETTOOLTIPS, 0, 0), wsTooltip, Dark);
     end
-    else if (Control is TCustomTabControl) and not (Control is TTabControl) then
+    else if (Control is TCustomTabControl) and
+      (LightDesignerContext or not (Control is TTabControl)) then
     begin
       StyleWindow(Wnd, wsTab, Dark);
       StyleWindow(SendMessage(Wnd, TCM_GETTOOLTIPS, 0, 0), wsTooltip, Dark);
@@ -314,12 +333,17 @@ begin
     begin
       if not Dark then
       begin
-        if RemovePropW(Wnd, ScrollTheme) <> 0 then StyleWindow(Wnd, wsExplorer, False);
+        if RemovePropW(Wnd, ScrollTheme) <> 0 then StyleWindow(Wnd, wsExplorer, False)
+        else if LightDesignerContext or WasLight then ResetWindowAppearance(Wnd, False);
       end
       else if (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0) or
         (RefreshScroll and (GetPropW(Wnd, ScrollTheme) <> 0)) then
-        StyleCustomScrollBars(Wnd, RefreshScroll);
-    end;
+        StyleCustomScrollBars(Wnd, RefreshScroll)
+      else if WasLight then ResetWindowAppearance(Wnd, True);
+    end
+    else if LightDesignerContext or WasLight then ResetWindowAppearance(Wnd, Dark);
+    if LightDesignerContext or WasLight then
+      RefreshNativeDesignerChildren(Wnd, LightDesignerContext);
   finally
     LightDesignerContext := PreviousContext;
   end;
@@ -423,6 +447,8 @@ begin
   Standalone := False;
   if Assigned(UpdateVirtualTreeGlyphs) and ((Msg = WM_PAINT) or (Msg = WM_PRINT) or (Msg = WM_PRINTCLIENT)) then
     UpdateVirtualTreeGlyphs(TWinControl(Data), Dark);
+  if LightDesignerContext and (Msg = WM_PARENTNOTIFY) and (LoWord(W) = WM_CREATE) then
+    QueueControlRefresh(Wnd, True);
   if DarkActive and (Msg = WM_PARENTNOTIFY) and (LoWord(W) = WM_CREATE) and
     (TWinControl(Data) is TCustomTabControl) and
     (FindWindowExW(Wnd, 0, 'msctls_updown32', nil) = HWND(L)) then
@@ -553,8 +579,10 @@ end;
 function ControlProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
 var
-  PreviousContext: Boolean;
+  PreviousContext, ColorMessage: Boolean;
   Control: TWinControl;
+  FormBrush: TBrush;
+  OriginalColor: TColor;
 begin
   Control := TWinControl(Data);
   PreviousContext := LightDesignerContext;
@@ -567,16 +595,37 @@ begin
       ApplyControl(Wnd, Control, True);
       if LightDesignerContext then QueueControlRefresh(Wnd, True);
     end;
-    if DarkActive and (Msg >= WM_CTLCOLORMSGBOX) and (Msg <= WM_CTLCOLORSTATIC) and
-      IsLightDesignerWindow(HWND(L)) then LightDesignerContext := True;
+    ColorMessage := (Msg >= WM_CTLCOLORMSGBOX) and (Msg <= WM_CTLCOLORSTATIC);
+    if DarkActive and LightFormEditor and ColorMessage and
+      (IsLightDesignerWindow(HWND(L)) or LightDesignControl(FindControl(HWND(L)))) then
+      LightDesignerContext := True;
     if LightDesignerContext and (Control is TCustomListView) then
       L := LightListColor(Control, Msg, L);
-    Result := DispatchControl(Wnd, Msg, W, L, ID, Data);
+    FormBrush := nil;
+    if LightDesignerContext and (Control is TCustomForm) and
+      ((Msg = WM_PAINT) or (Msg = WM_ERASEBKGND) or (Msg = WM_PRINTCLIENT) or
+       (Msg = WM_PRINT)) then
+      case Control.Color of
+        clDefault, clBtnFace, clForm:
+          if (Control.Brush.Style = bsSolid) and (Control.Brush.Bitmap = nil) then
+          begin
+            FormBrush := Control.Brush;
+            OriginalColor := FormBrush.Color;
+            if OriginalColor = clWhite then FormBrush := nil
+            else FormBrush.Color := clWhite;
+          end;
+      end;
+    try
+      Result := DispatchControl(Wnd, Msg, W, L, ID, Data);
+    finally
+      if (FormBrush <> nil) and IsWindow(Wnd) then FormBrush.Color := OriginalColor;
+    end;
     if LightDesignerContext and not PreviousContext and (Control is TCustomBitBtn) and
       ((Msg = BCM_SETIMAGELIST) or (Msg = BM_SETIMAGE)) and
       not (csDestroying in Control.ComponentState) then QueueControlRefresh(Wnd, True);
-    if LightDesignerContext and (Msg >= WM_CTLCOLORMSGBOX) and (Msg <= WM_CTLCOLORSTATIC) then
-      Result := LRESULT(LightSystemBrush(HBRUSH(Result)));
+    if DarkActive and ColorMessage then
+      if LightDesignerContext then Result := LRESULT(LightSystemBrush(HBRUSH(Result)))
+      else if StyleDesigner then Result := LRESULT(DarkSystemBrush(HBRUSH(Result)));
   finally
     LightDesignerContext := PreviousContext;
   end;

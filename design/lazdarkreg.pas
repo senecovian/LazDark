@@ -72,6 +72,7 @@ const
 var
   ModeCommands: array[TDarkMode] of TIDEMenuCommand;
   RendererCommands: array[TIDERenderer] of TIDEMenuCommand;
+  LightFormCommand: TIDEMenuCommand;
   IDEMode: TDarkMode = dmSystem;
   IDERenderer: TIDERenderer = drDefault;
   IDEVisualOptions: TDarkOptions = WindowsOptions;
@@ -303,6 +304,7 @@ begin
   if not AppearanceChange and not IDEChange then Exit;
   LightDesignerGrid := LightGrid;
   LightFormEditor := LightForm;
+  LightFormCommand.Checked := LightFormEditor;
   TealInspectorText := TealInspector;
   if AppearanceChange then
   begin
@@ -318,6 +320,12 @@ begin
   except
     on E: Exception do DebugLn('LazDark could not save IDE settings. ', E.Message);
   end;
+end;
+
+procedure ToggleLightFormEditor(Sender: TObject);
+begin
+  ChangeSettings(IDEMode, IDERenderer, IDEVisualOptions, LightDesignerGrid,
+    TealInspectorText, IDEWindows10Compatibility, not LightFormEditor);
 end;
 
 procedure ChooseSetting(Sender: TObject);
@@ -486,6 +494,8 @@ begin
   for R := Low(TIDERenderer) to High(TIDERenderer) do
     RendererCommands[R] := Choice(Renderers, 'LazDarkRenderer' + RendererNames[R],
       RendererNames[R]);
+  LightFormCommand := RegisterIDEMenuCommand(Root, 'LazDarkLightFormEditor',
+    'Light form editor', nil, @ToggleLightFormEditor);
   RegisterIDEMenuCommand(Root, 'LazDarkEditorColors', 'Editor colors...', nil, @EditorColors);
   RegisterIDEMenuCommand(Root, 'LazDarkOptions', 'LazDark options...', nil, @OpenLazDarkOptions);
   try
@@ -493,6 +503,7 @@ begin
   except
     on E: Exception do DebugLn('LazDark could not read IDE settings. ', E.Message);
   end;
+  LightFormCommand.Checked := LightFormEditor;
   ApplySettings;
 end;
 

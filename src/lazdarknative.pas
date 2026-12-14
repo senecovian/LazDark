@@ -47,6 +47,7 @@ procedure ConfigureFrame(Corners: DWORD; Border, Caption, Text: TColor);
 procedure SetCaptionDark(Wnd: HWND; Dark: Boolean);
 procedure SetPopupBorder(Wnd: HWND; Dark: Boolean; Color: COLORREF);
 procedure StyleWindow(Wnd: HWND; Style: TWindowStyle; Dark: Boolean);
+procedure ResetWindowAppearance(Wnd: HWND; Dark: Boolean);
 
 {$ENDIF}
 
@@ -757,6 +758,16 @@ begin
       Setting := ColorToRGB(FrameColors[Attr]);
     SetAttribute(Wnd, Attr, @Setting, SizeOf(Setting));
   end;
+end;
+
+procedure ResetWindowAppearance(Wnd: HWND; Dark: Boolean);
+begin
+  if not Supported or (Wnd = 0) or
+    (GetWindowThreadProcessId(Wnd, nil) <> GetCurrentThreadId) then Exit;
+  MarkLightDesignerWindow(Wnd, LightDesignerContext and not Dark);
+  RemovePropW(Wnd, ScrollProperty);
+  AllowWindow(Wnd, Dark);
+  SetWindowTheme(Wnd, nil, nil);
 end;
 
 procedure StyleWindow(Wnd: HWND; Style: TWindowStyle; Dark: Boolean);

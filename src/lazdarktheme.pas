@@ -54,7 +54,9 @@ procedure SelectColors(Original: Boolean);
 function DarkColor(Index: Integer; out Color: DWORD): Boolean;
 function DarkBrush(Index: Integer): HBRUSH;
 function OwnsBrush(Handle: HGDIOBJ): Boolean;
+function LightColorBrush(Index: Integer): HBRUSH;
 function LightSystemBrush(Handle: HBRUSH): HBRUSH;
+function DarkSystemBrush(Handle: HBRUSH): HBRUSH;
 
 procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
   Color: COLORREF; Size: Integer);
@@ -94,6 +96,7 @@ var
   OriginalColors: Boolean;
   { A brush already borrowed by the LCL stays valid across palette changes. }
   Brushes: array[Boolean, 0..COLOR_FORM] of HBRUSH;
+  LightBrushes: array[0..COLOR_FORM] of HBRUSH;
   LightHatches: array of record
     Color: COLORREF;
     Hatch: Integer;
@@ -162,6 +165,31 @@ begin
   Result := Brushes[VariantIndex, Index];
 end;
 
+function LightColorBrush(Index: Integer): HBRUSH;
+var
+  NativeIndex: Integer;
+begin
+  NativeIndex := Index;
+  if NativeIndex = COLOR_FORM then NativeIndex := COLOR_BTNFACE;
+  Result := Windows.GetSysColorBrush(NativeIndex);
+  if (Index >= 0) and (Index <= COLOR_FORM) then LightBrushes[Index] := Result;
+end;
+
+function DarkSystemBrush(Handle: HBRUSH): HBRUSH;
+var
+  Index: Integer;
+  Brush: HBRUSH;
+begin
+  Result := Handle;
+  if Handle = 0 then Exit;
+  for Index := 0 to COLOR_FORM do
+    if LightBrushes[Index] = Handle then
+    begin
+      Brush := DarkBrush(Index);
+      if Brush <> 0 then Exit(Brush);
+    end;
+end;
+
 function LightSystemBrush(Handle: HBRUSH): HBRUSH;
 var
   VariantIndex: Boolean;
@@ -176,11 +204,7 @@ begin
   for VariantIndex := False to True do
     for Index := 0 to COLOR_FORM do
       if Brushes[VariantIndex, Index] = Handle then
-      begin
-        ColorIndex := Index;
-        if ColorIndex = COLOR_FORM then ColorIndex := COLOR_BTNFACE;
-        Exit(Windows.GetSysColorBrush(ColorIndex));
-      end;
+        Exit(LightColorBrush(Index));
   if Windows.GetObjectType(Handle) <> OBJ_BRUSH then Exit;
   BrushResourceCache.Lock;
   try
