@@ -17,10 +17,12 @@ type
   TWindowStyles = set of TWindowStyle;
   TScrollPartPainter = function(DC: HDC; Part, State: Integer;
     const Bounds: TRect; Clip: PRect): Boolean;
+  TProgressPartPainter = function(DC: HDC; Part: Integer;
+    const Bounds: TRect; Clip: PRect; Flags: DWORD): Boolean;
 
 var
   ScrollPartPainter: TScrollPartPainter;
-  ProgressPartPainter: TScrollPartPainter;
+  ProgressPartPainter: TProgressPartPainter;
   InstallSubclass: function(Wnd: HWND; Proc: SUBCLASSPROC; ID, Data: PtrUInt): BOOL; stdcall;
   QuerySubclass: function(Wnd: HWND; Proc: SUBCLASSPROC; ID: PtrUInt;
     out Data: PtrUInt): BOOL; stdcall;
@@ -92,6 +94,8 @@ type
   TThemeClose = function(Theme: HTHEME): HRESULT; stdcall;
   TThemeBackground = function(Theme: HTHEME; DC: HDC; Part, State: Integer;
     const Bounds: TRect; Clip: PRect): HRESULT; stdcall;
+  TThemeBackgroundEx = function(Theme: HTHEME; DC: HDC; Part, State: Integer;
+    const Bounds: TRect; Options: PDTBGOPTS): HRESULT; stdcall;
   TDelayDescriptor = packed record
     Attributes, NameRva, ModuleRva, IatRva, IntRva, BoundRva,
       UnloadRva, TimeStamp: DWORD;
@@ -122,7 +126,8 @@ var
   OriginalOpen, OriginalOpenNC: TThemeOpen;
   OriginalClose: TThemeClose;
   OriginalBackground: TThemeBackground;
-  OpenHook, OpenNCHook, CloseHook, BackgroundHook: TImportHook;
+  OriginalBackgroundEx: TThemeBackgroundEx;
+  OpenHook, OpenNCHook, CloseHook, BackgroundHook, BackgroundExHook: TImportHook;
   ScrollHandles: array of TScrollHandle;
   ProgressHandles: array of TProgressHandle;
 
@@ -467,6 +472,38 @@ begin
   RememberScrollTheme(Result, Wnd, False);
 end;
 
+function IsProgressClass(Name: LPCWSTR): Boolean;
+var
+  ClassList, Entry: UnicodeString;
+  Sep: Integer;
+begin
+  Result := False;
+  if Name = nil then Exit;
+  ClassList := Name;
+  while ClassList <> '' do
+  begin
+    Sep := Pos(';', ClassList);
+    if Sep = 0 then
+    begin
+      Entry := ClassList;
+      ClassList := '';
+    end
+    else
+    begin
+      Entry := Copy(ClassList, 1, Sep - 1);
+      Delete(ClassList, 1, Sep);
+    end;
+    Sep := Pos('::', Entry);
+    while Sep <> 0 do
+    begin
+      Delete(Entry, 1, Sep + 1);
+      Sep := Pos('::', Entry);
+    end;
+    if (Entry = '') or (lstrcmpiW(PWideChar(Entry), 'Progress') <> 0) then Exit(False);
+    Result := True;
+  end;
+end;
+
 function ProgressHandleIndex(Theme: HTHEME): Integer;
 var
   I: Integer;
@@ -481,11 +518,10 @@ var
   Index: Integer;
 begin
   Result := OpenScrollTheme(Original, Wnd, Name);
-  if (Result = 0) or (Name = nil) or (GetCurrentThreadId <> MainThreadID) or
-    (CloseHook.Slot = nil) or (BackgroundHook.Slot = nil) then Exit;
-  if (lstrcmpiW(Name, 'Progress') <> 0) and
-    (lstrcmpiW(Name, 'Indeterminate::Progress') <> 0) and
-    (lstrcmpiW(Name, 'DarkMode_CopyEngine::Progress') <> 0) then Exit;
+  if (Result = 0) or (GetCurrentThreadId <> MainThreadID) or
+    (CloseHook.Slot = nil) or
+    ((BackgroundHook.Slot = nil) and (BackgroundExHook.Slot = nil)) or
+    not IsProgressClass(Name) then Exit;
   Index := ProgressHandleIndex(Result);
   if Index < 0 then
   begin
@@ -528,21 +564,49 @@ begin
   end;
 end;
 
+function PaintTrackedProgress(Theme: HTHEME; DC: HDC; Part: Integer;
+  const Bounds: TRect; Clip: PRect; Flags: DWORD): Boolean;
+var
+  Index: Integer;
+begin
+  Result := False;
+  if not ProgressHookActive or (GetCurrentThreadId <> MainThreadID) or
+    LightDesignerContext or not (Part in [PP_BAR, PP_BARVERT,
+    PP_TRANSPARENTBAR, PP_TRANSPARENTBARVERT]) or not Assigned(ProgressPartPainter) then Exit;
+  Index := ProgressHandleIndex(Theme);
+  if (Index < 0) or IsLightDesignerWindow(ProgressHandles[Index].Wnd) or
+    IsLightDesignerWindow(WindowFromDC(DC)) then Exit;
+  Result := ProgressPartPainter(DC, Part, Bounds, Clip, Flags);
+end;
+
+function HookBackgroundEx(Theme: HTHEME; DC: HDC; Part, State: Integer;
+  const Bounds: TRect; Options: PDTBGOPTS): HRESULT; stdcall;
+var
+  Flags: DWORD;
+  Clip: PRect;
+begin
+  Flags := 0;
+  Clip := nil;
+  if Options <> nil then
+  begin
+    if (Options^.dwSize <> SizeOf(DTBGOPTS)) or
+      (Options^.dwFlags and not DWORD(DTBG_VALIDBITS) <> 0) or
+      (Options^.dwFlags and DTBG_COMPUTINGREGION <> 0) then
+      Exit(OriginalBackgroundEx(Theme, DC, Part, State, Bounds, Options));
+    Flags := Options^.dwFlags;
+    if Flags and DTBG_CLIPRECT <> 0 then Clip := @Options^.rcClip;
+  end;
+  if PaintTrackedProgress(Theme, DC, Part, Bounds, Clip, Flags) then Exit(S_OK);
+  Result := OriginalBackgroundEx(Theme, DC, Part, State, Bounds, Options);
+end;
+
 function HookBackground(Theme: HTHEME; DC: HDC; Part, State: Integer;
   const Bounds: TRect; Clip: PRect): HRESULT; stdcall;
 var
   Index: Integer;
   Wnd: HWND;
 begin
-  if ProgressHookActive and (GetCurrentThreadId = MainThreadID) and
-    not LightDesignerContext and (Part in [PP_TRANSPARENTBAR, PP_TRANSPARENTBARVERT]) then
-  begin
-    Index := ProgressHandleIndex(Theme);
-    if (Index >= 0) and not IsLightDesignerWindow(ProgressHandles[Index].Wnd) and
-      not IsLightDesignerWindow(WindowFromDC(DC)) and
-      Assigned(ProgressPartPainter) and ProgressPartPainter(DC, Part, State, Bounds, Clip) then
-      Exit(S_OK);
-  end;
+  if PaintTrackedProgress(Theme, DC, Part, Bounds, Clip, 0) then Exit(S_OK);
   if HookActive and CustomHookActive and (GetCurrentThreadId = MainThreadID) and
     not LightDesignerContext then
   begin
@@ -582,23 +646,27 @@ end;
 
 procedure EnableThemeHooks(ScrollFallback: Boolean);
 var
-  Opened, OpenedNC, Closed, Drawn: Boolean;
+  Opened, OpenedNC, Closed, Drawn, DrawnEx: Boolean;
 begin
   Pointer(OriginalOpen) := GetProcAddress(ThemeModule, 'OpenThemeData');
   Pointer(OriginalOpenNC) := GetProcAddress(ThemeModule, PAnsiChar(49));
   Pointer(OriginalClose) := GetProcAddress(ThemeModule, 'CloseThemeData');
   Pointer(OriginalBackground) := GetProcAddress(ThemeModule, 'DrawThemeBackground');
+  Pointer(OriginalBackgroundEx) := GetProcAddress(ThemeModule, 'DrawThemeBackgroundEx');
   Closed := InstallThemeHook(CloseHook, 'CloseThemeData', 0,
     Pointer(OriginalClose), @HookClose);
   Drawn := InstallThemeHook(BackgroundHook, 'DrawThemeBackground', 0,
     Pointer(OriginalBackground), @HookBackground);
+  DrawnEx := InstallThemeHook(BackgroundExHook, 'DrawThemeBackgroundEx', 0,
+    Pointer(OriginalBackgroundEx), @HookBackgroundEx);
   CustomHookActive := ScrollFallback and Closed and Drawn and Assigned(ScrollPartPainter);
   Opened := InstallThemeHook(OpenHook, 'OpenThemeData', 0,
     Pointer(OriginalOpen), @HookOpen);
   OpenedNC := InstallThemeHook(OpenNCHook, nil, 49,
     Pointer(OriginalOpenNC), @HookOpenNC);
   HookActive := ScrollFallback and (Opened or OpenedNC);
-  ProgressHookActive := (Opened or OpenedNC) and Closed and Drawn and Assigned(ProgressPartPainter);
+  ProgressHookActive := (Opened or OpenedNC) and Closed and
+    (Drawn or DrawnEx) and Assigned(ProgressPartPainter);
 end;
 
 function HasLightText(Name: PWideChar; Part: Integer): Boolean;
@@ -860,7 +928,9 @@ begin
         end;
       wsEdit, wsCombo: Name := 'DarkMode_CFD';
       wsHeader: Name := 'DarkMode_ItemsView';
-      wsProgress: Name := 'DarkMode_CopyEngine';
+      wsProgress:
+        if not ProgressHookActive or (BackgroundHook.Slot = nil) then
+          Name := 'DarkMode_CopyEngine';
       wsScrollBar:
         if (NativeScrollClass <> nil) and
           (lstrcmpiW(NativeScrollClass, 'Explorer::ScrollBar') = 0) then Name := 'Explorer'
@@ -894,6 +964,7 @@ begin
   RestoreThemeHook(OpenHook);
   RestoreThemeHook(OpenNCHook);
   RestoreThemeHook(BackgroundHook);
+  RestoreThemeHook(BackgroundExHook);
   RestoreThemeHook(CloseHook);
   ScrollHandles := nil;
   ProgressHandles := nil;

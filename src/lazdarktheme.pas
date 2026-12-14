@@ -984,6 +984,9 @@ begin
 end;
 
 
+function PaintProgressTrack(DC: HDC; Part: Integer;
+  const Bounds: TRect; Clip: PRect; Flags: DWORD): Boolean; forward;
+
 procedure TDarkThemeServices.DrawElement(DC: HDC; Details: TThemedElementDetails;
   const R: TRect; ClipRect: PRect);
 var
@@ -996,6 +999,8 @@ begin
     DrawLegacyIndicator(DC, Details, R, ClipRect) then Exit;
   if DarkActive and not LightDesignerContext and ThemesEnabled then
   begin
+    if (Details.Element = teProgress) and
+      PaintProgressTrack(DC, Details.Part, R, ClipRect, 0) then Exit;
     if (Details.Element = teTreeview) and
       (Details.Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
       (Details.State in [GLPS_CLOSED, GLPS_OPENED]) then
@@ -1182,21 +1187,31 @@ begin
   Result := DarkActive and not LightDesignerContext and DrawScrollBarElement(DC, Details, Bounds, Clip, PaintDpi(DC));
 end;
 
-function PaintProgressTrack(DC: HDC; Part, State: Integer;
-  const Bounds: TRect; Clip: PRect): Boolean;
+function PaintProgressTrack(DC: HDC; Part: Integer;
+  const Bounds: TRect; Clip: PRect; Flags: DWORD): Boolean;
 var
   Saved: Integer;
+  Interior: TRect;
 begin
   Result := False;
   if not DarkActive or LightDesignerContext or (DC = 0) or
-    not (Part in [PP_TRANSPARENTBAR, PP_TRANSPARENTBARVERT]) then Exit;
+    not (Part in [PP_BAR, PP_BARVERT, PP_TRANSPARENTBAR, PP_TRANSPARENTBARVERT]) then Exit;
+  if IsRectEmpty(Bounds) then Exit(True);
   Saved := SaveDC(DC);
   if Saved = 0 then Exit;
   try
-    if Clip <> nil then
-      IntersectClipRect(DC, Clip^.Left, Clip^.Top, Clip^.Right, Clip^.Bottom);
-    Result := (Windows.FillRect(DC, Bounds, DarkBrush(COLOR_BTNFACE)) <> 0) and
-      (Windows.FrameRect(DC, Bounds, DarkBrush(COLOR_BTNSHADOW)) <> 0);
+    if (Clip <> nil) and
+      (IntersectClipRect(DC, Clip^.Left, Clip^.Top, Clip^.Right, Clip^.Bottom) = 0) then Exit;
+    if Flags and DTBG_OMITCONTENT = 0 then
+    begin
+      Interior := Bounds;
+      InflateRect(Interior, -1, -1);
+      if not IsRectEmpty(Interior) and
+        (Windows.FillRect(DC, Interior, DarkBrush(COLOR_BTNFACE)) = 0) then Exit;
+    end;
+    if (Flags and DTBG_OMITBORDER = 0) and
+      (Windows.FrameRect(DC, Bounds, DarkBrush(COLOR_BTNSHADOW)) = 0) then Exit;
+    Result := True;
   finally
     RestoreDC(DC, Saved);
   end;

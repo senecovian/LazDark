@@ -667,22 +667,51 @@ var
 
   procedure CheckTrack(Control: TProgressBar; Dark: Boolean);
   var
-    X, LightPixels: Integer;
+    I, Extent, LightPixels: Integer;
+    Vertical: Boolean;
     Color: COLORREF;
   begin
     Image.SetSize(Control.ClientWidth, Control.ClientHeight);
     PatBlt(Image.Canvas.Handle, 0, 0, Image.Width, Image.Height, WHITENESS);
     Check(PrintWindow(Control.Handle, Image.Canvas.Handle, 1), 'Cannot render progress control');
+    Vertical := Control.Orientation in [pbVertical, pbTopDown];
+    if Vertical then Extent := Image.Height else Extent := Image.Width;
     LightPixels := 0;
-    for X := 2 to Image.Width - 3 do
+    for I := 2 to Extent - 3 do
     begin
-      Color := GetPixel(Image.Canvas.Handle, X, Image.Height div 2);
+      if Vertical then Color := GetPixel(Image.Canvas.Handle, Image.Width div 2, I)
+      else Color := GetPixel(Image.Canvas.Handle, I, Image.Height div 2);
       Check(Color <> CLR_INVALID, 'Missing progress track pixel');
       if (GetRValue(Color) >= 160) and (GetGValue(Color) >= 160) and
         (GetBValue(Color) >= 160) then Inc(LightPixels);
     end;
-    if Dark then Check(LightPixels < Image.Width div 4, 'Light progress track')
-    else Check(LightPixels > Image.Width div 2, 'Light progress track was not restored');
+    if Dark then Check(LightPixels < Extent div 4, 'Light progress track')
+    else Check(LightPixels > Extent div 2, 'Light progress track was not restored');
+  end;
+
+  procedure CheckThemedTracks;
+  var
+    Details: TThemedElementDetails;
+    Bounds, Clip: TRect;
+    Color: COLORREF;
+    Vertical: Boolean;
+  begin
+    Image.SetSize(64, 64);
+    Bounds := Rect(4, 4, 60, 60);
+    Clip := Rect(16, 16, 48, 48);
+    for Vertical := False to True do
+    begin
+      if Vertical then Details := ThemeServices.GetElementDetails(tpBarVert)
+      else Details := ThemeServices.GetElementDetails(tpBar);
+      PatBlt(Image.Canvas.Handle, 0, 0, Image.Width, Image.Height, WHITENESS);
+      ThemeServices.DrawElement(Image.Canvas.Handle, Details, Bounds, @Clip);
+      Color := GetPixel(Image.Canvas.Handle, 32, 32);
+      Check((Color <> CLR_INVALID) and (GetRValue(Color) < 128) and
+        (GetGValue(Color) < 128) and (GetBValue(Color) < 128),
+        'Light LCL progress track');
+      Check(GetPixel(Image.Canvas.Handle, 8, 8) = $FFFFFF,
+        'Progress track exceeded its clip');
+    end;
   end;
 
 begin
@@ -707,6 +736,17 @@ begin
     CheckTrack(Bar, True);
     Bar.Style := pbstMarquee;
     CheckTrack(Bar, True);
+    Bar.Orientation := pbVertical;
+    Bar.SetBounds(0, 0, 14, 240);
+    CheckTrack(Bar, True);
+    Bar.Style := pbstNormal;
+    Bar.Position := 0;
+    CheckTrack(Bar, True);
+    CheckMode(dmLight);
+    CheckTrack(Bar, False);
+    CheckMode(dmDark);
+    CheckTrack(Bar, True);
+    CheckThemedTracks;
   finally
     Image.Free;
     Bar.Free;
