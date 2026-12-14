@@ -67,7 +67,7 @@ procedure DrawIndicator(Wnd: HWND; DC: HDC);
 var
   Control: TWinControl;
   Part: TThemedButton;
-  Bounds, R, CaptionGap: TRect;
+  Bounds, R, CaptionGap, CaptionBand: TRect;
   Style, ButtonType, Check, State, Flags, Dpi: UINT;
   Size: TSize;
   Caption: UnicodeString;
@@ -97,8 +97,17 @@ begin
         Flags := Flags or DT_HIDEPREFIX;
       if GetWindowLong(Wnd, GWL_EXSTYLE) and WS_EX_RTLREADING <> 0 then
         Flags := Flags or DT_RTLREADING;
-      R := Bounds;
-      DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags or DT_CALCRECT);
+      if Control <> nil then SelectObject(DC, Control.Font.Handle);
+      SetTextAlign(DC, TA_LEFT or TA_TOP or TA_NOUPDATECP);
+      R := Rect(0, 0, 0, 0);
+      if Caption <> '' then
+        DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags or DT_CALCRECT)
+      else
+        DrawTextW(DC, PWideChar(UnicodeString(' ')), 1, R, Flags or DT_CALCRECT);
+      CaptionBand := Bounds;
+      CaptionBand.Bottom := R.Bottom + Pad;
+      if CaptionBand.Bottom > Bounds.Bottom then CaptionBand.Bottom := Bounds.Bottom;
+      ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @CaptionBand, nil, 0, nil);
       Bounds.Top := R.Height div 2;
       if (Caption <> '') and (R.Width > 0) then
       begin
@@ -108,14 +117,14 @@ begin
           else Windows.OffsetRect(R, 4 * Pad, 0);
         end;
         CaptionGap := R;
-        InflateRect(CaptionGap, Pad, 0);
-        ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @CaptionGap, nil, 0, nil);
+        InflateRect(CaptionGap, Pad, Pad);
         SetBkMode(DC, TRANSPARENT);
         if not IsWindowEnabled(Wnd) then SetTextColor(DC, DisabledText)
         else if (Control <> nil) and (Control.Font.Color <> clDefault) then
           SetTextColor(DC, ColorToRGB(Control.Font.Color))
         else SetTextColor(DC, Foreground);
-        DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags);
+        R.Bottom := CaptionBand.Bottom;
+        DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags or DT_NOCLIP);
         ExcludeClipRect(DC, CaptionGap.Left, CaptionGap.Top,
           CaptionGap.Right, CaptionGap.Bottom);
       end;
