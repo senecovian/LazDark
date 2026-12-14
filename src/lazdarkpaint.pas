@@ -490,6 +490,33 @@ begin
   end;
 end;
 
+type
+  TStatusBarAccess = class(TStatusBar);
+
+procedure DrawStatusOwnerPanel(Bar: TStatusBar; Panel: TStatusPanel;
+  DC: HDC; const Bounds: TRect);
+var
+  Previous: HDC;
+  Saved: Integer;
+begin
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    if IntersectClipRect(DC, Bounds.Left, Bounds.Top, Bounds.Right,
+      Bounds.Bottom) = NULLREGION then Exit;
+    if Bar.Canvas.HandleAllocated then Previous := Bar.Canvas.Handle
+    else Previous := 0;
+    Bar.Canvas.Handle := DC;
+    try
+      TStatusBarAccess(Bar).DrawPanel(Panel, Bounds);
+    finally
+      Bar.Canvas.Handle := Previous;
+    end;
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
 procedure DrawStatus(Wnd: HWND; Bar: TStatusBar; DC: HDC);
 const
   AlignFlags: array[TAlignment] of UINT = (DT_LEFT, DT_RIGHT, DT_CENTER);
@@ -529,9 +556,16 @@ begin
     if SendMessage(Wnd, SB_GETRECT, I, LPARAM(@R)) = 0 then Continue;
     if Bar.UseRightToLeftAlignment then Index := Bar.Panels.Count - 1 - I else Index := I;
     Panel := Bar.Panels[Index];
+    if R.Right > Bounds.Right then R.Right := Bounds.Right;
+    if R.Left < Bounds.Left then R.Left := Bounds.Left;
+    if IsRectEmpty(R) then Continue;
     if Panel.Bevel <> pbNone then
       Windows.FillRect(DC, Rect(R.Right - 1, R.Top, R.Right, R.Bottom), DarkBrush(COLOR_BTNSHADOW));
-    if R.Right > Bounds.Right then R.Right := Bounds.Right;
+    if Panel.Style = psOwnerDraw then
+    begin
+      DrawStatusOwnerPanel(Bar, Panel, DC, R);
+      Continue;
+    end;
     InflateRect(R, -Pad, 0);
     Text := UTF8ToUTF16(Panel.Text);
     if R.Right > R.Left then
@@ -546,18 +580,12 @@ function PaintCommonControl(Wnd: HWND; Control: TWinControl; Msg: UINT; W: WPARA
 var
   DC: HDC;
   PS: TPaintStruct;
-  Saved, I: Integer;
+  Saved: Integer;
   OwnDC: Boolean;
 begin
   Result := False;
   if Control is TStatusBar then
-  begin
-    { Keep the complete native paint cycle for owner-drawn panels. }
-    if not TStatusBar(Control).SimplePanel then
-      for I := 0 to TStatusBar(Control).Panels.Count - 1 do
-        if TStatusBar(Control).Panels[I].Style = psOwnerDraw then Exit;
-    TWin32WSStatusBar.DoUpdate(TStatusBar(Control));
-  end
+    TWin32WSStatusBar.DoUpdate(TStatusBar(Control))
   else if not (Control is TCustomTabControl) or (Control is TTabControl) or
     TTabAccess(Control).OwnerDraw or
     (GetWindowLong(Wnd, GWL_STYLE) and TCS_OWNERDRAWFIXED <> 0) then Exit;
