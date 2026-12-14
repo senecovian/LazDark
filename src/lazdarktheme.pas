@@ -1220,7 +1220,7 @@ begin
 end;
 
 function TintProgressPart(Theme: HTHEME; DC: HDC; Part, State: Integer;
-  const Bounds: TRect; Clip: PRect; Flags: DWORD; Marquee: Boolean): Boolean;
+  const Bounds: TRect; Clip: PRect; Flags: DWORD): Boolean;
 var
   Visible, ClipBox: TRect;
   Info: Windows.TBitmapInfo;
@@ -1301,10 +1301,6 @@ begin
           if not DrawMask(Pass) then Exit;
         GdiFlush;
         Color := Accent;
-        if not Marquee and (Part in [PP_PULSEOVERLAY, PP_MOVEOVERLAY,
-          PP_PULSEOVERLAYVERT, PP_MOVEOVERLAYVERT]) then
-          Color := RGB((GetRValue(Accent) + 255) div 2,
-            (GetGValue(Accent) + 255) div 2, (GetBValue(Accent) + 255) div 2);
         DarkPixel := PDWORD(Bits);
         LightPixel := DarkPixel;
         Inc(LightPixel, Count);
@@ -1347,8 +1343,10 @@ begin
   if not DarkActive or LightDesignerContext or (DC = 0) then Exit;
   if Part in [PP_BAR, PP_BARVERT, PP_TRANSPARENTBAR, PP_TRANSPARENTBARVERT] then
     Exit(PaintProgressTrack(DC, Part, Bounds, Clip, Flags));
+  if Part in [PP_PULSEOVERLAY, PP_PULSEOVERLAYVERT] then Exit(True);
+  if not Marquee and (Part in [PP_MOVEOVERLAY, PP_MOVEOVERLAYVERT]) then Exit(True);
   if Part in [PP_CHUNK..PP_MOVEOVERLAYVERT] then
-    Result := TintProgressPart(Theme, DC, Part, State, Bounds, Clip, Flags, Marquee);
+    Result := TintProgressPart(Theme, DC, Part, State, Bounds, Clip, Flags);
 end;
 
 initialization
