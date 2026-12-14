@@ -372,6 +372,56 @@ begin
   MainWindow.Pages.ActivePage := MainWindow.Overview;
 end;
 
+type
+  TInitialScrollControl = class(TCustomControl)
+  protected
+    procedure CreateParams(var Params: TCreateParams); override;
+  end;
+
+procedure TInitialScrollControl.CreateParams(var Params: TCreateParams);
+begin
+  inherited CreateParams(Params);
+  Params.Style := Params.Style or WS_VSCROLL;
+end;
+
+function ScrollThemeCheckProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
+  ID, Data: PtrUInt): LRESULT; stdcall;
+begin
+  if Msg = WM_THEMECHANGED then Inc(PInteger(Data)^);
+  Result := NextSubclass(Wnd, Msg, W, L);
+end;
+
+procedure CheckDeferredScrollTheme(Wnd: HWND);
+var
+  Changes: Integer;
+  Info: Windows.TScrollInfo;
+begin
+  if wsScrollBar in NativeStyles then Exit;
+  Changes := 0;
+  Check(InstallSubclass(Wnd, @ScrollThemeCheckProc, 1, PtrUInt(@Changes)),
+    'Could not observe scrollbar theme changes');
+  try
+    Info := Default(Windows.TScrollInfo);
+    Info.cbSize := SizeOf(Info);
+    Info.fMask := SIF_RANGE or SIF_PAGE or SIF_POS or SIF_DISABLENOSCROLL;
+    Info.nMax := 1000;
+    Info.nPage := 100;
+    Windows.SetScrollInfo(Wnd, SB_VERT, @Info, True);
+    Changes := 0;
+    Application.ProcessMessages;
+    Check(Changes > 0, 'Scrollbar theme was not refreshed after initialization');
+    Changes := 0;
+    Info.fMask := SIF_POS;
+    Info.nPos := 50;
+    Windows.SetScrollInfo(Wnd, SB_VERT, @Info, True);
+    SendMessage(Wnd, WM_VSCROLL, SB_THUMBPOSITION, 0);
+    Application.ProcessMessages;
+    Check(Changes = 0, 'Scrollbar theme reapplied during scrolling');
+  finally
+    UninstallSubclass(Wnd, @ScrollThemeCheckProc, 1);
+  end;
+end;
+
 procedure CheckCustomScrollBars;
 const
   ThemeMarker = 'LazDark.ScrollTheme';
@@ -388,10 +438,21 @@ begin
     Windows.ShowScrollBar(Wnd, SB_VERT, True);
     SendMessage(Wnd, WM_NCPAINT, 1, 0);
     Check(GetPropW(Wnd, ThemeMarker) <> 0, 'Late scrollbar was missed');
+    CheckDeferredScrollTheme(Wnd);
     CheckMode(dmLight);
     Check(GetPropW(Wnd, ThemeMarker) = 0, 'Custom scroll theme was not released');
     CheckMode(dmDark);
     Check(GetPropW(Wnd, ThemeMarker) <> 0, 'Custom scroll theme was not restored');
+  finally
+    Pane.Free;
+  end;
+  Pane := TInitialScrollControl.Create(MainWindow);
+  try
+    Pane.SetBounds(0, 0, 100, 100);
+    Pane.Parent := MainWindow;
+    Wnd := Pane.Handle;
+    Check(GetPropW(Wnd, ThemeMarker) <> 0, 'Initial scrollbar was missed');
+    CheckDeferredScrollTheme(Wnd);
   finally
     Pane.Free;
   end;
