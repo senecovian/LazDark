@@ -15,7 +15,7 @@ implementation
 uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
   IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls,
   SrcEditorIntf, SynEdit, SynGutter, Controls, Windows, UxTheme, Win32Int,
-  Laz.VirtualTrees, ObjectInspector, TmSchema;
+  Laz.VirtualTrees, ObjectInspector, TmSchema, LazDarkTheme, LazDarkNative;
 
 {$R lazdarkreg.lfm}
 
@@ -104,6 +104,7 @@ begin
     begin
       Result := Win32Int.OpenThemeDataForDpi(0, 'DarkMode_Explorer::TreeView',
         Win32Int.GetDpiForWindow(Wnd));
+      if (Result = 0) and IsWindows10 then Result := PreviousOpenTheme(Wnd, ClassName);
       if Result <> 0 then
       begin
         NativeGlyphThemes.Add(Pointer(PtrUInt(Result)));
@@ -127,20 +128,30 @@ var
   Bounds: TRect;
   Size: TSize;
 begin
-  Bounds := R;
   if LazDark.IsDark and (GetCurrentThreadId = MainThreadID) and
-    (Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
-    (State in [GLPS_CLOSED, GLPS_OPENED]) and
+    (NativeGlyphThemes <> nil) and
     (NativeGlyphThemes.IndexOf(Pointer(PtrUInt(Theme))) >= 0) and
-    (GetThemePartSize(Theme, DC, Part, State, nil, TS_TRUE, Size) = S_OK) and
-    (Size.cx > 0) and (Size.cy > 0) then
+    (Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
+    (State in [GLPS_CLOSED, GLPS_OPENED]) then
   begin
-    Bounds.Left := R.Left + (R.Right - R.Left - Size.cx) div 2;
-    Bounds.Top := R.Top + (R.Bottom - R.Top - Size.cy) div 2;
-    Bounds.Right := Bounds.Left + Size.cx;
-    Bounds.Bottom := Bounds.Top + Size.cy;
+    if not IsWindows10 then
+    begin
+      Bounds := R;
+      Size := Default(TSize);
+      if (GetThemePartSize(Theme, DC, Part, State, nil, TS_TRUE, Size) = S_OK) and
+        (Size.cx > 0) and (Size.cy > 0) then
+      begin
+        Bounds.Left := R.Left + (R.Right - R.Left - Size.cx) div 2;
+        Bounds.Top := R.Top + (R.Bottom - R.Top - Size.cy) div 2;
+        Bounds.Right := Bounds.Left + Size.cx;
+        Bounds.Bottom := Bounds.Top + Size.cy;
+      end;
+      Result := PreviousDrawTheme(Theme, DC, Part, State, Bounds, ClipRect);
+      if Result = S_OK then Exit;
+    end;
+    if DrawTreeExpandGlyph(DC, Part, State, R, ClipRect) then Exit(S_OK);
   end;
-  Result := PreviousDrawTheme(Theme, DC, Part, State, Bounds, ClipRect);
+  Result := PreviousDrawTheme(Theme, DC, Part, State, R, ClipRect);
 end;
 
 procedure StyleVirtualTreeGlyphs(Control: TWinControl; Dark: Boolean);
@@ -156,9 +167,9 @@ begin
   Options := TVirtualTreeOptionsAccess(Tree.TreeOptions);
   Index := NativeGlyphTrees.IndexOf(Tree);
   if Dark and (Tree.ButtonStyle = bsRectangle) and (Tree.ButtonFillMode = fmTreeColor) and
-    (toThemeAware in Options.PaintOptions) then
+    (toThemeAware in Options.PaintOptions) and
+    (IsWindows10 or not (toUseExplorerTheme in Options.PaintOptions)) then
   begin
-    if toUseExplorerTheme in Options.PaintOptions then Exit;
     if Index < 0 then
     begin
       NativeGlyphTrees.Add(Tree);

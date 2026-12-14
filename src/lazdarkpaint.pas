@@ -67,7 +67,7 @@ procedure DrawIndicator(Wnd: HWND; DC: HDC);
 var
   Control: TWinControl;
   Part: TThemedButton;
-  Bounds, R: TRect;
+  Bounds, R, CaptionGap, CaptionBand: TRect;
   Style, ButtonType, Check, State, Flags, Dpi: UINT;
   Size: TSize;
   Caption: UnicodeString;
@@ -95,16 +95,38 @@ begin
       Flags := DT_SINGLELINE;
       if SendMessage(Wnd, WM_QUERYUISTATE, 0, 0) and UISF_HIDEACCEL <> 0 then
         Flags := Flags or DT_HIDEPREFIX;
-      R := Bounds;
-      DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags or DT_CALCRECT);
+      if GetWindowLong(Wnd, GWL_EXSTYLE) and WS_EX_RTLREADING <> 0 then
+        Flags := Flags or DT_RTLREADING;
+      if Control <> nil then SelectObject(DC, Control.Font.Handle);
+      SetTextAlign(DC, TA_LEFT or TA_TOP or TA_NOUPDATECP);
+      R := Rect(0, 0, 0, 0);
+      if Caption <> '' then
+        DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags or DT_CALCRECT)
+      else
+        DrawTextW(DC, PWideChar(UnicodeString(' ')), 1, R, Flags or DT_CALCRECT);
+      CaptionBand := Bounds;
+      CaptionBand.Bottom := R.Bottom + Pad;
+      if CaptionBand.Bottom > Bounds.Bottom then CaptionBand.Bottom := Bounds.Bottom;
+      ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @CaptionBand, nil, 0, nil);
       Bounds.Top := R.Height div 2;
-      if R.Width > 0 then
+      if (Caption <> '') and (R.Width > 0) then
       begin
-        if Style and BS_CENTER = BS_RIGHT then
-          Windows.OffsetRect(R, Bounds.Right - R.Width - 4 * Pad, 0)
-        else Windows.OffsetRect(R, 4 * Pad, 0);
-        InflateRect(R, Pad, 0);
-        ExcludeClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
+        case Style and BS_CENTER of
+          BS_RIGHT: Windows.OffsetRect(R, Bounds.Right - R.Width - 4 * Pad, 0);
+          BS_CENTER: Windows.OffsetRect(R, (Bounds.Width - R.Width) div 2, 0);
+          else Windows.OffsetRect(R, 4 * Pad, 0);
+        end;
+        CaptionGap := R;
+        InflateRect(CaptionGap, Pad, Pad);
+        SetBkMode(DC, TRANSPARENT);
+        if not IsWindowEnabled(Wnd) then SetTextColor(DC, DisabledText)
+        else if (Control <> nil) and (Control.Font.Color <> clDefault) then
+          SetTextColor(DC, ColorToRGB(Control.Font.Color))
+        else SetTextColor(DC, Foreground);
+        R.Bottom := CaptionBand.Bottom;
+        DrawTextW(DC, PWideChar(Caption), Length(Caption), R, Flags or DT_NOCLIP);
+        ExcludeClipRect(DC, CaptionGap.Left, CaptionGap.Top,
+          CaptionGap.Right, CaptionGap.Bottom);
       end;
       Windows.FrameRect(DC, Bounds, DarkBrush(COLOR_BTNSHADOW));
       InflateRect(Bounds, -1, -1);
@@ -620,7 +642,8 @@ begin
     WM_PAINT, WM_PRINTCLIENT:
       if ((Control is TCustomTabControl) and (not (wsTab in NativeStyles) or
         (TCustomTabControl(Control).TabPosition in [tpLeft, tpRight]))) or
-        (Control is TStatusBar) then
+        ((Control is TStatusBar) and (not (wsStatus in NativeStyles) or
+          (doNoStatusBarFill in GetVisualOptions))) then
       begin
         Value := 0;
         Result := PaintCommonControl(Wnd, Control, Msg, W);

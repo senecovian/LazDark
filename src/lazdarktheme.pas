@@ -28,9 +28,11 @@ type
   TDarkThemeServices = class(TWin32ThemeServices)
   private
     FHandles: array[TThemedElement] of THandle;
+    FTreeGlyphTheme: THandle;
     FDpi: UINT;
     procedure ClearHandles;
     function ElementTheme(DC: HDC; Element: TThemedElement): THandle;
+    function TreeGlyphTheme(DC: HDC): THandle;
   protected
     procedure UnloadThemeData; override;
     function InternalColorToRGB(Details: TThemedElementDetails;
@@ -55,6 +57,10 @@ function OwnsBrush(Handle: HGDIOBJ): Boolean;
 
 procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
   Color: COLORREF; Size: Integer);
+function DrawTreeExpandGlyph(DC: HDC; Part, State: Integer; const R: TRect;
+  ClipRect: PRect): Boolean;
+function DrawScrollBarElement(DC: HDC; const Details: TThemedElementDetails;
+  const R: TRect; ClipRect: PRect; Dpi: Integer): Boolean;
 
 {$ENDIF}
 
@@ -62,7 +68,7 @@ implementation
 
 {$IFDEF LCLWin32}
 
-uses Types, LCLType, LCLProc, Win32Int, LazUTF8, UxTheme, LazDarkNative, LazDark, Math;
+uses Types, LCLType, LCLProc, Win32Int, LazUTF8, UxTheme, LazDarkNative, LazDark, Math, TmSchema;
 
 var
   OriginalColors: Boolean;
@@ -169,6 +175,11 @@ procedure TDarkThemeServices.ClearHandles;
 var
   Element: TThemedElement;
 begin
+  if FTreeGlyphTheme <> 0 then
+  begin
+    CloseThemeData(FTreeGlyphTheme);
+    FTreeGlyphTheme := 0;
+  end;
   for Element in TThemedElement do
     if FHandles[Element] <> 0 then
     begin
@@ -204,11 +215,29 @@ begin
     teButton:
       if wsButton in NativeStyles then Name := 'DarkMode_DarkTheme::Button'
       else Name := 'DarkMode_Explorer::Button';
-    teTreeview: Name := 'DarkMode_Explorer::TreeView';
+    teTreeview:
+      if wsTreeView in NativeStyles then Name := 'DarkMode_DarkTheme::TreeView'
+      else Name := 'DarkMode_Explorer::TreeView';
+    teListView:
+      if wsListView in NativeStyles then Name := 'DarkMode_DarkTheme::ListView'
+      else Exit(0);
+    teHeader:
+      if wsHeader in NativeStyles then Name := 'DarkMode_DarkTheme::Header'
+      else Exit(0);
+    teTab:
+      if wsTab in NativeStyles then Name := 'DarkMode_DarkTheme::Tab'
+      else Exit(0);
+    teSpin:
+      if wsUpDown in NativeStyles then Name := 'DarkMode_DarkTheme::Spin'
+      else Exit(0);
     teToolBar:
       if wsToolBar in NativeStyles then Name := 'DarkMode_DarkTheme::Toolbar'
       else Exit(0);
-    teScrollBar: Name := 'DarkMode_Explorer::Scrollbar';
+    teScrollBar:
+      begin
+        Name := ScrollThemeName;
+        if Name = nil then Exit(0);
+      end;
     teStatus:
       if wsStatus in NativeStyles then Name := 'DarkMode_DarkTheme::Status'
       else Exit(0);
@@ -226,6 +255,21 @@ begin
   if FHandles[Element] = 0 then
     FHandles[Element] := Win32Int.OpenThemeDataForDpi(0, Name, Dpi);
   Result := FHandles[Element];
+end;
+
+function TDarkThemeServices.TreeGlyphTheme(DC: HDC): THandle;
+var
+  Dpi: UINT;
+begin
+  Dpi := PaintDpi(DC);
+  if FDpi <> Dpi then
+  begin
+    ClearHandles;
+    FDpi := Dpi;
+  end;
+  if FTreeGlyphTheme = 0 then
+    FTreeGlyphTheme := Win32Int.OpenThemeDataForDpi(0, 'DarkMode_Explorer::TreeView', Dpi);
+  Result := FTreeGlyphTheme;
 end;
 
 procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
@@ -256,6 +300,133 @@ begin
     Windows.FillRect(DC, Line, GetStockObject(18)); // DC_BRUSH
   end;
   SetDCBrushColor(DC, Old);
+end;
+
+function DrawTreeExpandGlyph(DC: HDC; Part, State: Integer; const R: TRect;
+  ClipRect: PRect): Boolean;
+var
+  Saved, Size: Integer;
+  Direction: TArrowDirection;
+  Ink: COLORREF;
+begin
+  Result := False;
+  if not (Part in [TVP_GLYPH, TVP_HOTGLYPH]) or
+    not (State in [GLPS_CLOSED, GLPS_OPENED]) then Exit;
+  if IsRectEmpty(R) then Exit(True);
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    IntersectClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
+    if ClipRect <> nil then
+      IntersectClipRect(DC, ClipRect^.Left, ClipRect^.Top,
+        ClipRect^.Right, ClipRect^.Bottom);
+    if State = GLPS_OPENED then Direction := adDown
+    else Direction := adRight;
+    if Part = TVP_HOTGLYPH then Ink := Foreground
+    else Ink := ItemText;
+    Size := Min(Max(1, MulDiv(3, PaintDpi(DC), 96)),
+      (Min(R.Width, R.Height) - 1) div 2);
+    DrawChevron(DC, R, Direction, Ink, Size);
+    Result := True;
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
+function DrawScrollBarElement(DC: HDC; const Details: TThemedElementDetails;
+  const R: TRect; ClipRect: PRect; Dpi: Integer): Boolean;
+var
+  Saved, State, Inset, Size: Integer;
+  Bounds: TRect;
+  Fill, Ink: COLORREF;
+  Direction: TArrowDirection;
+
+  procedure FillBounds(const B: TRect; Color: COLORREF);
+  begin
+    SetDCBrushColor(DC, Color);
+    Windows.FillRect(DC, B, GetStockObject(18));
+  end;
+
+begin
+  Result := False;
+  if (Details.Element <> teScrollBar) or
+    (Details.Part < 0) or (Details.Part > SBP_SIZEBOX) then Exit;
+  if (Details.Part = SBP_ARROWBTN) and
+    ((Details.State < 1) or (Details.State > 20)) then Exit;
+  if IsRectEmpty(R) then Exit(True);
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    IntersectClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
+    if ClipRect <> nil then
+      IntersectClipRect(DC, ClipRect^.Left, ClipRect^.Top,
+        ClipRect^.Right, ClipRect^.Bottom);
+    if Dpi <= 0 then Dpi := 96;
+    State := Details.State;
+    case Details.Part of
+      SBP_ARROWBTN:
+        begin
+          if State > 16 then
+          begin
+            Size := State - 17;
+            State := 2;
+          end
+          else
+          begin
+            Size := (State - 1) div 4;
+            State := (State - 1) mod 4 + 1;
+          end;
+          case Size of
+            0: Direction := adUp;
+            1: Direction := adDown;
+            2: Direction := adLeft;
+            else Direction := adRight;
+          end;
+          Fill := Surface;
+          Ink := ItemText;
+          case State of
+            2: Fill := HotColor;
+            3: Fill := EdgeColor;
+            4: Ink := DisabledText;
+          end;
+          FillBounds(R, Fill);
+          Size := Min(Max(1, MulDiv(3, Dpi, 96)),
+            (Min(R.Width, R.Height) - 2) div 2);
+          DrawChevron(DC, R, Direction, Ink, Size);
+        end;
+      SBP_THUMBBTNHORZ, SBP_THUMBBTNVERT:
+        begin
+          FillBounds(R, Surface);
+          Bounds := R;
+          if Details.Part = SBP_THUMBBTNHORZ then
+          begin
+            Inset := Min(Max(1, MulDiv(2, Dpi, 96)), (R.Height - 1) div 2);
+            InflateRect(Bounds, 0, -Inset);
+          end
+          else
+          begin
+            Inset := Min(Max(1, MulDiv(2, Dpi, 96)), (R.Width - 1) div 2);
+            InflateRect(Bounds, -Inset, 0);
+          end;
+          case State of
+            2: Fill := $898989;
+            3: Fill := $A0A0A0;
+            4: Fill := DisabledEdge;
+            else Fill := $6B6B6B;
+          end;
+          FillBounds(Bounds, Fill);
+        end;
+      SBP_LOWERTRACKHORZ, SBP_UPPERTRACKHORZ,
+      SBP_LOWERTRACKVERT, SBP_UPPERTRACKVERT:
+        if State = 3 then FillBounds(R, HotColor)
+        else FillBounds(R, Surface);
+      SBP_GRIPPERHORZ, SBP_GRIPPERVERT: ;
+      else FillBounds(R, Surface);
+    end;
+    Result := True;
+  finally
+    RestoreDC(DC, Saved);
+  end;
 end;
 
 procedure DrawSpin(DC: HDC; const Details: TThemedElementDetails; const R: TRect);
@@ -516,6 +687,20 @@ var
 begin
   if DarkActive and ThemesEnabled then
   begin
+    if (Details.Element = teTreeview) and
+      (Details.Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
+      (Details.State in [GLPS_CLOSED, GLPS_OPENED]) then
+    begin
+      if not IsWindows10 then
+      begin
+        ThemeHandle := TreeGlyphTheme(DC);
+        if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC,
+          Details.Part, Details.State, R, ClipRect) = S_OK) then Exit;
+      end;
+      if DrawTreeExpandGlyph(DC, Details.Part, Details.State, R, ClipRect) then Exit;
+    end;
+    if (Details.Element = teScrollBar) and (ScrollThemeName = nil) and
+      DrawScrollBarElement(DC, Details, R, ClipRect, PaintDpi(DC)) then Exit;
     { The Lazarus menu designer draws its bar through theme services. }
     if (Details.Element = teMenu) and (Details.Part in [MENU_BARBACKGROUND, MENU_BARITEM]) then
     begin
@@ -543,6 +728,9 @@ begin
     if ((Details.Element = teSpin) and (Details.Part in [SPNP_UP..SPNP_DOWNHORZ])) or
       ((Details.Element = teHeader) and (Details.Part = HP_HEADERSORTARROW)) then
     begin
+      ThemeHandle := ElementTheme(DC, Details.Element);
+      if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC, Details.Part,
+        Details.State, R, ClipRect) = S_OK) then Exit;
       Saved := SaveDC(DC);
       if Saved = 0 then Exit;
       try
@@ -603,6 +791,9 @@ begin
       ((Details.Element = teTab) and (Details.Part in [TABP_PANE, TABP_BODY])) or
       ((Details.Element = teStatus) and (Details.Part = 0)) then
     begin
+      ThemeHandle := ElementTheme(DC, Details.Element);
+      if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC, Details.Part,
+        Details.State, R, ClipRect) = S_OK) then Exit;
       Bounds := R;
       if Assigned(ClipRect) then IntersectRect(Bounds, R, ClipRect^);
       Fill := COLOR_BTNFACE;
@@ -627,6 +818,8 @@ begin
         DrawNativeCheckBoxMark(ThemeHandle, DC, Details.State, R, ClipRect);
       Exit;
     end;
+    if (Details.Element = teScrollBar) and
+      DrawScrollBarElement(DC, Details, R, ClipRect, PaintDpi(DC)) then Exit;
   end;
   inherited;
 end;
@@ -661,7 +854,20 @@ begin
   end;
 end;
 
+function PaintInterceptedScrollPart(DC: HDC; Part, State: Integer;
+  const Bounds: TRect; Clip: PRect): Boolean;
+var
+  Details: TThemedElementDetails;
+begin
+  Details := Default(TThemedElementDetails);
+  Details.Element := teScrollBar;
+  Details.Part := Part;
+  Details.State := State;
+  Result := DarkActive and DrawScrollBarElement(DC, Details, Bounds, Clip, PaintDpi(DC));
+end;
+
 initialization
+  ScrollPartPainter := @PaintInterceptedScrollPart;
   SelectColors(False);
   RegisterInterfaceFinalizationHandler(@ReleaseBrushes);
 {$ENDIF}

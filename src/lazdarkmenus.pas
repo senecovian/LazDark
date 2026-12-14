@@ -13,6 +13,7 @@ uses Windows, Menus;
 function PaintMenuItem(Wnd: HWND; Menu: TMenu; L: LPARAM): Boolean;
 procedure StylePopup(Wnd: HWND);
 procedure UpdatePopupBackground(Msg: UINT; Menu: HMENU; L: LPARAM);
+procedure RestoreNativePopups;
 procedure PaintMenuDivider(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
 
 {$ENDIF}
@@ -22,7 +23,7 @@ implementation
 {$IFDEF LCLWin32}
 
 uses Forms, Graphics, LCLProc, LazUTF8, Win32Int, Win32WSMenus,
-  LazDarkTheme, LazDarkNative, LazDark;
+  LazDarkTheme, LazDarkNative, LazDark, Math, Types;
 
 type
   TArrow = record
@@ -31,6 +32,15 @@ type
   end;
   TArrowList = array of TArrow;
   PArrowList = ^TArrowList;
+  TNativeMenuItem = record
+    Menu: HMENU;
+    ID, ItemType: UINT;
+    Data: PtrUInt;
+    OriginalBitmap, NativeBitmap: HBITMAP;
+  end;
+
+var
+  NativeMenuItems: array of TNativeMenuItem;
 
 threadvar
   PendingArrows: PArrowList;
@@ -65,12 +75,266 @@ begin
   end;
 end;
 
+function NativeMenuBitmap(Item: TMenuItem; Dpi: Integer): HBITMAP;
+var
+  ScreenDC, DC: HDC;
+  BlackBitmap, WhiteBitmap: HBITMAP;
+  BlackBits, WhiteBits: Pointer;
+  BlackPixel, WhitePixel: PDWORD;
+  Previous: HGDIOBJ;
+  Info: Windows.TBitmapInfo;
+  Size: TPoint;
+  Bounds: TRect;
+  I, Count, Alpha, Difference, Red, Green, Blue: Integer;
+begin
+  Result := 0;
+  ScreenDC := GetDC(0);
+  if ScreenDC = 0 then Exit;
+  try
+    Size := Item.GetIconSize(ScreenDC, Dpi);
+    if (Size.X <= 0) or (Size.Y <= 0) or (Size.X > 512) or (Size.Y > 512) then Exit;
+    Count := Size.X * Size.Y;
+    Info := Default(Windows.TBitmapInfo);
+    Info.bmiHeader.biSize := SizeOf(Info.bmiHeader);
+    Info.bmiHeader.biWidth := Size.X;
+    Info.bmiHeader.biHeight := -Size.Y;
+    Info.bmiHeader.biPlanes := 1;
+    Info.bmiHeader.biBitCount := 32;
+    Info.bmiHeader.biCompression := BI_RGB;
+    BlackBits := nil;
+    BlackBitmap := CreateDIBSection(ScreenDC, Info, DIB_RGB_COLORS, BlackBits, 0, 0);
+    if BlackBitmap = 0 then Exit;
+    try
+      WhiteBits := nil;
+      WhiteBitmap := CreateDIBSection(ScreenDC, Info, DIB_RGB_COLORS, WhiteBits, 0, 0);
+      if WhiteBitmap = 0 then Exit;
+      try
+        if (BlackBits = nil) or (WhiteBits = nil) then Exit;
+        FillChar(BlackBits^, Count * SizeOf(DWORD), 0);
+        FillChar(WhiteBits^, Count * SizeOf(DWORD), $FF);
+        DC := CreateCompatibleDC(ScreenDC);
+        if DC = 0 then Exit;
+        try
+          Bounds := Rect(0, 0, 0, 0);
+          Previous := Windows.SelectObject(DC, BlackBitmap);
+          if Previous = 0 then Exit;
+          try
+            DrawMenuItemIcon(Item, DC, Bounds, False);
+            GdiFlush;
+            if Windows.SelectObject(DC, WhiteBitmap) = 0 then Exit;
+            DrawMenuItemIcon(Item, DC, Bounds, False);
+            GdiFlush;
+          finally
+            Windows.SelectObject(DC, Previous);
+          end;
+        finally
+          DeleteDC(DC);
+        end;
+        BlackPixel := PDWORD(BlackBits);
+        WhitePixel := PDWORD(WhiteBits);
+        for I := 0 to Count - 1 do
+        begin
+          Blue := Integer(BlackPixel^ and $FF);
+          Green := Integer((BlackPixel^ shr 8) and $FF);
+          Red := Integer((BlackPixel^ shr 16) and $FF);
+          Difference := Max(Integer(WhitePixel^ and $FF) - Blue,
+            Max(Integer((WhitePixel^ shr 8) and $FF) - Green,
+                Integer((WhitePixel^ shr 16) and $FF) - Red));
+          Alpha := Max(Max(Red, Max(Green, Blue)), 255 - EnsureRange(Difference, 0, 255));
+          BlackPixel^ := (BlackPixel^ and $00FFFFFF) or (DWORD(Alpha) shl 24);
+          Inc(BlackPixel);
+          Inc(WhitePixel);
+        end;
+        Result := BlackBitmap;
+        BlackBitmap := 0;
+      finally
+        Windows.DeleteObject(WhiteBitmap);
+      end;
+    finally
+      if BlackBitmap <> 0 then Windows.DeleteObject(BlackBitmap);
+    end;
+  finally
+    ReleaseDC(0, ScreenDC);
+  end;
+end;
+
+procedure RestoreNativePopup(Menu: HMENU);
+var
+  I, J: Integer;
+  Info: Windows.TMenuItemInfoW;
+  Item: TNativeMenuItem;
+  ReleaseBitmap: Boolean;
+begin
+  for I := High(NativeMenuItems) downto 0 do
+  begin
+    Item := NativeMenuItems[I];
+    if (Menu <> 0) and (Item.Menu <> Menu) then Continue;
+    ReleaseBitmap := True;
+    if IsMenu(Item.Menu) then
+      for J := 0 to GetMenuItemCount(Item.Menu) - 1 do
+      begin
+        Info := Default(Windows.TMenuItemInfoW);
+        Info.cbSize := SizeOf(Info);
+        Info.fMask := MIIM_ID or MIIM_DATA or MIIM_FTYPE or MIIM_BITMAP;
+        if not GetMenuItemInfoW(Item.Menu, J, True, @Info) then
+        begin
+          ReleaseBitmap := False;
+          Continue;
+        end;
+        if (Info.wID <> Item.ID) or (Info.dwItemData <> Item.Data) then
+        begin
+          if (Item.NativeBitmap <> 0) and (Info.hbmpItem = Item.NativeBitmap) then
+            ReleaseBitmap := False;
+          Continue;
+        end;
+        Info.fMask := MIIM_FTYPE;
+        Info.fType := Info.fType or (Item.ItemType and MFT_OWNERDRAW);
+        if (Item.NativeBitmap <> 0) and (Info.hbmpItem = Item.NativeBitmap) then
+        begin
+          Info.fMask := Info.fMask or MIIM_BITMAP;
+          Info.hbmpItem := Item.OriginalBitmap;
+        end;
+        if not SetMenuItemInfoW(Item.Menu, J, True, @Info) and
+          (Info.fMask and MIIM_BITMAP <> 0) then ReleaseBitmap := False;
+        Break;
+      end;
+    if ReleaseBitmap and (Item.NativeBitmap <> 0) then
+      Windows.DeleteObject(Item.NativeBitmap);
+    NativeMenuItems[I] := NativeMenuItems[High(NativeMenuItems)];
+    SetLength(NativeMenuItems, Length(NativeMenuItems) - 1);
+  end;
+end;
+
+procedure RestoreNativePopups;
+begin
+  RestoreNativePopup(0);
+end;
+
+function PrepareNativePopup(Menu: HMENU): Boolean;
+var
+  Popup: TPopupMenu;
+  Item: TMenuItem;
+  Info: Windows.TMenuItemInfoW;
+  I, Count, Index, Dpi: Integer;
+  Caption: UnicodeString;
+  Monitor: TMonitor;
+  Bitmap: HBITMAP;
+begin
+  Result := False;
+  Popup := ActivePopupMenu;
+  if (Popup = nil) or Popup.OwnerDraw or Assigned(Popup.OnDrawItem) or
+    Assigned(Popup.OnMeasureItem) then Exit;
+  Count := GetMenuItemCount(Menu);
+  if Count <= 0 then Exit;
+  for I := 0 to Count - 1 do
+  begin
+    Info := Default(Windows.TMenuItemInfoW);
+    Info.cbSize := SizeOf(Info);
+    Info.fMask := MIIM_ID or MIIM_DATA or MIIM_FTYPE;
+    if not GetMenuItemInfoW(Menu, I, True, @Info) then Exit;
+    if Info.fType and MFT_OWNERDRAW = 0 then Continue;
+    Item := Popup.FindItem(Info.wID, fkCommand);
+    if (Item = nil) or (PtrUInt(Item) <> Info.dwItemData) or
+      Assigned(Item.OnDrawItem) or Assigned(Item.OnMeasureItem) then Exit;
+  end;
+  Monitor := Screen.MonitorFromPoint(Popup.PopupPoint);
+  if Monitor <> nil then Dpi := Monitor.PixelsPerInch
+  else Dpi := Screen.MenuFont.PixelsPerInch;
+  for I := 0 to Count - 1 do
+  begin
+    Info := Default(Windows.TMenuItemInfoW);
+    Info.cbSize := SizeOf(Info);
+    Info.fMask := MIIM_ID or MIIM_DATA or MIIM_FTYPE or MIIM_BITMAP;
+    if not GetMenuItemInfoW(Menu, I, True, @Info) then
+    begin
+      RestoreNativePopup(Menu);
+      Exit;
+    end;
+    if Info.fType and MFT_OWNERDRAW = 0 then Continue;
+    Item := Popup.FindItem(Info.wID, fkCommand);
+    if (Item = nil) or (PtrUInt(Item) <> Info.dwItemData) then
+    begin
+      RestoreNativePopup(Menu);
+      Exit;
+    end;
+    Bitmap := 0;
+    if Item.HasIcon and (Info.fType and MFT_SEPARATOR = 0) then
+    begin
+      Bitmap := NativeMenuBitmap(Item, Dpi);
+      if Bitmap = 0 then
+      begin
+        RestoreNativePopup(Menu);
+        Exit;
+      end;
+    end;
+    Index := Length(NativeMenuItems);
+    SetLength(NativeMenuItems, Index + 1);
+    NativeMenuItems[Index].Menu := Menu;
+    NativeMenuItems[Index].ID := Info.wID;
+    NativeMenuItems[Index].ItemType := Info.fType;
+    NativeMenuItems[Index].Data := Info.dwItemData;
+    NativeMenuItems[Index].OriginalBitmap := Info.hbmpItem;
+    NativeMenuItems[Index].NativeBitmap := Bitmap;
+    Info.fMask := MIIM_FTYPE;
+    Info.fType := Info.fType and not UINT(MFT_OWNERDRAW);
+    if Bitmap <> 0 then
+    begin
+      Info.fMask := Info.fMask or MIIM_BITMAP;
+      Info.hbmpItem := Bitmap;
+    end;
+    if Info.fType and MFT_SEPARATOR = 0 then
+    begin
+      Caption := UTF8ToUTF16(Item.Caption);
+      if Item.ShortCut <> 0 then
+      begin
+        Caption := Caption + #9 + UTF8ToUTF16(ShortCutToText(Item.ShortCut));
+        if Item.ShortCutKey2 <> 0 then
+          Caption := Caption + ', ' + UTF8ToUTF16(ShortCutToText(Item.ShortCutKey2));
+      end;
+      Info.fMask := Info.fMask or MIIM_STRING;
+      Info.dwTypeData := PWideChar(Caption);
+      Info.cch := Length(Caption);
+    end;
+    if not SetMenuItemInfoW(Menu, I, True, @Info) then
+    begin
+      RestoreNativePopup(Menu);
+      Exit;
+    end;
+  end;
+  Result := True;
+end;
+
+function PopupUsesNative(Wnd: HWND): Boolean;
+const
+  MN_GETHMENU = $01E1;
+var
+  Menu: HMENU;
+  Info: Windows.TMenuItemInfoW;
+  I: Integer;
+begin
+  Result := False;
+  if not NativeSystemDark then Exit;
+  Menu := HMENU(SendMessage(Wnd, MN_GETHMENU, 0, 0));
+  if Menu = 0 then Exit(True);
+  if not IsMenu(Menu) then Exit;
+  for I := 0 to GetMenuItemCount(Menu) - 1 do
+  begin
+    Info := Default(Windows.TMenuItemInfoW);
+    Info.cbSize := SizeOf(Info);
+    Info.fMask := MIIM_FTYPE;
+    if not GetMenuItemInfoW(Menu, I, True, @Info) or
+      (Info.fType and MFT_OWNERDRAW <> 0) then Exit;
+  end;
+  Result := True;
+end;
+
 procedure UpdatePopupBackground(Msg: UINT; Menu: HMENU; L: LPARAM);
 var
   Info: Windows.TMenuInfo;
   I: Integer;
   Item: Windows.TMenuItemInfoW;
 begin
+  if Msg = WM_UNINITMENUPOPUP then RestoreNativePopup(Menu);
   Info := Default(Windows.TMenuInfo);
   Info.cbSize := SizeOf(Info);
   Info.fMask := MIM_BACKGROUND;
@@ -85,6 +349,7 @@ begin
     { USER32 fills the gaps around owner-drawn rows before WM_DRAWITEM.
       Leave system menus, native text and application brushes alone. }
     if not DarkActive or (HiWord(L) <> 0) or (Info.hbrBack <> 0) then Exit;
+    if NativePopupMenus and PrepareNativePopup(Menu) then Exit;
     Item := Default(Windows.TMenuItemInfoW);
     Item.cbSize := SizeOf(Item);
     Item.fMask := MIIM_FTYPE;
@@ -148,7 +413,9 @@ var
   Arrows: TArrowList;
   Previous: PArrowList;
 begin
-  if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkMenus.PopupProc, ID);
+  if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkMenus.PopupProc, ID)
+  else if (Msg = $01E1) or PopupUsesNative(Wnd) then
+    Exit(NextSubclass(Wnd, Msg, W, L));
   if DarkActive and (Msg = WM_NCPAINT) then
   begin
     DC := GetWindowDC(Wnd);
@@ -191,7 +458,7 @@ procedure StylePopup(Wnd: HWND);
 const
   PopupID = 1;
 begin
-  if DarkActive then
+  if DarkActive and not PopupUsesNative(Wnd) then
   begin
     if InstallSubclass(Wnd, @PopupProc, PopupID, 0) then
       SetPopupBorder(Wnd, True, EdgeColor);
@@ -340,7 +607,11 @@ begin
   Draw := PDrawItemStruct(L);
   if (Draw = nil) or (Draw^.CtlType <> ODT_MENU) or (Draw^.itemData = 0) then Exit;
   { Win32WSMenus owns measurement. Popup menus use the application window. }
-  if Menu = nil then Menu := ActivePopupMenu;
+  if ActivePopupMenu <> nil then
+  begin
+    Item := ActivePopupMenu.FindItem(Draw^.itemID, fkCommand);
+    if (Item <> nil) and (PtrUInt(Item) = Draw^.itemData) then Menu := ActivePopupMenu;
+  end;
   if (Menu = nil) or Assigned(Menu.OnDrawItem) then Exit;
   Item := Menu.FindItem(Draw^.itemID, fkCommand);
   if (Item = nil) or (PtrUInt(Item) <> Draw^.itemData) or
