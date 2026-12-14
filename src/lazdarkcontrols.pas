@@ -24,7 +24,9 @@ var
 threadvar
   PaintingDesignerControl: TCustomControl;
   PaintingInspector: TCustomControl;
+  DesignerBackgroundBrush: HBRUSH;
 
+function LightDesignControl(Control: TWinControl): Boolean;
 function InspectorTextColor(Color, Background: COLORREF): COLORREF;
 
 procedure ObserveApplication(Wnd: HWND; Changed: TAppearanceEvent);
@@ -169,17 +171,31 @@ begin
   end;
 end;
 
+function IsFormEditorPage(Control: TWinControl): Boolean;
+begin
+  Result := (Control is TTabSheet) and (Control.Parent <> nil) and
+    Control.Parent.ClassNameIs('TSourcePageControl') and
+    (TTabSheet(Control).PageIndex = 1);
+end;
+
 function LightDesignControl(Control: TWinControl): Boolean;
 begin
   Result := False;
   if not (StyleDesigner and LightFormEditor and DarkActive) then Exit;
   while Control <> nil do
   begin
-    if csDesigning in Control.ComponentState then Exit(True);
-    if (Control is TToolBar) and (Control.Parent <> nil) and
-      (Control.Owner = Control.Parent) and Control.Parent.ClassNameIs('TResizeControl') then Exit(True);
+    if (csDesigning in Control.ComponentState) or IsFormEditorPage(Control) then Exit(True);
     Control := Control.Parent;
   end;
+end;
+
+function IsDesignerSurface(Control: TWinControl): Boolean;
+begin
+  Result := (Control is TCustomForm) or IsFormEditorPage(Control) or
+    Control.ClassNameIs('TResizer') or Control.ClassNameIs('TResizeControl') or
+    Control.ClassNameIs('TResizeFormContainer') or
+    ((Control.ClassType = TWinControl) and (Control.Parent <> nil) and
+     Control.Parent.ClassNameIs('TResizeControl'));
 end;
 
 procedure ListColors(Wnd: HWND; Control: TWinControl);
@@ -581,13 +597,22 @@ function ControlProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
 var
   PreviousContext, ColorMessage: Boolean;
   Control: TWinControl;
-  FormBrush: TBrush;
-  OriginalColor: TColor;
+  PreviousBrush: HBRUSH;
+  Bounds: TRect;
 begin
   Control := TWinControl(Data);
   PreviousContext := LightDesignerContext;
+  PreviousBrush := DesignerBackgroundBrush;
   LightDesignerContext := LightDesignControl(Control);
+  DesignerBackgroundBrush := 0;
   try
+    if PreviousContext and (Msg = WM_PRINTCLIENT) and (W <> 0) and
+      (L = PRF_CLIENT) and Control.ClassNameIs('TSourcePageControl') and
+      GetClientRect(Wnd, Bounds) then
+    begin
+      Windows.FillRect(HDC(W), Bounds, GetStockObject(WHITE_BRUSH));
+      Exit(0);
+    end;
     if DarkActive and ((Msg = WM_PAINT) or (Msg = WM_PRINTCLIENT) or
       (Msg = WM_NCPAINT) or (Msg = WM_SHOWWINDOW)) and
       (LightDesignerContext <> IsLightDesignerWindow(Wnd)) then
@@ -601,25 +626,13 @@ begin
       LightDesignerContext := True;
     if LightDesignerContext and (Control is TCustomListView) then
       L := LightListColor(Control, Msg, L);
-    FormBrush := nil;
-    if LightDesignerContext and (Control is TCustomForm) and
-      ((Msg = WM_PAINT) or (Msg = WM_ERASEBKGND) or (Msg = WM_PRINTCLIENT) or
-       (Msg = WM_PRINT)) then
+    if LightDesignerContext and (Msg = WM_ERASEBKGND) and IsDesignerSurface(Control) then
       case Control.Color of
         clDefault, clBtnFace, clForm:
           if (Control.Brush.Style = bsSolid) and (Control.Brush.Bitmap = nil) then
-          begin
-            FormBrush := Control.Brush;
-            OriginalColor := FormBrush.Color;
-            if OriginalColor = clWhite then FormBrush := nil
-            else FormBrush.Color := clWhite;
-          end;
+            DesignerBackgroundBrush := Control.Brush.Reference.Handle;
       end;
-    try
-      Result := DispatchControl(Wnd, Msg, W, L, ID, Data);
-    finally
-      if (FormBrush <> nil) and IsWindow(Wnd) then FormBrush.Color := OriginalColor;
-    end;
+    Result := DispatchControl(Wnd, Msg, W, L, ID, Data);
     if LightDesignerContext and not PreviousContext and (Control is TCustomBitBtn) and
       ((Msg = BCM_SETIMAGELIST) or (Msg = BM_SETIMAGE)) and
       not (csDestroying in Control.ComponentState) then QueueControlRefresh(Wnd, True);
@@ -627,6 +640,7 @@ begin
       if LightDesignerContext then Result := LRESULT(LightSystemBrush(HBRUSH(Result)))
       else if StyleDesigner then Result := LRESULT(DarkSystemBrush(HBRUSH(Result)));
   finally
+    DesignerBackgroundBrush := PreviousBrush;
     LightDesignerContext := PreviousContext;
   end;
 end;

@@ -278,7 +278,7 @@ end;
 function TDarkThemeServices.InternalColorToRGB(Details: TThemedElementDetails;
   Color: TColor): COLORREF;
 begin
-  if DarkActive and not LightDesignerContext then Result := Graphics.ColorToRGB(Color)
+  if DarkActive then Result := Graphics.ColorToRGB(Color)
   else Result := inherited;
 end;
 
@@ -1139,7 +1139,7 @@ var
   Saved: Integer;
   Caption: UnicodeString;
 begin
-  if not DarkActive or LightDesignerContext then
+  if not DarkActive then
   begin
     inherited;
     Exit;
@@ -1149,7 +1149,14 @@ begin
   if Saved = 0 then Exit;
   try
     SetBkMode(DC, TRANSPARENT);
-    if IsDisabled(Details) or ((Details.Element = teMenu) and
+    if LightDesignerContext then
+    begin
+      if IsDisabled(Details) or ((Details.Element = teMenu) and
+        (Details.Part = MENU_BARITEM) and (Details.State in [MBI_DISABLED..MBI_DISABLEDPUSHED])) then
+        SetTextColor(DC, Windows.GetSysColor(COLOR_GRAYTEXT))
+      else SetTextColor(DC, Windows.GetSysColor(COLOR_WINDOWTEXT));
+    end
+    else if IsDisabled(Details) or ((Details.Element = teMenu) and
       (Details.Part = MENU_BARITEM) and (Details.State in [MBI_DISABLED..MBI_DISABLEDPUSHED])) then
       SetTextColor(DC, DisabledText)
     else if (Details.Element = teHeader) or

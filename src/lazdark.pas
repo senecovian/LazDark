@@ -73,13 +73,23 @@ type
     Active: Boolean;
   end;
 
+  TDesignerPaintScope = record
+    Wnd: HWND;
+    DC: HDC;
+    PreviousContext: Boolean;
+  end;
+
   TDarkWidgetSet = class(TWin32WidgetSet)
+  private
+    FDesignerPaintScopes: array of TDesignerPaintScope;
   protected
     function CreateThemeServices: TThemeServices; override;
   public
     procedure AppInit(var ScreenInfo: TScreenInfo); override;
     function GetSysColor(NIndex: Integer): DWORD; override;
     function GetSysColorBrush(NIndex: Integer): HBRUSH; override;
+    function GetDesignerDC(WindowHandle: HWND): HDC; override;
+    function ReleaseDesignerDC(hWnd: HWND; DC: HDC): Integer; override;
     function CreatePenIndirect(const LogPen: LCLType.TLogPen): HPEN; override;
     function ExtCreatePen(dwPenStyle, dwWidth: DWORD; const lplb: LCLType.TLogBrush;
       dwStyleCount: DWORD; lpStyle: PDWORD): HPEN; override;
@@ -381,6 +391,44 @@ begin
   if NativeAvailable then ObserveApplication(GetAppHandle, @UpdateAppearance);
 end;
 
+function TDarkWidgetSet.GetDesignerDC(WindowHandle: HWND): HDC;
+var
+  N: Integer;
+begin
+  Result := inherited GetDesignerDC(WindowHandle);
+  if (Result = 0) or (GetCurrentThreadId <> MainThreadID) then Exit;
+  if not (StyleDesigner and LightFormEditor and DarkActive) and
+    (Length(FDesignerPaintScopes) = 0) then Exit;
+  N := Length(FDesignerPaintScopes);
+  SetLength(FDesignerPaintScopes, N + 1);
+  FDesignerPaintScopes[N].Wnd := WindowHandle;
+  FDesignerPaintScopes[N].DC := Result;
+  FDesignerPaintScopes[N].PreviousContext := LightDesignerContext;
+  LightDesignerContext := LightDesignControl(FindControl(WindowHandle));
+end;
+
+function TDarkWidgetSet.ReleaseDesignerDC(hWnd: HWND; DC: HDC): Integer;
+var
+  I, J: Integer;
+begin
+  try
+    Result := inherited ReleaseDesignerDC(hWnd, DC);
+  finally
+    if (GetCurrentThreadId = MainThreadID) and (Length(FDesignerPaintScopes) <> 0) then
+      for I := High(FDesignerPaintScopes) downto 0 do
+        if (FDesignerPaintScopes[I].Wnd = hWnd) and (FDesignerPaintScopes[I].DC = DC) then
+        begin
+          if I = High(FDesignerPaintScopes) then
+            LightDesignerContext := FDesignerPaintScopes[I].PreviousContext
+          else FDesignerPaintScopes[I + 1].PreviousContext := FDesignerPaintScopes[I].PreviousContext;
+          for J := I to High(FDesignerPaintScopes) - 1 do
+            FDesignerPaintScopes[J] := FDesignerPaintScopes[J + 1];
+          SetLength(FDesignerPaintScopes, Length(FDesignerPaintScopes) - 1);
+          Break;
+        end;
+  end;
+end;
+
 function TDarkWidgetSet.GetSysColor(NIndex: Integer): DWORD;
 begin
   if DarkActive and not LightDesignerContext and DarkColor(NIndex, Result) then Exit;
@@ -434,7 +482,12 @@ end;
 
 function TDarkWidgetSet.FillRect(DC: HDC; const Rect: TRect; Brush: HBRUSH): Boolean;
 begin
-  if LightDesignerContext then Brush := LightSystemBrush(Brush)
+  if LightDesignerContext then
+  begin
+    if (DesignerBackgroundBrush <> 0) and (Brush = DesignerBackgroundBrush) then
+      Brush := GetStockObject(WHITE_BRUSH)
+    else Brush := LightSystemBrush(Brush);
+  end
   else if DarkActive and StyleDesigner then Brush := DarkSystemBrush(Brush);
   Result := inherited FillRect(DC, Rect, Brush);
 end;
