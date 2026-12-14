@@ -19,8 +19,6 @@ LazDark brings the look of Windows 11 to traditional Win32 applications. It uses
 
 The IDE package brings dark mode to the Object Inspector, component palette, form designer, source editor interface and menus. Switch the theme or renderer from **Tools > LazDark** without restarting Lazarus.
 
-![Lazarus IDE with the LazDark editor scheme](docs/editor.png)
-
 Prefer designing light forms? The experimental **Light form editor** option keeps the form editor light while the rest of the IDE stays dark. The IDE and your applications have independent appearance settings.
 
 ## Getting started
