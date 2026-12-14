@@ -127,7 +127,7 @@ function PreferredStyles: TWindowStyles;
 const
   Styles: array[TNativeControl] of TWindowStyles = (
     [wsButton, wsIndicator, wsToolBar], [wsEdit, wsCombo, wsListBox], [wsHeader],
-    [wsTab], [wsStatus], [wsScrollBar, wsTreeView, wsListView], [wsUpDown]);
+    [wsTab], [wsStatus], [wsScrollBar], [wsUpDown]);
 var
   Group: TNativeControl;
 begin

@@ -247,9 +247,7 @@ begin
     teButton:
       if wsButton in NativeStyles then Name := 'DarkMode_DarkTheme::Button'
       else Name := 'DarkMode_Explorer::Button';
-    teTreeview:
-      if wsTreeView in NativeStyles then Name := 'DarkMode_DarkTheme::TreeView'
-      else Name := 'DarkMode_Explorer::TreeView';
+    teTreeview: Name := 'DarkMode_Explorer::TreeView';
     teListView:
       if wsListView in NativeStyles then Name := 'DarkMode_DarkTheme::ListView'
       else Exit(0);
