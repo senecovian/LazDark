@@ -68,17 +68,6 @@ procedure SetDarkFrame(Corners: TDarkCorners; Border: TColor = clDefault;
 
 implementation
 
-function ExpandNativeControls(Controls: TNativeControls): TNativeControls;
-begin
-  Result := Controls * IndependentNativeControls;
-  if ncButtons in Controls then
-    Result := Result + [ncPushButtons, ncCheckBoxes, ncRadioButtons, ncGroupBoxes, ncToolBars];
-  if ncInputs in Controls then
-    Result := Result + [ncEditFields, ncComboBoxes, ncListBoxes];
-  if ncScrollBars in Controls then
-    Result := Result + [ncScrollBarsOnly, ncTreeViews, ncListViews];
-end;
-
 {$IFDEF LCLWin32}
 
 uses Windows, SysUtils, LCLType, Themes, Forms, Controls, ComCtrls, Win32Int, Win32Def,
@@ -92,6 +81,8 @@ type
   TPenCacheAccess = class(TPenHandleCache)
     procedure RefreshColors;
   end;
+
+  TAppearanceListeners = array of TNotifyEvent;
 
   TSystemPen = record
     Original, Replacement: HPEN;
@@ -125,7 +116,7 @@ var
   ActiveOptions: TDarkOptions = WindowsOptions;
   RequestedFeatures: TDarkFeatures = DefaultDarkFeatures;
   ActiveFeatures: TDarkFeatures = DefaultDarkFeatures;
-  AppearanceListeners: array of TNotifyEvent;
+  AppearanceListeners: TAppearanceListeners;
   Started, Updating, Pending, OwnsInterface: Boolean;
   SystemPens: array of TSystemPen;
   { Low-byte filters keep unrelated GDI selections out of the cache lock.
@@ -190,7 +181,7 @@ end;
 
 procedure NotifyAppearanceListeners;
 var
-  Snapshot: array of TNotifyEvent;
+  Snapshot: TAppearanceListeners;
   Handler: TNotifyEvent;
 begin
   Snapshot := Copy(AppearanceListeners, 0, Length(AppearanceListeners));
@@ -756,5 +747,16 @@ begin
 end;
 
 {$ENDIF}
+
+function ExpandNativeControls(Controls: TNativeControls): TNativeControls;
+begin
+  Result := Controls * IndependentNativeControls;
+  if ncButtons in Controls then
+    Result := Result + [ncPushButtons, ncCheckBoxes, ncRadioButtons, ncGroupBoxes, ncToolBars];
+  if ncInputs in Controls then
+    Result := Result + [ncEditFields, ncComboBoxes, ncListBoxes];
+  if ncScrollBars in Controls then
+    Result := Result + [ncScrollBarsOnly, ncTreeViews, ncListViews];
+end;
 
 end.

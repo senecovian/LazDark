@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <Package Version="6">
+    <Name Value="LazDarkVirtualTrees"/>
+    <Author Value="Senecovian &lt;senecovian@gmail.com&gt;"/>
+    <CompilerOptions>
+      <Version Value="11"/>
+      <SearchPaths>
+        <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/$(LCLWidgetType)"/>
+      </SearchPaths>
+    </CompilerOptions>
+    <Description Value="Optional LazDark VirtualTreeView glyph support"/>
+    <License Value="LGPL 2.1 or later with linking exception"/>
+    <Version Minor="1"/>
+    <Files>
+      <Item>
+        <Filename Value="lazdarkvirtualtreesupport.pas"/>
+        <UnitName Value="LazDarkVirtualTreeSupport"/>
+      </Item>
+    </Files>
+    <RequiredPkgs>
+      <Item><PackageName Value="LazDarkRuntime"/></Item>
+      <Item><PackageName Value="laz.virtualtreeview_package"/></Item>
+    </RequiredPkgs>
+    <UsageOptions><UnitPath Value="$(PkgOutDir)"/></UsageOptions>
+    <PublishOptions><Version Value="2"/></PublishOptions>
+  </Package>
+</CONFIG>

@@ -1,275 +1,465 @@
 object LazDarkOptionsFrame: TLazDarkOptionsFrame
   Height = 458
-  Width = 480
+  Width = 500
   ClientHeight = 458
-  ClientWidth = 480
+  ClientWidth = 500
   TabOrder = 0
-  object AppearanceLabel: TLabel
-    Left = 12
-    Top = 12
-    Caption = '&Appearance'
-    FocusControl = AppearanceBox
-  end
-  object AppearanceBox: TComboBox
-    Left = 12
-    Top = 31
-    AnchorSideLeft.Control = AppearanceLabel
-    AnchorSideTop.Control = AppearanceLabel
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 4
-    Width = 188
-    Style = csDropDownList
+  object Pages: TPageControl
+    Align = alClient
+    ActivePage = AppearancePage
     TabOrder = 0
-    OnChange = SelectionChanged
-  end
-  object RendererLabel: TLabel
-    Left = 220
-    Top = 12
-    AnchorSideLeft.Control = AppearanceBox
-    AnchorSideLeft.Side = asrBottom
-    BorderSpacing.Left = 20
-    Caption = '&Renderer'
-    FocusControl = RendererBox
-  end
-  object RendererBox: TComboBox
-    Left = 220
-    Top = 31
-    AnchorSideLeft.Control = RendererLabel
-    AnchorSideTop.Control = RendererLabel
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 4
-    Width = 188
-    Style = csDropDownList
-    TabOrder = 1
-    OnChange = SelectionChanged
-  end
-  object Windows10Compatibility: TCheckBox
-    Left = 12
-    Top = 65
-    AnchorSideLeft.Control = AppearanceBox
-    AnchorSideTop.Control = AppearanceBox
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 8
-    AutoSize = True
-    Caption = 'Enable Windows 10 dark mode compatibility'
-    Checked = True
-    State = cbChecked
-    TabOrder = 2
-    OnChange = SelectionChanged
-  end
-  object OptionsLabel: TLabel
-    Left = 12
-    Top = 97
-    AnchorSideTop.Control = WindowsButton
-    AnchorSideTop.Side = asrCenter
-    Caption = 'Style presets'
-  end
-  object WindowsButton: TButton
-    Left = 94
-    Top = 92
-    AnchorSideLeft.Control = OptionsLabel
-    AnchorSideLeft.Side = asrBottom
-    BorderSpacing.Left = 10
-    AnchorSideTop.Control = Windows10Compatibility
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 12
-    AutoSize = True
-    Caption = 'Windows defaults'
-    OnClick = ChoosePreset
-    TabOrder = 3
-  end
-  object ClassicButton: TButton
-    Left = 226
-    Top = 92
-    AnchorSideLeft.Control = WindowsButton
-    AnchorSideLeft.Side = asrBottom
-    BorderSpacing.Left = 10
-    AnchorSideTop.Control = WindowsButton
-    AutoSize = True
-    Caption = 'LazDark classic'
-    OnClick = ChoosePreset
-    TabOrder = 4
-  end
-  object ControlsLabel: TLabel
-    Left = 12
-    Top = 136
-    AnchorSideTop.Control = WindowsButton
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 18
-    Caption = 'Controls'
-    Font.Style = [fsBold]
-    ParentFont = False
-  end
-  object TabAccent: TCheckBox
-    Left = 12
-    Top = 160
-    AnchorSideLeft.Control = ControlsLabel
-    AnchorSideTop.Control = ControlsLabel
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 8
-    AutoSize = True
-    Caption = 'Accent the selected tab'
-    OnChange = SelectionChanged
-    TabOrder = 5
-  end
-  object EditAccent: TCheckBox
-    Left = 12
-    Top = 184
-    AnchorSideLeft.Control = ControlsLabel
-    AnchorSideTop.Control = TabAccent
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 5
-    AutoSize = True
-    Caption = 'Underline focused fields'
-    OnChange = SelectionChanged
-    TabOrder = 6
-  end
-  object RoundedTools: TCheckBox
-    Left = 12
-    Top = 208
-    AnchorSideLeft.Control = ControlsLabel
-    AnchorSideTop.Control = EditAccent
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 5
-    AutoSize = True
-    Caption = 'Round toolbar highlights'
-    OnChange = SelectionChanged
-    TabOrder = 7
-  end
-  object FlatBevels: TCheckBox
-    Left = 12
-    Top = 232
-    AnchorSideLeft.Control = ControlsLabel
-    AnchorSideTop.Control = RoundedTools
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 5
-    AutoSize = True
-    Caption = 'Use flat borders'
-    OnChange = SelectionChanged
-    TabOrder = 8
-  end
-  object OriginalColors: TCheckBox
-    Left = 12
-    Top = 256
-    AnchorSideLeft.Control = ControlsLabel
-    AnchorSideTop.Control = FlatBevels
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 5
-    AutoSize = True
-    Caption = 'Use original LazDark colors'
-    OnChange = SelectionChanged
-    TabOrder = 9
-  end
-  object BoldCheckBoxMark: TCheckBox
-    Left = 12
-    Top = 280
-    AnchorSideLeft.Control = ControlsLabel
-    AnchorSideTop.Control = OriginalColors
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 5
-    AutoSize = True
-    Caption = 'Use bold checkbox marks'
-    OnChange = SelectionChanged
-    TabOrder = 10
-  end
-  object BarsLabel: TLabel
-    Left = 220
-    Top = 136
-    AnchorSideLeft.Control = RendererBox
-    AnchorSideTop.Control = ControlsLabel
-    Caption = 'Menu and status bars'
-    Font.Style = [fsBold]
-    ParentFont = False
-  end
-  object MatchMenuBar: TCheckBox
-    Left = 248
-    Top = 160
-    AnchorSideLeft.Control = BarsLabel
-    AnchorSideTop.Control = BarsLabel
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 8
-    AutoSize = True
-    Caption = 'Use a lighter menu bar'
-    OnChange = SelectionChanged
-    TabOrder = 11
-  end
-  object HideMenuDivider: TCheckBox
-    Left = 248
-    Top = 184
-    AnchorSideLeft.Control = BarsLabel
-    AnchorSideTop.Control = MatchMenuBar
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 5
-    AutoSize = True
-    Caption = 'Hide the menu divider'
-    OnChange = SelectionChanged
-    TabOrder = 12
-  end
-  object NoStatusBarFill: TCheckBox
-    Left = 248
-    Top = 208
-    AnchorSideLeft.Control = BarsLabel
-    AnchorSideTop.Control = HideMenuDivider
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 5
-    AutoSize = True
-    Caption = 'Remove the status bar fill'
-    OnChange = SelectionChanged
-    TabOrder = 13
-  end
-  object OtherLabel: TLabel
-    Left = 12
-    Top = 318
-    AnchorSideTop.Control = BoldCheckBoxMark
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 18
-    Caption = 'IDE'
-    Font.Style = [fsBold]
-    ParentFont = False
-  end
-  object LightGridDots: TCheckBox
-    Left = 12
-    Top = 342
-    AnchorSideLeft.Control = OtherLabel
-    AnchorSideTop.Control = OtherLabel
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 8
-    AutoSize = True
-    Caption = 'Use lighter grid dots in the form designer'
-    OnChange = SelectionChanged
-    TabOrder = 14
-  end
-  object InspectorTeal: TCheckBox
-    Left = 12
-    Top = 366
-    AnchorSideLeft.Control = OtherLabel
-    AnchorSideTop.Control = LightGridDots
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 5
-    AutoSize = True
-    Caption = 'Use light teal Object Inspector text'
-    OnChange = SelectionChanged
-    TabOrder = 15
-  end
-  object ColorsButton: TButton
-    Left = 12
-    Top = 408
-    AnchorSideTop.Control = InspectorTeal
-    AnchorSideTop.Side = asrBottom
-    BorderSpacing.Top = 18
-    AutoSize = True
-    Caption = 'Editor &colors...'
-    OnClick = OpenColors
-    TabOrder = 16
-  end
-  object SchemeLabel: TLabel
-    Left = 136
-    Top = 413
-    AnchorSideLeft.Control = ColorsButton
-    AnchorSideLeft.Side = asrBottom
-    BorderSpacing.Left = 10
-    AnchorSideTop.Control = ColorsButton
-    AnchorSideTop.Side = asrCenter
-    Caption = 'Choose LazDark for ObjectPascal.'
+    object AppearancePage: TTabSheet
+      Caption = 'Appearance'
+      object AppearanceLabel: TLabel
+        Left = 12
+        Top = 12
+        Caption = '&Appearance'
+        FocusControl = AppearanceBox
+      end
+      object AppearanceBox: TComboBox
+        Left = 12
+        Top = 32
+        Width = 188
+        Style = csDropDownList
+        TabOrder = 0
+        OnChange = SelectionChanged
+        Hint = 'System follows Windows app mode. Light and Dark override it.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object OptionsLabel: TLabel
+        Left = 12
+        Top = 78
+        Caption = 'Style presets'
+        Font.Style = [fsBold]
+        ParentFont = False
+      end
+      object WindowsButton: TButton
+        Left = 12
+        Top = 100
+        AutoSize = True
+        Caption = 'Windows defaults'
+        TabOrder = 1
+        OnClick = ChoosePreset
+        Hint = 'Restore the Windows-inspired visual options.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object ClassicButton: TButton
+        Left = 144
+        Top = 100
+        AutoSize = True
+        Caption = 'LazDark classic'
+        TabOrder = 2
+        OnClick = ChoosePreset
+        Hint = 'Restore the original LazDark visual options.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object ControlsLabel: TLabel
+        Left = 12
+        Top = 148
+        Caption = 'Controls'
+        Font.Style = [fsBold]
+        ParentFont = False
+      end
+      object TabAccent: TCheckBox
+        Left = 12
+        Top = 170
+        AutoSize = True
+        Caption = 'Accent the selected tab'
+        TabOrder = 3
+        OnChange = SelectionChanged
+        Hint = 'Draw an accent line along the selected tab.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object EditAccent: TCheckBox
+        Left = 12
+        Top = 194
+        AutoSize = True
+        Caption = 'Underline focused fields'
+        TabOrder = 4
+        OnChange = SelectionChanged
+        Hint = 'Draw an accent underline on focused edit fields.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object RoundedTools: TCheckBox
+        Left = 12
+        Top = 218
+        AutoSize = True
+        Caption = 'Round toolbar highlights'
+        TabOrder = 5
+        OnChange = SelectionChanged
+        Hint = 'Round hover and pressed toolbar highlights.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object FlatBevels: TCheckBox
+        Left = 12
+        Top = 242
+        AutoSize = True
+        Caption = 'Use flat borders'
+        TabOrder = 6
+        OnChange = SelectionChanged
+        Hint = 'Replace raised and inset bevels with flat borders.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object OriginalColors: TCheckBox
+        Left = 12
+        Top = 266
+        AutoSize = True
+        Caption = 'Use original LazDark colors'
+        TabOrder = 7
+        OnChange = SelectionChanged
+        Hint = 'Use the original LazDark palette instead of Windows-inspired colors.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object BoldCheckBoxMark: TCheckBox
+        Left = 12
+        Top = 290
+        AutoSize = True
+        Caption = 'Use bold checkbox marks'
+        TabOrder = 8
+        OnChange = SelectionChanged
+        Hint = 'Use a thicker checkmark in supported checkbox rendering paths.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object BarsLabel: TLabel
+        Left = 244
+        Top = 148
+        Caption = 'Menu and status bars'
+        Font.Style = [fsBold]
+        ParentFont = False
+      end
+      object MatchMenuBar: TCheckBox
+        Left = 244
+        Top = 170
+        AutoSize = True
+        Caption = 'Use a lighter menu bar'
+        TabOrder = 9
+        OnChange = SelectionChanged
+        Hint = 'Match the main menu bar to the status bar color; popup menus are unchanged.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object HideMenuDivider: TCheckBox
+        Left = 244
+        Top = 194
+        AutoSize = True
+        Caption = 'Hide the menu divider'
+        TabOrder = 10
+        OnChange = SelectionChanged
+        Hint = 'Remove the gray line below the main menu.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NoStatusBarFill: TCheckBox
+        Left = 244
+        Top = 218
+        AutoSize = True
+        Caption = 'Remove the status bar fill'
+        TabOrder = 11
+        OnChange = SelectionChanged
+        Hint = 'Show the parent background behind status bar text and grip.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+    end
+    object RenderingPage: TTabSheet
+      Caption = 'Rendering'
+      object RendererLabel: TLabel
+        Left = 12
+        Top = 12
+        Caption = '&Renderer'
+        FocusControl = RendererBox
+      end
+      object RendererBox: TComboBox
+        Left = 12
+        Top = 32
+        Width = 188
+        Style = csDropDownList
+        TabOrder = 0
+        OnChange = SelectionChanged
+        Hint = 'Default uses recommended native families; Native requests all; Win32 uses fallback drawing; Custom selects families.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object Windows10Compatibility: TCheckBox
+        Left = 12
+        Top = 64
+        AutoSize = True
+        Caption = 'Enable Windows 10 dark mode'
+        TabOrder = 1
+        OnChange = SelectionChanged
+        Hint = 'Allow dark mode on Windows 10. Off uses standard light rendering there; Windows 11 is unaffected.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeLabel: TLabel
+        Left = 12
+        Top = 96
+        Caption = 'Native control families'
+        Font.Style = [fsBold]
+        ParentFont = False
+      end
+      object NativePushButtons: TCheckBox
+        Left = 12
+        Top = 118
+        AutoSize = True
+        Caption = 'Push buttons'
+        TabOrder = 2
+        OnChange = SelectionChanged
+        Hint = 'Prefer native dark push buttons.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeCheckBoxes: TCheckBox
+        Left = 12
+        Top = 140
+        AutoSize = True
+        Caption = 'Checkboxes'
+        TabOrder = 3
+        OnChange = SelectionChanged
+        Hint = 'Prefer native dark checkboxes where supported.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeRadioButtons: TCheckBox
+        Left = 12
+        Top = 162
+        AutoSize = True
+        Caption = 'Radio buttons'
+        TabOrder = 4
+        OnChange = SelectionChanged
+        Hint = 'Prefer native dark radio buttons where supported.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeGroupBoxes: TCheckBox
+        Left = 12
+        Top = 184
+        AutoSize = True
+        Caption = 'Group boxes'
+        TabOrder = 5
+        OnChange = SelectionChanged
+        Hint = 'Prefer native dark group box borders and captions.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeToolBars: TCheckBox
+        Left = 12
+        Top = 206
+        AutoSize = True
+        Caption = 'Toolbars'
+        TabOrder = 6
+        OnChange = SelectionChanged
+        Hint = 'Prefer native toolbar drawing; rounded highlights override it.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeEditFields: TCheckBox
+        Left = 12
+        Top = 228
+        AutoSize = True
+        Caption = 'Edit fields'
+        TabOrder = 7
+        OnChange = SelectionChanged
+        Hint = 'Prefer native edits and memos; focus underlines override it.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeComboBoxes: TCheckBox
+        Left = 12
+        Top = 250
+        AutoSize = True
+        Caption = 'Combo boxes'
+        TabOrder = 8
+        OnChange = SelectionChanged
+        Hint = 'Prefer native combo box drawing.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeListBoxes: TCheckBox
+        Left = 12
+        Top = 272
+        AutoSize = True
+        Caption = 'List boxes'
+        TabOrder = 9
+        OnChange = SelectionChanged
+        Hint = 'Prefer native list box drawing.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeHeaders: TCheckBox
+        Left = 244
+        Top = 118
+        AutoSize = True
+        Caption = 'Headers'
+        TabOrder = 10
+        OnChange = SelectionChanged
+        Hint = 'Prefer native column headers.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeTabs: TCheckBox
+        Left = 244
+        Top = 140
+        AutoSize = True
+        Caption = 'Tabs'
+        TabOrder = 11
+        OnChange = SelectionChanged
+        Hint = 'Prefer native horizontal tabs; the selected-tab accent overrides it.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeStatusBar: TCheckBox
+        Left = 244
+        Top = 162
+        AutoSize = True
+        Caption = 'Status bars'
+        TabOrder = 12
+        OnChange = SelectionChanged
+        Hint = 'Prefer native status bars unless the fill is disabled.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeScrollBars: TCheckBox
+        Left = 244
+        Top = 184
+        AutoSize = True
+        Caption = 'Scrollbars'
+        TabOrder = 13
+        OnChange = SelectionChanged
+        Hint = 'Prefer dark system scrollbars independently of tree and list views.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeTreeViews: TCheckBox
+        Left = 244
+        Top = 206
+        AutoSize = True
+        Caption = 'Tree views'
+        TabOrder = 14
+        OnChange = SelectionChanged
+        Hint = 'Prefer native tree view styling.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeListViews: TCheckBox
+        Left = 244
+        Top = 228
+        AutoSize = True
+        Caption = 'List views'
+        TabOrder = 15
+        OnChange = SelectionChanged
+        Hint = 'Prefer native list view styling.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object NativeSpinButtons: TCheckBox
+        Left = 244
+        Top = 250
+        AutoSize = True
+        Caption = 'Spin buttons'
+        TabOrder = 16
+        OnChange = SelectionChanged
+        Hint = 'Prefer native spin arrows.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object BehaviorLabel: TLabel
+        Left = 12
+        Top = 304
+        Caption = 'Native appearance preferences'
+        Font.Style = [fsBold]
+        ParentFont = False
+      end
+      object PreferNativePopupMenus: TCheckBox
+        Left = 12
+        Top = 326
+        AutoSize = True
+        Caption = 'Prefer native popup menus'
+        TabOrder = 17
+        OnChange = SelectionChanged
+        Hint = 'Use native dark rendering for eligible Lazarus popup menus. Windows-owned menus keep their own rendering.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object PreferNativeDialogs: TCheckBox
+        Left = 12
+        Top = 348
+        AutoSize = True
+        Caption = 'Prefer native dialogs'
+        TabOrder = 18
+        OnChange = SelectionChanged
+        Hint = 'Leave supported already-dark Windows dialogs alone. Modern file dialogs remain Windows-managed.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object UseExplorerTreeGlyphs: TCheckBox
+        Left = 12
+        Top = 370
+        AutoSize = True
+        Caption = 'Use Explorer expansion arrows'
+        TabOrder = 19
+        OnChange = SelectionChanged
+        Hint = 'Prefer native Explorer arrows in supported themed and virtual tree drawing on Windows 11.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+    end
+    object IDEPage: TTabSheet
+      Caption = 'IDE'
+      object OtherLabel: TLabel
+        Left = 12
+        Top = 12
+        Caption = 'IDE appearance'
+        Font.Style = [fsBold]
+        ParentFont = False
+      end
+      object LightGridDots: TCheckBox
+        Left = 12
+        Top = 36
+        AutoSize = True
+        Caption = 'Use lighter grid dots in the form designer'
+        TabOrder = 0
+        OnChange = SelectionChanged
+        Hint = 'Increase designer grid dot contrast in dark mode.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object InspectorTeal: TCheckBox
+        Left = 12
+        Top = 60
+        AutoSize = True
+        Caption = 'Use light teal Object Inspector text'
+        TabOrder = 1
+        OnChange = SelectionChanged
+        Hint = 'Replace maroon property values with readable teal on dark backgrounds.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object ColorsButton: TButton
+        Left = 12
+        Top = 104
+        AutoSize = True
+        Caption = 'Editor &colors...'
+        TabOrder = 2
+        OnClick = OpenColors
+        Hint = 'Open the Lazarus editor color settings. Syntax colors are managed separately.'
+        ParentShowHint = False
+        ShowHint = True
+      end
+      object SchemeLabel: TLabel
+        Left = 12
+        Top = 144
+        Caption = 'Choose LazDark for ObjectPascal.'
+      end
+    end
   end
 end
