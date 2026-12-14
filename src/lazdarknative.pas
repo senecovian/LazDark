@@ -26,6 +26,11 @@ var
   UninstallSubclass: function(Wnd: HWND; Proc: SUBCLASSPROC; ID: PtrUInt): BOOL; stdcall;
   NextSubclass: function(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM): LRESULT; stdcall;
 
+threadvar
+  LightDesignerContext: Boolean;
+
+function IsLightDesignerWindow(Wnd: HWND): Boolean;
+procedure MarkLightDesignerWindow(Wnd: HWND; Light: Boolean);
 function NativeAvailable: Boolean;
 function IsWindows10: Boolean;
 function VisualStylesActive: Boolean;
@@ -42,6 +47,7 @@ procedure ConfigureFrame(Corners: DWORD; Border, Caption, Text: TColor);
 procedure SetCaptionDark(Wnd: HWND; Dark: Boolean);
 procedure SetPopupBorder(Wnd: HWND; Dark: Boolean; Color: COLORREF);
 procedure StyleWindow(Wnd: HWND; Style: TWindowStyle; Dark: Boolean);
+procedure ResetWindowAppearance(Wnd: HWND; Dark: Boolean);
 
 {$ENDIF}
 
@@ -102,6 +108,7 @@ type
 
 const
   ScrollProperty = 'LazDark.ThemeScrollBar';
+  LightDesignerProperty = 'LazDark.LightDesigner';
 
 var
   OriginalOpen, OriginalOpenNC: TThemeOpen;
@@ -109,6 +116,18 @@ var
   OriginalBackground: TThemeBackground;
   OpenHook, OpenNCHook, CloseHook, BackgroundHook: TImportHook;
   ScrollHandles: array of TScrollHandle;
+
+function IsLightDesignerWindow(Wnd: HWND): Boolean;
+begin
+  Result := (Wnd <> 0) and (GetPropW(Wnd, LightDesignerProperty) <> 0);
+end;
+
+procedure MarkLightDesignerWindow(Wnd: HWND; Light: Boolean);
+begin
+  if Wnd = 0 then Exit;
+  if Light then SetPropW(Wnd, LightDesignerProperty, 1)
+  else RemovePropW(Wnd, LightDesignerProperty);
+end;
 
 function ReadNumber(Root: HKEY; Path, Name: PWideChar; Default: DWORD): DWORD;
 var
@@ -414,8 +433,8 @@ end;
 
 function OpenScrollTheme(Original: TThemeOpen; Wnd: HWND; Name: LPCWSTR): HTHEME;
 begin
-  if not HookActive or (GetCurrentThreadId <> MainThreadID) or
-    not IsScrollClass(Name) then Exit(Original(Wnd, Name));
+  if not HookActive or (GetCurrentThreadId <> MainThreadID) or LightDesignerContext or
+    not IsScrollClass(Name) or IsLightDesignerWindow(Wnd) then Exit(Original(Wnd, Name));
   if (Wnd <> 0) and (GetWindowThreadProcessId(Wnd, nil) = MainThreadID) then
     RemovePropW(Wnd, ScrollProperty);
   if NativeScrollClass <> nil then
@@ -464,13 +483,16 @@ var
   Index: Integer;
   Wnd: HWND;
 begin
-  if HookActive and CustomHookActive and (GetCurrentThreadId = MainThreadID) then
+  if HookActive and CustomHookActive and (GetCurrentThreadId = MainThreadID) and
+    not LightDesignerContext then
   begin
     Index := ScrollHandleIndex(Theme);
     if (Index >= 0) and (ScrollHandles[Index].Revision = PolicyRevision) then
     begin
       Wnd := ScrollHandles[Index].Wnd;
       if Wnd = 0 then Wnd := WindowFromDC(DC);
+      if IsLightDesignerWindow(Wnd) or IsLightDesignerWindow(WindowFromDC(DC)) then
+        Exit(OriginalBackground(Theme, DC, Part, State, Bounds, Clip));
       if ScrollHandles[Index].Native then
       begin
         Result := OriginalBackground(Theme, DC, Part, State, Bounds, Clip);
@@ -738,6 +760,16 @@ begin
   end;
 end;
 
+procedure ResetWindowAppearance(Wnd: HWND; Dark: Boolean);
+begin
+  if not Supported or (Wnd = 0) or
+    (GetWindowThreadProcessId(Wnd, nil) <> GetCurrentThreadId) then Exit;
+  MarkLightDesignerWindow(Wnd, LightDesignerContext and not Dark);
+  RemovePropW(Wnd, ScrollProperty);
+  AllowWindow(Wnd, Dark);
+  SetWindowTheme(Wnd, nil, nil);
+end;
+
 procedure StyleWindow(Wnd: HWND; Style: TWindowStyle; Dark: Boolean);
 var
   Name: PWideChar;
@@ -745,6 +777,7 @@ var
 begin
   if not Supported or (Wnd = 0) or
     (GetWindowThreadProcessId(Wnd, nil) <> GetCurrentThreadId) then Exit;
+  MarkLightDesignerWindow(Wnd, LightDesignerContext and not Dark);
   RemovePropW(Wnd, ScrollProperty);
   AllowWindow(Wnd, Dark);
   Name := nil;

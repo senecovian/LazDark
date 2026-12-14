@@ -73,13 +73,29 @@ type
     Active: Boolean;
   end;
 
+  TDesignerPaintScope = record
+    Wnd: HWND;
+    DC: HDC;
+    PreviousContext: Boolean;
+  end;
+
   TDarkWidgetSet = class(TWin32WidgetSet)
+  private
+    FDesignerPaintScopes: array of TDesignerPaintScope;
   protected
     function CreateThemeServices: TThemeServices; override;
   public
     procedure AppInit(var ScreenInfo: TScreenInfo); override;
     function GetSysColor(NIndex: Integer): DWORD; override;
     function GetSysColorBrush(NIndex: Integer): HBRUSH; override;
+    function GetDesignerDC(WindowHandle: HWND): HDC; override;
+    function ReleaseDesignerDC(hWnd: HWND; DC: HDC): Integer; override;
+    function CreatePenIndirect(const LogPen: LCLType.TLogPen): HPEN; override;
+    function ExtCreatePen(dwPenStyle, dwWidth: DWORD; const lplb: LCLType.TLogBrush;
+      dwStyleCount: DWORD; lpStyle: PDWORD): HPEN; override;
+    function CreateBrushIndirect(const LogBrush: LCLType.TLogBrush): HBRUSH; override;
+    function FillRect(DC: HDC; const Rect: TRect; Brush: HBRUSH): Boolean; override;
+    function FillRgn(DC: HDC; RegionHnd: HRGN; hbr: HBRUSH): BOOL; override;
     function SetTextColor(DC: HDC; Color: TColorRef): TColorRef; override;
     function SelectObject(DC: HDC; GDIObj: HGDIOBJ): HGDIOBJ; override;
     function DeleteObject(GDIObject: HGDIOBJ): Boolean; override;
@@ -375,9 +391,47 @@ begin
   if NativeAvailable then ObserveApplication(GetAppHandle, @UpdateAppearance);
 end;
 
+function TDarkWidgetSet.GetDesignerDC(WindowHandle: HWND): HDC;
+var
+  N: Integer;
+begin
+  Result := inherited GetDesignerDC(WindowHandle);
+  if (Result = 0) or (GetCurrentThreadId <> MainThreadID) then Exit;
+  if not (StyleDesigner and LightFormEditor and DarkActive) and
+    (Length(FDesignerPaintScopes) = 0) then Exit;
+  N := Length(FDesignerPaintScopes);
+  SetLength(FDesignerPaintScopes, N + 1);
+  FDesignerPaintScopes[N].Wnd := WindowHandle;
+  FDesignerPaintScopes[N].DC := Result;
+  FDesignerPaintScopes[N].PreviousContext := LightDesignerContext;
+  LightDesignerContext := LightDesignControl(FindControl(WindowHandle));
+end;
+
+function TDarkWidgetSet.ReleaseDesignerDC(hWnd: HWND; DC: HDC): Integer;
+var
+  I, J: Integer;
+begin
+  try
+    Result := inherited ReleaseDesignerDC(hWnd, DC);
+  finally
+    if (GetCurrentThreadId = MainThreadID) and (Length(FDesignerPaintScopes) <> 0) then
+      for I := High(FDesignerPaintScopes) downto 0 do
+        if (FDesignerPaintScopes[I].Wnd = hWnd) and (FDesignerPaintScopes[I].DC = DC) then
+        begin
+          if I = High(FDesignerPaintScopes) then
+            LightDesignerContext := FDesignerPaintScopes[I].PreviousContext
+          else FDesignerPaintScopes[I + 1].PreviousContext := FDesignerPaintScopes[I].PreviousContext;
+          for J := I to High(FDesignerPaintScopes) - 1 do
+            FDesignerPaintScopes[J] := FDesignerPaintScopes[J + 1];
+          SetLength(FDesignerPaintScopes, Length(FDesignerPaintScopes) - 1);
+          Break;
+        end;
+  end;
+end;
+
 function TDarkWidgetSet.GetSysColor(NIndex: Integer): DWORD;
 begin
-  if DarkActive and DarkColor(NIndex, Result) then Exit;
+  if DarkActive and not LightDesignerContext and DarkColor(NIndex, Result) then Exit;
   Result := inherited;
 end;
 
@@ -385,17 +439,72 @@ function TDarkWidgetSet.GetSysColorBrush(NIndex: Integer): HBRUSH;
 begin
   if DarkActive then
   begin
+    if LightDesignerContext then Exit(LightColorBrush(NIndex));
     Result := DarkBrush(NIndex);
     if Result <> 0 then Exit;
   end;
   Result := inherited;
 end;
 
+function TDarkWidgetSet.CreatePenIndirect(const LogPen: LCLType.TLogPen): HPEN;
+var
+  Pen: LCLType.TLogPen;
+  Color: DWORD;
+begin
+  Pen := LogPen;
+  if LightDesignerContext and DarkActive and
+    DarkColor(SysColorToSysColorIndex(TColor(Pen.lopnColor)), Color) then Pen.lopnColor := Color;
+  Result := inherited CreatePenIndirect(Pen);
+end;
+
+function TDarkWidgetSet.ExtCreatePen(dwPenStyle, dwWidth: DWORD; const lplb: LCLType.TLogBrush;
+  dwStyleCount: DWORD; lpStyle: PDWORD): HPEN;
+var
+  Brush: LCLType.TLogBrush;
+  Color: DWORD;
+begin
+  Brush := lplb;
+  if LightDesignerContext and DarkActive and
+    DarkColor(SysColorToSysColorIndex(TColor(Brush.lbColor)), Color) then Brush.lbColor := Color;
+  Result := inherited ExtCreatePen(dwPenStyle, dwWidth, Brush, dwStyleCount, lpStyle);
+end;
+
+function TDarkWidgetSet.CreateBrushIndirect(const LogBrush: LCLType.TLogBrush): HBRUSH;
+var
+  Brush: LCLType.TLogBrush;
+  Color: DWORD;
+begin
+  Brush := LogBrush;
+  if LightDesignerContext and DarkActive and
+    DarkColor(SysColorToSysColorIndex(TColor(Brush.lbColor)), Color) then Brush.lbColor := Color;
+  Result := inherited CreateBrushIndirect(Brush);
+end;
+
+function TDarkWidgetSet.FillRect(DC: HDC; const Rect: TRect; Brush: HBRUSH): Boolean;
+begin
+  if LightDesignerContext then
+  begin
+    if (DesignerBackgroundBrush <> 0) and (Brush = DesignerBackgroundBrush) then
+      Brush := GetStockObject(WHITE_BRUSH)
+    else Brush := LightSystemBrush(Brush);
+  end
+  else if DarkActive and StyleDesigner then Brush := DarkSystemBrush(Brush);
+  Result := inherited FillRect(DC, Rect, Brush);
+end;
+
+function TDarkWidgetSet.FillRgn(DC: HDC; RegionHnd: HRGN; hbr: HBRUSH): BOOL;
+begin
+  if LightDesignerContext then hbr := LightSystemBrush(hbr)
+  else if DarkActive and StyleDesigner then hbr := DarkSystemBrush(hbr);
+  Result := inherited FillRgn(DC, RegionHnd, hbr);
+end;
+
 function TDarkWidgetSet.SetTextColor(DC: HDC; Color: TColorRef): TColorRef;
 var
   GridCanvas: TCanvas;
 begin
-  if DarkActive and TealInspectorText and (Color = clMaroon) and (PaintingInspector <> nil) then
+  if DarkActive and not LightDesignerContext and TealInspectorText and
+    (Color = clMaroon) and (PaintingInspector <> nil) then
   begin
     GridCanvas := PaintingInspector.Canvas;
     if GridCanvas.HandleAllocated and (GridCanvas.Handle = DC) then
@@ -407,7 +516,7 @@ end;
 function DesignerCanvas(DC: HDC): TCanvas;
 begin
   Result := nil;
-  if not DarkActive or (PaintingDesignerControl = nil) then Exit;
+  if not DarkActive or LightDesignerContext or (PaintingDesignerControl = nil) then Exit;
   Result := PaintingDesignerControl.Canvas;
   if not Result.HandleAllocated or (Result.Handle <> DC) then Result := nil;
 end;
@@ -418,7 +527,7 @@ var
   GridPen, OldPen: HPEN;
 begin
   { The IDE defaults to black dots. Respect other designer grid colors. }
-  if not LightDesignerGrid or not DarkActive or
+  if LightDesignerContext or not LightDesignerGrid or not DarkActive or
     (Windows.GetObject(GetCurrentObject(DC, OBJ_PEN), SizeOf(Info), @Info) <> SizeOf(Info)) or
     (Info.lopnColor <> 0) then
   begin
@@ -453,6 +562,8 @@ begin
       EqualRect(ARect, PaintingDesignerControl.ClientRect) then
       hBr := DarkBrush(COLOR_BTNSHADOW);
   end;
+  if LightDesignerContext then hBr := LightSystemBrush(hBr)
+  else if DarkActive and StyleDesigner then hBr := DarkSystemBrush(hBr);
   Result := inherited FrameRect(DC, ARect, hBr);
 end;
 
@@ -505,9 +616,59 @@ begin
   end;
 end;
 
+function LightSystemPen(Handle: HPEN): HPEN;
+var
+  Item: TResourceCacheItem;
+  Desc: TPenHandleCacheDescriptor;
+  Index, I, N: Integer;
+  Color, DarkRGB: DWORD;
+  Info: Windows.TLogPen;
+  Pen: HPEN;
+begin
+  Result := Handle;
+  PenResourceCache.Lock;
+  try
+    Item := PenResourceCache.FindPen(Handle);
+    if (Item = nil) or (Item.FirstDescriptor = nil) then Exit;
+    Desc := TPenHandleCacheDescriptor(Item.FirstDescriptor);
+    Index := SysColorToSysColorIndex(TColor(Desc.ExtPen.elpColor));
+    if (Index < 0) or not DarkColor(Index, DarkRGB) or
+      (Desc.ExtPen.elpPenStyle and PS_STYLE_MASK = PS_NULL) then Exit;
+    if Index = COLOR_FORM then Index := COLOR_BTNFACE;
+    Color := Windows.GetSysColor(Index);
+    if (Windows.GetObject(Handle, SizeOf(Info), @Info) = SizeOf(Info)) and
+      (Info.lopnColor = Color) then Exit;
+    for I := 0 to High(SystemPens) do
+      if (SystemPens[I].Original = Handle) and (SystemPens[I].Color = Color) then
+        Exit(SystemPens[I].Replacement);
+    Pen := RecolorPen(Desc, Color);
+    if Pen = 0 then Exit;
+    N := Length(SystemPens);
+    SetLength(SystemPens, N + 1);
+    SystemPens[N].Original := Handle;
+    SystemPens[N].Replacement := Pen;
+    SystemPens[N].Color := Color;
+    SystemPens[N].Active := False;
+    Include(OriginalKeys, Byte(Handle));
+    Include(ReplacementKeys, Byte(Pen));
+    Result := Pen;
+  finally
+    PenResourceCache.Unlock;
+  end;
+end;
+
 function TDarkWidgetSet.SelectObject(DC: HDC; GDIObj: HGDIOBJ): HGDIOBJ;
 begin
-  if Byte(GDIObj) in OriginalKeys then GDIObj := MapPen(GDIObj, False);
+  if LightDesignerContext then
+    case Windows.GetObjectType(GDIObj) of
+      OBJ_PEN, OBJ_EXTPEN: GDIObj := LightSystemPen(GDIObj);
+      OBJ_BRUSH: GDIObj := LightSystemBrush(GDIObj);
+    end
+  else
+  begin
+    if Byte(GDIObj) in OriginalKeys then GDIObj := MapPen(GDIObj, False);
+    if DarkActive and StyleDesigner then GDIObj := DarkSystemBrush(GDIObj);
+  end;
   Result := inherited SelectObject(DC, GDIObj);
   { Callers save and restore the original LCL handle. }
   if Byte(Result) in ReplacementKeys then Result := MapPen(Result, True);
@@ -539,7 +700,7 @@ end;
 function TDarkWidgetSet.DrawEdge(DC: HDC; var Rect: TRect; Edge, GrfFlags: Cardinal): Boolean;
 begin
   { TCanvas.Frame3D requests BF_ADJUST on every pass of a bevel. }
-  if not DarkActive or (GrfFlags and not Cardinal(BF_RECT or BF_ADJUST or BF_MIDDLE) <> 0)
+  if not DarkActive or LightDesignerContext or (GrfFlags and not Cardinal(BF_RECT or BF_ADJUST or BF_MIDDLE) <> 0)
     then Exit(inherited);
   PaintBevel(DC, Rect, Edge, GrfFlags);
   Result := True;
