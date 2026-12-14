@@ -23,7 +23,7 @@ implementation
 {$IFDEF LCLWin32}
 
 uses Forms, Graphics, LCLProc, LazUTF8, Win32Int, Win32WSMenus,
-  LazDarkTheme, LazDarkNative, LazDark, Math;
+  LazDarkTheme, LazDarkNative, LazDark, Math, Types;
 
 type
   TArrow = record
