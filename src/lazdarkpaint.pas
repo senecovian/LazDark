@@ -73,6 +73,8 @@ var
   Caption: UnicodeString;
   Pad, Saved: Integer;
   Back: COLORREF;
+  Mouse: TPoint;
+  Hovered: Boolean;
 begin
   Saved := SaveDC(DC);
   if Saved = 0 then Exit;
@@ -134,8 +136,12 @@ begin
       Exit;
     end;
 
+    if IsWindows10 and (Style and (BS_BITMAP or BS_ICON or BS_PUSHLIKE) <> 0) then Exit;
     Check := SendMessage(Wnd, BM_GETCHECK, 0, 0);
     State := SendMessage(Wnd, BM_GETSTATE, 0, 0);
+    Hovered := State and $200 <> 0;
+    if IsWindows10 and GetCursorPos(Mouse) then
+      Hovered := WindowFromPoint(Mouse) = Wnd;
     if ButtonType in [BS_RADIOBUTTON, BS_AUTORADIOBUTTON] then
     begin
       if Check = BST_CHECKED then Part := tbRadioButtonCheckedNormal
@@ -148,7 +154,7 @@ begin
     end;
     if not IsWindowEnabled(Wnd) then Inc(Part, 3)
     else if State and BST_PUSHED <> 0 then Inc(Part, 2)
-    else if State and $200 <> 0 then Inc(Part);
+    else if Hovered then Inc(Part);
     Size := ThemeServices.GetDetailSizeForPPI(ThemeServices.GetElementDetails(Part), Dpi);
     if (Size.cx <= 0) or (Size.cy <= 0) then Exit;
     R := Bounds;
@@ -180,10 +186,43 @@ function IndicatorProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
 var
   DC: HDC;
+  Track: Windows.TTrackMouseEvent;
+  LegacyButton: Boolean;
 begin
-  if Msg = WM_NCDESTROY then UninstallSubclass(Wnd, @LazDarkPaint.IndicatorProc, ID);
+  if Msg = WM_NCDESTROY then
+  begin
+    UninstallSubclass(Wnd, @LazDarkPaint.IndicatorProc, ID);
+    Exit(NextSubclass(Wnd, Msg, W, L));
+  end;
   Result := NextSubclass(Wnd, Msg, W, L);
-  if not DarkActive or not UseIndicatorPainting(Wnd) then Exit;
+  if not IsWindow(Wnd) or not DarkActive or not UseIndicatorPainting(Wnd) then Exit;
+  LegacyButton := IsWindows10 and
+    (GetWindowLong(Wnd, GWL_STYLE) and $F in
+      [BS_CHECKBOX, BS_AUTOCHECKBOX, BS_3STATE, BS_AUTO3STATE,
+       BS_RADIOBUTTON, BS_AUTORADIOBUTTON]);
+  if LegacyButton then
+    case Msg of
+      WM_MOUSEMOVE:
+        begin
+          Track := Default(Windows.TTrackMouseEvent);
+          Track.cbSize := SizeOf(Track);
+          Track.dwFlags := TME_QUERY;
+          Track.hwndTrack := Wnd;
+          if not Windows.TrackMouseEvent(Track) or
+            (Track.dwFlags and TME_LEAVE = 0) then
+          begin
+            Track := Default(Windows.TTrackMouseEvent);
+            Track.cbSize := SizeOf(Track);
+            Track.dwFlags := TME_LEAVE;
+            Track.hwndTrack := Wnd;
+            Windows.TrackMouseEvent(Track);
+            InvalidateRect(Wnd, nil, False);
+          end;
+        end;
+      WM_MOUSELEAVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_CAPTURECHANGED,
+      WM_KEYDOWN, WM_KEYUP, WM_CANCELMODE:
+        InvalidateRect(Wnd, nil, False);
+    end;
   case Msg of
     WM_PRINTCLIENT: DrawIndicator(Wnd, HDC(W));
     WM_PAINT, WM_ENABLE, BM_SETCHECK, BM_SETSTATE, WM_SETFOCUS, WM_KILLFOCUS:

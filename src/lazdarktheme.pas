@@ -677,6 +677,164 @@ begin
   end;
 end;
 
+function DrawLegacyIndicator(DC: HDC; const Details: TThemedElementDetails;
+  const R: TRect; ClipRect: PRect): Boolean;
+const
+  Samples = 4;
+  SampleCount = Samples * Samples;
+var
+  Bounds, Visible: TRect;
+  Side, X, Y, SX, SY, Red, Green, Blue, Outside, Saved, State: Integer;
+  PX, PY, Stroke, MarkRadius: Double;
+  Radio, Checked, Mixed, Disabled: Boolean;
+  Border, Fill, Ink, Pixel, Back: COLORREF;
+
+  function InsideShape(AX, AY, Inset: Double): Boolean;
+  var
+    DX, DY, Radius: Double;
+  begin
+    if Radio then
+      Exit(Sqr(AX - 0.5) + Sqr(AY - 0.5) <= Sqr(0.5 - Inset));
+    Radius := Max(0.0, 0.17 - Inset);
+    DX := Max(Abs(AX - 0.5) - (0.5 - Inset - Radius), 0.0);
+    DY := Max(Abs(AY - 0.5) - (0.5 - Inset - Radius), 0.0);
+    Result := Sqr(DX) + Sqr(DY) <= Sqr(Radius);
+  end;
+
+  function SegmentDistanceSquared(AX, AY, X1, Y1, X2, Y2: Double): Double;
+  var
+    DX, DY, T: Double;
+  begin
+    DX := X2 - X1;
+    DY := Y2 - Y1;
+    T := EnsureRange(((AX - X1) * DX + (AY - Y1) * DY) /
+      (Sqr(DX) + Sqr(DY)), 0.0, 1.0);
+    Result := Sqr(AX - X1 - T * DX) + Sqr(AY - Y1 - T * DY);
+  end;
+
+  function SampleColor(AX, AY: Double): COLORREF;
+  begin
+    if not InsideShape(AX, AY, 0) then Exit(CLR_INVALID);
+    if not InsideShape(AX, AY, Stroke) then Exit(Border);
+    Result := Fill;
+    if Radio then
+    begin
+      if Checked and (Sqr(AX - 0.5) + Sqr(AY - 0.5) <= Sqr(0.23)) then
+        Result := Ink;
+    end
+    else if Mixed then
+    begin
+      if SegmentDistanceSquared(AX, AY, 0.28, 0.5, 0.72, 0.5) <= Sqr(MarkRadius) then
+        Result := Ink;
+    end
+    else if Checked then
+      if Min(SegmentDistanceSquared(AX, AY, 0.25, 0.51, 0.43, 0.69),
+        SegmentDistanceSquared(AX, AY, 0.43, 0.69, 0.76, 0.32)) <= Sqr(MarkRadius) then
+        Result := Ink;
+  end;
+
+begin
+  Result := False;
+  if (Details.Element <> teButton) or
+    not (Details.Part in [BP_CHECKBOX, BP_RADIOBUTTON]) then Exit;
+  Radio := Details.Part = BP_RADIOBUTTON;
+  if (Details.State < 1) or (Details.State > CBS_MIXEDDISABLED) or
+    (Radio and (Details.State > RBS_CHECKEDDISABLED)) then Exit;
+  if IsRectEmpty(R) then Exit(True);
+  State := (Details.State - 1) mod 4;
+  Checked := (Details.State >= CBS_CHECKEDNORMAL) and
+    (Details.State <= CBS_CHECKEDDISABLED);
+  Mixed := not Radio and (Details.State >= CBS_MIXEDNORMAL);
+  Disabled := State = 3;
+
+  Side := Min(Min(R.Width, R.Height), Max(1, MulDiv(16, PaintDpi(DC), 96)));
+  Bounds := Types.Rect(R.Left + (R.Width - Side) div 2,
+    R.Top + (R.Height - Side) div 2, 0, 0);
+  Bounds.Right := Bounds.Left + Side;
+  Bounds.Bottom := Bounds.Top + Side;
+  Visible := Bounds;
+  if (ClipRect <> nil) and not Windows.IntersectRect(Visible, Bounds, ClipRect^) then
+    Exit(True);
+
+  Stroke := Min(0.25, Max(1.0 / Side, 1.0 / 13.0));
+  MarkRadius := Max(0.5 / Side, 0.055);
+  if doBoldCheckBoxMark in GetVisualOptions then MarkRadius := Max(MarkRadius, 0.075);
+  Border := HotEdge;
+  Fill := FieldColor;
+  Ink := Accent;
+  case State of
+    1: begin Border := ItemText; Fill := HotColor; end;
+    2: begin Border := DisabledText; Fill := Surface; end;
+    3: begin Border := EdgeColor; Fill := Surface; Ink := DisabledText; end;
+  end;
+  if Checked or Mixed then
+  begin
+    if not Disabled then
+    begin
+      Border := Accent;
+      case State of
+        1: Border := RGB(132, 218, 255);
+        2: Border := RGB(75, 171, 224);
+      end;
+    end;
+    if Radio then
+    begin
+      if not Disabled then Ink := Border;
+      Stroke := Min(0.25, Max(1.0 / Side, 0.13));
+    end
+    else
+    begin
+      if Disabled then Fill := DisabledEdge else Fill := Border;
+      Ink := Surface;
+      if Disabled then Ink := DisabledText;
+    end;
+  end;
+
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    IntersectClipRect(DC, Visible.Left, Visible.Top, Visible.Right, Visible.Bottom);
+    for Y := Visible.Top to Visible.Bottom - 1 do
+      for X := Visible.Left to Visible.Right - 1 do
+      begin
+        Red := 0;
+        Green := 0;
+        Blue := 0;
+        Outside := 0;
+        for SY := 0 to Samples - 1 do
+          for SX := 0 to Samples - 1 do
+          begin
+            PX := (X - Bounds.Left + (SX + 0.5) / Samples) / Side;
+            PY := (Y - Bounds.Top + (SY + 0.5) / Samples) / Side;
+            Pixel := SampleColor(PX, PY);
+            if Pixel = CLR_INVALID then Inc(Outside)
+            else
+            begin
+              Inc(Red, GetRValue(Pixel));
+              Inc(Green, GetGValue(Pixel));
+              Inc(Blue, GetBValue(Pixel));
+            end;
+          end;
+        if Outside = SampleCount then Continue;
+        if Outside <> 0 then
+        begin
+          Back := GetPixel(DC, X, Y);
+          if Back = CLR_INVALID then Back := GetBkColor(DC);
+          if Back = CLR_INVALID then Back := Surface;
+          Inc(Red, Outside * GetRValue(Back));
+          Inc(Green, Outside * GetGValue(Back));
+          Inc(Blue, Outside * GetBValue(Back));
+        end;
+        SetPixelV(DC, X, Y, RGB((Red + SampleCount div 2) div SampleCount,
+          (Green + SampleCount div 2) div SampleCount,
+          (Blue + SampleCount div 2) div SampleCount));
+      end;
+    Result := True;
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
 procedure TDarkThemeServices.DrawElement(DC: HDC; Details: TThemedElementDetails;
   const R: TRect; ClipRect: PRect);
 var
@@ -687,6 +845,7 @@ var
 begin
   if DarkActive and ThemesEnabled then
   begin
+    if IsWindows10 and DrawLegacyIndicator(DC, Details, R, ClipRect) then Exit;
     if (Details.Element = teTreeview) and
       (Details.Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
       (Details.State in [GLPS_CLOSED, GLPS_OPENED]) then
