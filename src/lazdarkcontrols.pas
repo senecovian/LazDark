@@ -49,11 +49,15 @@ const
   ApplicationID = 1;
   ControlID = 2;
   ScrollTheme = 'LazDark.ScrollTheme';
+  ApplyingAppearance = 'LazDark.ApplyingAppearance';
+  PendingDesignerRefresh = 'LazDark.PendingDesignerRefresh';
+  PendingScrollRefresh = 'LazDark.PendingScrollRefresh';
 
 var
   AppWindow: HWND;
   AppearanceChanged: TAppearanceEvent;
   ControlRefreshMessage: UINT;
+  RefreshingWindows: Boolean;
 
 function ApplicationProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
@@ -219,13 +223,28 @@ begin
     (Control is TCustomGroupBox);
 end;
 
-procedure QueueControlRefresh(Wnd: HWND; Designer: Boolean = False);
+function RefreshProperty(Designer: Boolean): PWideChar;
 begin
-  if not Designer and (wsScrollBar in NativeStyles) then Exit;
+  if Designer then Result := PendingDesignerRefresh
+  else Result := PendingScrollRefresh;
+end;
+
+procedure QueueControlRefresh(Wnd: HWND; Designer: Boolean = False);
+var
+  Prop: PWideChar;
+begin
+  if Designer then
+  begin
+    if GetPropW(Wnd, ApplyingAppearance) <> 0 then Exit;
+  end
+  else if wsScrollBar in NativeStyles then Exit;
   if ControlRefreshMessage = 0 then
     ControlRefreshMessage := RegisterWindowMessageW('LazDark.RefreshControl');
-  if ControlRefreshMessage <> 0 then
-    PostMessage(Wnd, ControlRefreshMessage, NativePolicyRevision, Ord(Designer));
+  if ControlRefreshMessage = 0 then Exit;
+  Prop := RefreshProperty(Designer);
+  if (GetPropW(Wnd, Prop) <> 0) or not SetPropW(Wnd, Prop, 1) then Exit;
+  if not PostMessage(Wnd, ControlRefreshMessage, NativePolicyRevision, Ord(Designer)) then
+    RemovePropW(Wnd, Prop);
 end;
 
 { SynEdit and the Object Inspector may add scrollbars after handle creation.
@@ -267,7 +286,9 @@ var
   Child: HWND;
   Dark, PreviousContext, WasLight: Boolean;
 begin
-  if csDestroying in Control.ComponentState then Exit;
+  if (csDestroying in Control.ComponentState) or
+    (GetPropW(Wnd, ApplyingAppearance) <> 0) or
+    not SetPropW(Wnd, ApplyingAppearance, 1) then Exit;
   WasLight := IsLightDesignerWindow(Wnd);
   PreviousContext := LightDesignerContext;
   LightDesignerContext := LightDesignControl(Control);
@@ -359,10 +380,11 @@ begin
       else if WasLight then ResetWindowAppearance(Wnd, True);
     end
     else if LightDesignerContext or WasLight then ResetWindowAppearance(Wnd, Dark);
-    if LightDesignerContext or WasLight then
+    if IsWindow(Wnd) and (LightDesignerContext or WasLight) then
       RefreshNativeDesignerChildren(Wnd, LightDesignerContext);
   finally
     LightDesignerContext := PreviousContext;
+    RemovePropW(Wnd, ApplyingAppearance);
   end;
 end;
 
@@ -445,18 +467,25 @@ var
   PreviousControl: TCustomControl;
   Standalone, Border, Scrolling, Edit, CustomView, Dark: Boolean;
   Track: Windows.TTrackMouseEvent;
+  Prop: PWideChar;
 begin
   Dark := DarkActive and not LightDesignerContext;
   if (ControlRefreshMessage <> 0) and (Msg = ControlRefreshMessage) then
   begin
-    if (W = NativePolicyRevision) and
-      (((L <> 0) and LightDesignerContext) or
-       ((L = 0) and Dark and not (wsScrollBar in NativeStyles) and
-        (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0))) then
-    begin
-      ApplyControl(Wnd, TWinControl(Data), True);
-      if IsWindow(Wnd) then
-        RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_NOCHILDREN);
+    Prop := RefreshProperty(L <> 0);
+    if GetPropW(Wnd, Prop) = 0 then Exit(0);
+    try
+      if (W = NativePolicyRevision) and
+        (((L <> 0) and LightDesignerContext) or
+         ((L = 0) and Dark and not (wsScrollBar in NativeStyles) and
+          (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0))) then
+      begin
+        ApplyControl(Wnd, TWinControl(Data), True);
+        if IsWindow(Wnd) then
+          RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_NOCHILDREN);
+      end;
+    finally
+      RemovePropW(Wnd, Prop);
     end;
     Exit(0);
   end;
@@ -616,6 +645,7 @@ begin
     end;
     if DarkActive and ((Msg = WM_PAINT) or (Msg = WM_PRINTCLIENT) or
       (Msg = WM_NCPAINT) or (Msg = WM_SHOWWINDOW)) and
+      (GetPropW(Wnd, ApplyingAppearance) = 0) and
       (LightDesignerContext <> IsLightDesignerWindow(Wnd)) then
     begin
       ApplyControl(Wnd, Control, True);
@@ -669,6 +699,9 @@ begin
     if Assigned(QuerySubclass) and QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
       ViewDefaults(Wnd, TWinControl(Data), False);
     RemovePropW(Wnd, ScrollTheme);
+    RemovePropW(Wnd, ApplyingAppearance);
+    RemovePropW(Wnd, PendingDesignerRefresh);
+    RemovePropW(Wnd, PendingScrollRefresh);
     SetScrollBarFallback(Wnd, False);
     MarkLightDesignerWindow(Wnd, False);
     StyleIndicator(Wnd, False);
@@ -706,8 +739,14 @@ end;
 
 procedure RefreshWindows;
 begin
-  if AppWindow <> 0 then WatchPopups(DarkActive);
-  EnumThreadWindows(MainThreadID, @RefreshRoot, 0);
+  if RefreshingWindows then Exit;
+  RefreshingWindows := True;
+  try
+    if AppWindow <> 0 then WatchPopups(DarkActive);
+    EnumThreadWindows(MainThreadID, @RefreshRoot, 0);
+  finally
+    RefreshingWindows := False;
+  end;
 end;
 
 {$ENDIF}

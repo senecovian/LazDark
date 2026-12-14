@@ -6,7 +6,7 @@ program RuntimeCheck;
 
 uses
   LazDark, LCLIntf, Themes, Windows, CommCtrl, SysUtils, Forms, Controls, Graphics, StdCtrls,
-  Dialogs, ComCtrls, ToolWin, Win32Int, MainForm, DetailForm, LazDarkNative, LazDarkControls, Types;
+  Dialogs, ComCtrls, ToolWin, Buttons, Win32Int, MainForm, DetailForm, LazDarkNative, LazDarkControls, Types;
 
 {$R *.res}
 
@@ -46,9 +46,85 @@ type
     procedure EnableDesign;
   end;
 
+  TDesignHost = class(TCustomControl)
+  public
+    procedure EnableDesign;
+  end;
+
 procedure TDesignToolbar.EnableDesign;
 begin
   SetDesigning(True);
+end;
+
+procedure TDesignHost.EnableDesign;
+begin
+  SetDesigning(True);
+end;
+
+procedure CheckDesignerRefresh;
+var
+  Host: TDesignHost;
+  Button: TBitBtn;
+  Wnd, Child: HWND;
+  Refresh: UINT;
+  I: Integer;
+  Msg: Windows.TMsg;
+  OldDesigner, OldLight: Boolean;
+
+  procedure DrainRefreshes;
+  var
+    Count: Integer;
+  begin
+    Count := 0;
+    while Windows.PeekMessage(Msg, Wnd, Refresh, Refresh, PM_REMOVE) do
+    begin
+      Inc(Count);
+      Check(Count <= 2, 'Designer refresh did not coalesce');
+      Windows.DispatchMessage(Msg);
+    end;
+  end;
+
+begin
+  OldDesigner := StyleDesigner;
+  OldLight := LightFormEditor;
+  Host := TDesignHost.Create(nil);
+  try
+    StyleDesigner := True;
+    LightFormEditor := True;
+    Host.EnableDesign;
+    Host.Parent := MainWindow;
+    Wnd := Host.Handle;
+    Button := TBitBtn.Create(Host);
+    Button.Parent := Host;
+    Button.Caption := 'Test';
+    Button.HandleNeeded;
+    Refresh := RegisterWindowMessageW('LazDark.RefreshControl');
+    Check(Refresh <> 0, 'Cannot register refresh message');
+    DrainRefreshes;
+    for I := 1 to 8 do
+    begin
+      Child := CreateWindowExW(0, 'STATIC', nil, WS_CHILD, 0, 0, 10, 10,
+        Wnd, 0, HInstance, nil);
+      Check(Child <> 0, 'Cannot create native designer child');
+    end;
+    DrainRefreshes;
+    Check(IsLightDesignerWindow(Child), 'Native designer child was not refreshed');
+    for I := 1 to 3 do
+    begin
+      LightFormEditor := False;
+      RefreshWindows;
+      Check(not IsLightDesignerWindow(Button.Handle), 'Designer button stayed light');
+      LightFormEditor := True;
+      RefreshWindows;
+      DrainRefreshes;
+      Check(IsLightDesignerWindow(Button.Handle), 'Designer button stayed dark');
+    end;
+    Check(not IsLightDesignerWindow(MainWindow.Handle), 'IDE host became light');
+  finally
+    Host.Free;
+    StyleDesigner := OldDesigner;
+    LightFormEditor := OldLight;
+  end;
 end;
 
 procedure CheckSystemPens;
@@ -989,6 +1065,7 @@ begin
     CheckStatusBar;
     CheckDockDrawing;
     CheckDesignerToolbar;
+    CheckDesignerRefresh;
     CheckDesignerArrow;
     CheckSystemPens;
     CheckVisualOptions;
