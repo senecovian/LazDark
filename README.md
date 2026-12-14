@@ -1,14 +1,25 @@
 # LazDark
 
-Dark mode for the Lazarus IDE and LCL applications on Windows. LazDark follows the Windows app theme by default. You can also switch between light and dark at runtime.
+Native first dark mode for the Lazarus IDE and LCL applications on Windows.
 
-> [!NOTE]
-> LazDark is still under active development.
-> While most features are already functional, some bugs and inconsistencies may still occur.<br>
->
-> I aim to provide a Windows 11 inspired dark appearance for traditional Win32 controls prioritizing native Windows styling wherever possible.
+LazDark brings the look of Windows 11 to traditional Win32 applications. It uses Windows own dark visual styles wherever possible and draws the parts that Windows does not provide. You can give an existing Lazarus application a dark mode without redesigning your forms or replacing your controls.
 
 ![The showcase running on Windows 11](docs/showcase.png)
+
+## Why LazDark?
+
+- **Native Windows controls.** Windows still handles input, focus, scrolling and keyboard navigation. LazDark changes the appearance rather than replacing the controls.
+- **Dark mode throughout the application.** Menus, scrollbars, combo box popups, tree views, grids, toolbars, message dialogs and task dialogs are covered alongside ordinary buttons and text fields.
+- **Live switching.** Follow the Windows app theme or switch between light and dark while the application is running. Newly created and recreated controls are styled automatically.
+- **Control over rendering.** Use native dark styles, compatibility drawing or a mixture of both. Choose which control families use native styles in your own applications.
+- **One component or a few lines of Pascal.** Add dark mode to an existing project using `TLazDark` or the runtime API. No IDE rebuild is needed if you only use the API.
+- **Windows 10 and 11.** Supports both 32-bit and 64-bit Win32 LCL applications and respects Windows high contrast settings.
+
+## Lazarus IDE
+
+The IDE package brings dark mode to the Object Inspector, component palette, form designer, source editor interface and menus. Switch the theme or renderer from **Tools > LazDark** without restarting Lazarus.
+
+Prefer designing light forms? The experimental **Light form editor** option keeps the form editor light while the rest of the IDE stays dark. The IDE and your applications have independent appearance settings.
 
 ## Getting started
 
@@ -22,25 +33,17 @@ Keep the source folder where Lazarus can find it. For applications, enable **Com
 
 1. In **Package > Open Package File (.lpk)**, open [lazdarkruntime.lpk](lazdarkruntime.lpk) and click **Compile**.
 2. Open [design/lazdarkdsgn.lpk](design/lazdarkdsgn.lpk) and choose **Use > Install**. Let Lazarus rebuild and restart.
-3. Open **Tools > Options > Environment > LazDark**. Choose **System**, **Light** or **Dark** and click **Apply**.
-
-Use **Tools > LazDark** to switch modes or open **LazDark options...**. To reset the IDE settings, close Lazarus and rename `lazdark.ini` in its configuration directory.
-
-To remove the gray line under the main menu, check **Hide line below the menu bar**.
-
-![LazDark settings in Lazarus](docs/lazdark-options.png)
+3. Open **Tools > Options > Environment > LazDark**, choose **System**, **Light** or **Dark** and click **Apply**.
 
 ### Add dark mode to an application
 
-With the IDE package installed, drop one **TLazDark** from the **LazDark** palette onto the main form or the first auto-created data module. Accept the **LazDarkRuntime** dependency if prompted. Keep `Interfaces` first in the program's LCL units.
+With the IDE package installed, drop one **TLazDark** from the **LazDark** palette onto the main form or the first auto-created data module. Accept the **LazDarkRuntime** dependency if prompted.
 
-Set **Mode**, **Renderer** and **VisualOptions** in the Object Inspector. These settings apply to the whole application. The IDE has its own settings.
+Set **Mode**, **Renderer** and **VisualOptions** in the Object Inspector. One component controls the appearance of the entire application.
 
-### Use LazDark in your application (without rebuilding the IDE)
+### Use the runtime without rebuilding the IDE
 
-1. Compile [lazdarkruntime.lpk](lazdarkruntime.lpk) and add **LazDarkRuntime** to the project's required packages in Project Inspector.
-2. In the project's `.lpr` file, put `LazDark` immediately after `Interfaces`. Keep this order so Lazarus initializes the Win32 widgetset first.
-3. Call `LazDark.Initialize` before `Application.Initialize`.
+Compile [lazdarkruntime.lpk](lazdarkruntime.lpk) and add **LazDarkRuntime** to the project's required packages in Project Inspector. In your `.lpr` file, place `LazDark` immediately after `Interfaces` and initialize it before `Application.Initialize`.
 
 ```pascal
 program MyApplication;
@@ -62,31 +65,25 @@ begin
 end.
 ```
 
-Use `LazDark.SetMode(dmDark)`, `dmLight` or `dmSystem` on the LCL main thread to change modes. Windows high contrast takes priority.
+To switch modes at runtime, call any of the following on the LCL main thread:
 
-## Editor colors
-
-The [LazDark editor scheme](editor/LazDark.xml) works independently of the IDE package.
-
-1. Run [editor\install.bat](editor/install.bat). It copies `LazDark.xml` to `%LOCALAPPDATA%\lazarus\userschemes`, replacing any previous copy.
-2. Restart Lazarus and open **Tools > Options > Editor > Display > Colors**.
-3. Select **ObjectPascal**, choose **LazDark** and click **Apply**.
-
-For a custom Lazarus configuration directory, run `editor\install.bat "D:\Lazarus Config"` from the repository root.
-
-![Showcase source in the Lazarus IDE with the LazDark editor scheme](docs/editor.png)
+```pascal
+LazDark.SetMode(dmDark);
+LazDark.SetMode(dmLight);
+LazDark.SetMode(dmSystem);
+```
 
 ## Renderers
 
-Choose a renderer in the IDE settings, on `TLazDark`, or with the second argument to `Initialize`.
+| Renderer | Behavior |
+| --- | --- |
+| Default | Prefers native dark styles, with custom spin arrows and accented tabs. |
+| Native | Requests native dark styles for every supported control family. |
+| Win32 | Uses compatibility drawing and older Windows styles. |
 
-| Renderer | Pascal argument | Behavior |
-| --- | --- | --- |
-| Default | `DefaultNativeControls` | Uses Windows styles where available and draws spin arrows and accented tabs itself. |
-| Native | `PreferNative` | Requests native dark styles for every supported control. |
-| Win32 | `PreferWin32` | Uses older Windows styles and custom drawing. |
+Native dark styles vary by Windows version. LazDark falls back to compatible drawing when they are unavailable.
 
-For individual controls, set **Renderer** to **drCustom** and edit **NativeControls**. In Pascal, pass a set. This example requests native styles for everything except tabs and input fields.
+In applications, you can mix renderers by control family. For example, prefer native styles except for tabs and input fields:
 
 ```pascal
 LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
@@ -94,30 +91,27 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 
 ## Visual options
 
-**Windows defaults** shows the selected tab line and hides the menu divider. **LazDark classic** enables the first five options.
+Customize tab and edit accents, toolbar highlights, bevels, checkbox marks, menu and status bar colors. On Windows 11, you can also set window corners, border colors and title bar colors through the runtime or component.
 
-| Component option | Effect |
-| --- | --- |
-| `doTabAccent` | Draws a line along the outer edge of the selected tab. |
-| `doEditAccent` | Underlines focused text fields with a client edge. |
-| `doRoundedTools` | Rounds toolbar highlights on hover and press. |
-| `doFlatBevels` | Flattens raised and inset borders. |
-| `doOriginalColors` | Uses the original LazDark palette. |
-| `doHideMenuDivider` | Hides the gray line below the menu bar. |
-| `doMatchMenuBar` | Gives the main menu bar the status bar color (`#2C2C2C`). Popup menus keep their usual color. |
-| `doNoStatusBarFill` | Shows the parent background behind the status bar text and resize grip. The menu bar color stays independent. |
+![LazDark settings in Lazarus](docs/lazdark-options.png)
 
-To hide the tab line in the IDE, clear **Accent the selected tab** under **Controls**. In an application, clear **VisualOptions > doTabAccent** or call
+See the [visual options reference](DOCUMENTATION.md#visual-options) for all settings.
 
-```pascal
-LazDark.SetVisualOptions(LazDark.GetVisualOptions - [doTabAccent]);
-```
+## Editor colors
+
+The matching [Object Pascal color scheme](editor/LazDark.xml) can also be installed without the IDE package.
+
+1. Run [editor/install.bat](editor/install.bat). It copies the scheme into `%LOCALAPPDATA%\lazarus\userschemes`, replacing any previous copy.
+2. Restart Lazarus and open **Tools > Options > Editor > Display > Colors**.
+3. Select **ObjectPascal**, choose **LazDark** and click **Apply**.
+
+For a custom Lazarus configuration directory, see the [editor color scheme instructions](DOCUMENTATION.md#editor-color-scheme).
 
 ## Build the showcase
 
-Compile [LazDarkRuntime](lazdarkruntime.lpk), open [showcase.lpi](examples/showcase/showcase.lpi) in Lazarus and press **F9** to build and run. **Build** alone only compiles the project. The showcase creates its date picker at runtime using the bundled DateTimeCtrls package.
+Compile the runtime package, open [showcase.lpi](examples/showcase/showcase.lpi) in Lazarus and press **F9** to build and run. The showcase uses the bundled DateTimeCtrls package.
 
-From the repository root with `lazbuild` on your PATH, run
+With `lazbuild` on your PATH, run from the repository root:
 
 ```powershell
 lazbuild --ws=win32 lazdarkruntime.lpk
@@ -125,11 +119,17 @@ lazbuild --ws=win32 examples\showcase\showcase.lpi
 .\examples\showcase\showcase.exe
 ```
 
-See [LazDark documentation](DOCUMENTATION.md) for the full API and settings reference, and [rendering and compatibility](PARITY.md) for build modes, tests and known limitations.
+## Documentation and project status
+
+- [Documentation](DOCUMENTATION.md) - installation, Pascal API, component properties, renderers and control coverage.
+- [Rendering and compatibility](PARITY.md) - supported configurations, limitations and regression tests.
+- [Changelog](CHANGELOG.md) - version history.
+
+LazDark is under active development. Custom painted controls, third-party IDE panes and some Windows visual styles may still need additional work.
 
 ## Acknowledgments
 
-Special thanks to [zamtmn](https://github.com/zamtmn), the creator of [MetaDarkStyle](https://github.com/zamtmn/metadarkstyle), and all its contributors. Their work on bringing dark mode to Lazarus inspired me to create LazDark. I deeply appreciate their efforts and contributions to the Lazarus community.
+Special thanks to [zamtmn](https://github.com/zamtmn), the creator of [MetaDarkStyle](https://github.com/zamtmn/metadarkstyle), and its contributors. Their work on dark mode for Lazarus inspired me to create LazDark.
 
 ## License
 
