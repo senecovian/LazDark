@@ -354,8 +354,10 @@ var
   Child: TWinControl;
   PreviousControl: TCustomControl;
   Standalone, Border, Scrolling, Edit, CustomView: Boolean;
+  Track: Windows.TTrackMouseEvent;
 begin
   Scrolling := False;
+  Standalone := False;
   if Assigned(UpdateVirtualTreeGlyphs) and ((Msg = WM_PAINT) or (Msg = WM_PRINT) or (Msg = WM_PRINTCLIENT)) then
     UpdateVirtualTreeGlyphs(TWinControl(Data), DarkActive);
   if Msg = WM_NCDESTROY then DetachControl(Wnd)
@@ -382,10 +384,15 @@ begin
       (GetWindowLong(Wnd, GWL_STYLE) and (CBS_OWNERDRAWFIXED or CBS_OWNERDRAWVARIABLE) = 0) then
       Exit(ComboListBrush(TWinControl(Data), HDC(W)));
     if HandleDarkMessage(Wnd, TWinControl(Data), Msg, W, L, Result) then Exit;
+    Standalone := TWinControl(Data) is TCustomScrollBar;
+    if Standalone and HandleScrollBarPaint(Wnd, Msg, W) then
+    begin
+      if Msg = WM_ERASEBKGND then Exit(1);
+      Exit(0);
+    end;
     if EdgeMessage(Msg) then
     begin
       Child := TWinControl(Data);
-      Standalone := Child is TCustomScrollBar;
       Edit := Child is TCustomEdit;
       Border := (Child is TCustomListBox) or (Child is TCustomTreeView) or
         (Child is TCustomListView) or (Child is TCustomGrid) or (Child is TScrollBox) or
@@ -395,7 +402,20 @@ begin
       if CustomView and (Msg = WM_NCPAINT) and not (Child is TCustomTabControl) and
         not (Child is TToolBar) then StyleCustomScrollBars(Wnd);
       Border := Border or CustomView;
-      Scrolling := Standalone or Border or (Child is TCustomMemo);
+      Scrolling := Border or (Child is TCustomMemo);
+      if (Msg = WM_NCPAINT) and ((Child is TCustomListBox) or
+        (Child is TCustomTreeView) or (Child is TCustomListView) or
+        (Child is TCustomMemo) or (Child is TCustomEdit)) and
+        HandleScrollFramePaint(Wnd, W, Border, Edit) then Exit(0);
+      if Scrolling and not (wsScrollBar in NativeStyles) and
+        (Msg = WM_NCMOUSEMOVE) and ((W = HTVSCROLL) or (W = HTHSCROLL)) then
+      begin
+        Track := Default(Windows.TTrackMouseEvent);
+        Track.cbSize := SizeOf(Track);
+        Track.dwFlags := TME_NONCLIENT or TME_LEAVE;
+        Track.hwndTrack := Wnd;
+        Windows.TrackMouseEvent(Track);
+      end;
     end;
   end;
   if DarkActive and TealInspectorText and
@@ -418,7 +438,11 @@ begin
   if TealInspectorText and ((Msg = WM_CTLCOLOREDIT) or (Msg = WM_CTLCOLORSTATIC)) and
     IsInspectorGrid(TWinControl(Data)) and (GetTextColor(HDC(W)) = clMaroon) then
     Windows.SetTextColor(HDC(W), InspectorTextColor(clMaroon, GetBkColor(HDC(W))));
-  if Scrolling and IsWindow(Wnd) then PaintEdges(Wnd, Msg, W, L, Standalone, Border, Edit);
+  if IsWindow(Wnd) then
+  begin
+    if Standalone then RefreshScrollBar(Wnd, Msg, W, L)
+    else if Scrolling then PaintEdges(Wnd, Msg, W, L, False, Border, Edit);
+  end;
   if ((Msg = WM_NCPAINT) or (Msg = WM_NCACTIVATE) or (Msg = WM_PRINT)) and
     (GetMenu(Wnd) <> 0) then PaintMenuDivider(Wnd, Msg, W, L);
   if ((Msg = WM_CTLCOLORBTN) or (Msg = WM_CTLCOLORSTATIC))

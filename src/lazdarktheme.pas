@@ -55,6 +55,8 @@ function OwnsBrush(Handle: HGDIOBJ): Boolean;
 
 procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
   Color: COLORREF; Size: Integer);
+function DrawScrollBarElement(DC: HDC; const Details: TThemedElementDetails;
+  const R: TRect; ClipRect: PRect; Dpi: Integer): Boolean;
 
 {$ENDIF}
 
@@ -62,7 +64,7 @@ implementation
 
 {$IFDEF LCLWin32}
 
-uses Types, LCLType, LCLProc, Win32Int, LazUTF8, UxTheme, LazDarkNative, LazDark, Math;
+uses Types, LCLType, LCLProc, Win32Int, LazUTF8, UxTheme, LazDarkNative, LazDark, Math, TmSchema;
 
 var
   OriginalColors: Boolean;
@@ -256,6 +258,102 @@ begin
     Windows.FillRect(DC, Line, GetStockObject(18)); // DC_BRUSH
   end;
   SetDCBrushColor(DC, Old);
+end;
+
+function DrawScrollBarElement(DC: HDC; const Details: TThemedElementDetails;
+  const R: TRect; ClipRect: PRect; Dpi: Integer): Boolean;
+var
+  Saved, State, Inset, Size: Integer;
+  Bounds: TRect;
+  Fill, Ink: COLORREF;
+  Direction: TArrowDirection;
+
+  procedure FillBounds(const B: TRect; Color: COLORREF);
+  begin
+    SetDCBrushColor(DC, Color);
+    Windows.FillRect(DC, B, GetStockObject(18));
+  end;
+
+begin
+  Result := False;
+  if (Details.Element <> teScrollBar) or
+    (Details.Part < 0) or (Details.Part > SBP_SIZEBOX) then Exit;
+  if (Details.Part = SBP_ARROWBTN) and
+    ((Details.State < 1) or (Details.State > 20)) then Exit;
+  if IsRectEmpty(R) then Exit(True);
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    IntersectClipRect(DC, R.Left, R.Top, R.Right, R.Bottom);
+    if ClipRect <> nil then
+      IntersectClipRect(DC, ClipRect^.Left, ClipRect^.Top,
+        ClipRect^.Right, ClipRect^.Bottom);
+    if Dpi <= 0 then Dpi := 96;
+    State := Details.State;
+    case Details.Part of
+      SBP_ARROWBTN:
+        begin
+          if State > 16 then
+          begin
+            Size := State - 17;
+            State := 2;
+          end
+          else
+          begin
+            Size := (State - 1) div 4;
+            State := (State - 1) mod 4 + 1;
+          end;
+          case Size of
+            0: Direction := adUp;
+            1: Direction := adDown;
+            2: Direction := adLeft;
+            else Direction := adRight;
+          end;
+          Fill := Surface;
+          Ink := ItemText;
+          case State of
+            2: Fill := HotColor;
+            3: Fill := EdgeColor;
+            4: Ink := DisabledText;
+          end;
+          FillBounds(R, Fill);
+          Size := Min(Max(1, MulDiv(3, Dpi, 96)),
+            (Min(R.Width, R.Height) - 2) div 2);
+          DrawChevron(DC, R, Direction, Ink, Size);
+        end;
+      SBP_THUMBBTNHORZ, SBP_THUMBBTNVERT:
+        begin
+          FillBounds(R, Surface);
+          Bounds := R;
+          if Details.Part = SBP_THUMBBTNHORZ then
+          begin
+            Inset := Min(Max(1, MulDiv(2, Dpi, 96)), (R.Height - 1) div 2);
+            InflateRect(Bounds, 0, -Inset);
+          end
+          else
+          begin
+            Inset := Min(Max(1, MulDiv(2, Dpi, 96)), (R.Width - 1) div 2);
+            InflateRect(Bounds, -Inset, 0);
+          end;
+          case State of
+            2: Fill := $898989;
+            3: Fill := $A0A0A0;
+            4: Fill := DisabledEdge;
+            else Fill := $6B6B6B;
+          end;
+          FillBounds(Bounds, Fill);
+        end;
+      SBP_LOWERTRACKHORZ, SBP_UPPERTRACKHORZ,
+      SBP_LOWERTRACKVERT, SBP_UPPERTRACKVERT:
+        if State = 3 then FillBounds(R, HotColor)
+        else FillBounds(R, Surface);
+      SBP_GRIPPERHORZ, SBP_GRIPPERVERT: ;
+      else FillBounds(R, Surface);
+    end;
+    Result := True;
+  finally
+    RestoreDC(DC, Saved);
+  end;
 end;
 
 procedure DrawSpin(DC: HDC; const Details: TThemedElementDetails; const R: TRect);
@@ -516,6 +614,8 @@ var
 begin
   if DarkActive and ThemesEnabled then
   begin
+    if (Details.Element = teScrollBar) and not (wsScrollBar in NativeStyles) and
+      DrawScrollBarElement(DC, Details, R, ClipRect, PaintDpi(DC)) then Exit;
     { The Lazarus menu designer draws its bar through theme services. }
     if (Details.Element = teMenu) and (Details.Part in [MENU_BARBACKGROUND, MENU_BARITEM]) then
     begin
@@ -627,6 +727,8 @@ begin
         DrawNativeCheckBoxMark(ThemeHandle, DC, Details.State, R, ClipRect);
       Exit;
     end;
+    if (Details.Element = teScrollBar) and
+      DrawScrollBarElement(DC, Details, R, ClipRect, PaintDpi(DC)) then Exit;
   end;
   inherited;
 end;
