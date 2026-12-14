@@ -6,7 +6,8 @@ program RuntimeCheck;
 
 uses
   LazDark, LCLIntf, Themes, Windows, CommCtrl, SysUtils, Forms, Controls, Graphics, StdCtrls,
-  Dialogs, ComCtrls, ToolWin, Buttons, Win32Int, MainForm, DetailForm, LazDarkNative, LazDarkControls, Types;
+  Dialogs, ComCtrls, ToolWin, Buttons, Win32Int, MainForm, DetailForm, LazDarkNative, LazDarkControls,
+  LazDarkTheme, UxTheme, TmSchema, Types;
 
 {$R *.res}
 
@@ -689,6 +690,40 @@ var
     else Check(LightPixels > Extent div 2, 'Light progress track was not restored');
   end;
 
+  procedure CheckAccentParts;
+  var
+    Theme: HTHEME;
+    Bounds, Clip: TRect;
+    Color: COLORREF;
+    X, Y, AccentPixels: Integer;
+  begin
+    Theme := UxTheme.OpenThemeData(0, 'Progress');
+    Check(Theme <> 0, 'Cannot open progress theme');
+    try
+      Image.SetSize(128, 24);
+      Bounds := Rect(4, 4, 124, 20);
+      Clip := Rect(12, 4, 116, 20);
+      PatBlt(Image.Canvas.Handle, 0, 0, Image.Width, Image.Height, BLACKNESS);
+      Check(ProgressPartPainter(Theme, Image.Canvas.Handle, PP_FILL, PBFS_NORMAL,
+        Bounds, @Clip, 0, False), 'Cannot render accent progress fill');
+      AccentPixels := 0;
+      for Y := Clip.Top to Clip.Bottom - 1 do
+        for X := Clip.Left to Clip.Right - 1 do
+        begin
+          Color := GetPixel(Image.Canvas.Handle, X, Y);
+          if Color = Accent then Inc(AccentPixels);
+        end;
+      Check(AccentPixels > 0, 'Progress fill did not use the theme accent');
+      Check(GetPixel(Image.Canvas.Handle, 8, 12) = 0, 'Progress fill exceeded its clip');
+      Check(not ProgressPartPainter(Theme, Image.Canvas.Handle, PP_FILL, PBFS_ERROR,
+        Bounds, nil, 0, False), 'Progress error color was overridden');
+      Check(not ProgressPartPainter(Theme, Image.Canvas.Handle, PP_FILL, PBFS_PAUSED,
+        Bounds, nil, 0, False), 'Progress paused color was overridden');
+    finally
+      UxTheme.CloseThemeData(Theme);
+    end;
+  end;
+
   procedure CheckThemedTracks;
   var
     Details: TThemedElementDetails;
@@ -747,6 +782,7 @@ begin
     CheckMode(dmDark);
     CheckTrack(Bar, True);
     CheckThemedTracks;
+    CheckAccentParts;
   finally
     Image.Free;
     Bar.Free;

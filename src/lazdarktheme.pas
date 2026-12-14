@@ -350,6 +350,7 @@ begin
     teStatus:
       if wsStatus in NativeStyles then Name := 'DarkMode_DarkTheme::Status'
       else Exit(0);
+    teProgress: Name := 'Progress';
     teComboBox:
       if wsCombo in NativeStyles then Name := 'DarkMode_DarkTheme::ComboBox'
       else Name := 'DarkMode_CFD::ComboBox';
@@ -984,8 +985,8 @@ begin
 end;
 
 
-function PaintProgressTrack(DC: HDC; Part: Integer;
-  const Bounds: TRect; Clip: PRect; Flags: DWORD): Boolean; forward;
+function PaintProgressPart(Theme: THandle; DC: HDC; Part, State: Integer;
+  const Bounds: TRect; Clip: PRect; Flags: DWORD; Marquee: Boolean): Boolean; forward;
 
 procedure TDarkThemeServices.DrawElement(DC: HDC; Details: TThemedElementDetails;
   const R: TRect; ClipRect: PRect);
@@ -1000,7 +1001,8 @@ begin
   if DarkActive and not LightDesignerContext and ThemesEnabled then
   begin
     if (Details.Element = teProgress) and
-      PaintProgressTrack(DC, Details.Part, R, ClipRect, 0) then Exit;
+      PaintProgressPart(ElementTheme(DC, teProgress), DC, Details.Part,
+        Details.State, R, ClipRect, 0, False) then Exit;
     if (Details.Element = teTreeview) and
       (Details.Part in [TVP_GLYPH, TVP_HOTGLYPH]) and
       (Details.State in [GLPS_CLOSED, GLPS_OPENED]) then
@@ -1217,9 +1219,141 @@ begin
   end;
 end;
 
+function TintProgressPart(Theme: HTHEME; DC: HDC; Part, State: Integer;
+  const Bounds: TRect; Clip: PRect; Flags: DWORD; Marquee: Boolean): Boolean;
+var
+  Visible, ClipBox: TRect;
+  Info: Windows.TBitmapInfo;
+  Options: DTBGOPTS;
+  Buffer: HDC;
+  Bitmap: HBITMAP;
+  Previous: HGDIOBJ;
+  Bits: Pointer;
+  DarkPixel, LightPixel: PDWORD;
+  Blend: TIndicatorBlend;
+  Color: COLORREF;
+  Width, Height, Count, Pass, Saved, I, Alpha, R, G, B: Integer;
+  D, L: DWORD;
+
+  function DrawMask(Pass: Integer): Boolean;
+  begin
+    Result := False;
+    Saved := SaveDC(Buffer);
+    if Saved = 0 then Exit;
+    try
+      if not SetViewportOrgEx(Buffer, -Visible.Left, Pass * Height - Visible.Top, nil) or
+        (IntersectClipRect(Buffer, Visible.Left, Visible.Top,
+          Visible.Right, Visible.Bottom) = 0) then Exit;
+      if Flags <> 0 then
+      begin
+        if not Assigned(DrawThemeBackgroundEx) then Exit;
+        Options := Default(DTBGOPTS);
+        Options.dwSize := SizeOf(Options);
+        Options.dwFlags := Flags or DTBG_CLIPRECT;
+        Options.rcClip := Visible;
+        Result := DrawThemeBackgroundEx(Theme, Buffer, Part, State, Bounds, @Options) = S_OK;
+      end
+      else Result := DrawThemeBackground(Theme, Buffer, Part, State, Bounds, @Visible) = S_OK;
+    finally
+      RestoreDC(Buffer, Saved);
+    end;
+  end;
+
+begin
+  Result := False;
+  if (Theme = 0) or not Assigned(DrawThemeBackground) or
+    (GetMapMode(DC) <> MM_TEXT) or (Flags and DTBG_MIRRORDC <> 0) then Exit;
+  if (Part in [PP_FILL, PP_FILLVERT]) and not (State in [0, PBFS_NORMAL, PBFS_PARTIAL]) then Exit;
+  if (Part in [PP_CHUNK, PP_CHUNKVERT]) and not (State in [0, 1]) then Exit;
+  Visible := Bounds;
+  if IsRectEmpty(Visible) then Exit(True);
+  if (Clip <> nil) and not Windows.IntersectRect(Visible, Visible, Clip^) then Exit(True);
+  case GetClipBox(DC, @ClipBox) of
+    0: Exit;
+    NULLREGION: Exit(True);
+  end;
+  if not Windows.IntersectRect(Visible, Visible, ClipBox) then Exit(True);
+  Width := Visible.Right - Visible.Left;
+  Height := Visible.Bottom - Visible.Top;
+  if Int64(Width) * Height > 1048576 then Exit;
+  Count := Width * Height;
+  Buffer := CreateCompatibleDC(DC);
+  if Buffer = 0 then Exit;
+  try
+    Info := Default(Windows.TBitmapInfo);
+    Info.bmiHeader.biSize := SizeOf(Info.bmiHeader);
+    Info.bmiHeader.biWidth := Width;
+    Info.bmiHeader.biHeight := -2 * Height;
+    Info.bmiHeader.biPlanes := 1;
+    Info.bmiHeader.biBitCount := 32;
+    Info.bmiHeader.biCompression := BI_RGB;
+    Bits := nil;
+    Bitmap := CreateDIBSection(Buffer, Info, DIB_RGB_COLORS, Bits, 0, 0);
+    if Bitmap = 0 then Exit;
+    try
+      if Bits = nil then Exit;
+      Previous := Windows.SelectObject(Buffer, Bitmap);
+      if (Previous = 0) or (Previous = HGDIOBJ(High(PtrUInt))) then Exit;
+      try
+        if not PatBlt(Buffer, 0, 0, Width, Height, BLACKNESS) or
+          not PatBlt(Buffer, 0, Height, Width, Height, WHITENESS) then Exit;
+        for Pass := 0 to 1 do
+          if not DrawMask(Pass) then Exit;
+        GdiFlush;
+        Color := Accent;
+        if not Marquee and (Part in [PP_PULSEOVERLAY, PP_MOVEOVERLAY,
+          PP_PULSEOVERLAYVERT, PP_MOVEOVERLAYVERT]) then
+          Color := RGB((GetRValue(Accent) + 255) div 2,
+            (GetGValue(Accent) + 255) div 2, (GetBValue(Accent) + 255) div 2);
+        DarkPixel := PDWORD(Bits);
+        LightPixel := DarkPixel;
+        Inc(LightPixel, Count);
+        for I := 1 to Count do
+        begin
+          D := DarkPixel^;
+          L := LightPixel^;
+          R := Integer((L shr 16) and $FF) - Integer((D shr 16) and $FF);
+          G := Integer((L shr 8) and $FF) - Integer((D shr 8) and $FF);
+          B := Integer(L and $FF) - Integer(D and $FF);
+          Alpha := 255 - EnsureRange((R + G + B + 1) div 3, 0, 255);
+          DarkPixel^ := (DWORD(Alpha) shl 24) or
+            (DWORD((GetRValue(Color) * Alpha + 127) div 255) shl 16) or
+            (DWORD((GetGValue(Color) * Alpha + 127) div 255) shl 8) or
+            DWORD((GetBValue(Color) * Alpha + 127) div 255);
+          Inc(DarkPixel);
+          Inc(LightPixel);
+        end;
+        Blend.Operation := 0;
+        Blend.Flags := 0;
+        Blend.Alpha := 255;
+        Blend.Format := 1;
+        Result := BlendIndicator(DC, Visible.Left, Visible.Top, Width, Height,
+          Buffer, 0, 0, Width, Height, Blend);
+      finally
+        Windows.SelectObject(Buffer, Previous);
+      end;
+    finally
+      Windows.DeleteObject(Bitmap);
+    end;
+  finally
+    DeleteDC(Buffer);
+  end;
+end;
+
+function PaintProgressPart(Theme: THandle; DC: HDC; Part, State: Integer;
+  const Bounds: TRect; Clip: PRect; Flags: DWORD; Marquee: Boolean): Boolean;
+begin
+  Result := False;
+  if not DarkActive or LightDesignerContext or (DC = 0) then Exit;
+  if Part in [PP_BAR, PP_BARVERT, PP_TRANSPARENTBAR, PP_TRANSPARENTBARVERT] then
+    Exit(PaintProgressTrack(DC, Part, Bounds, Clip, Flags));
+  if Part in [PP_CHUNK..PP_MOVEOVERLAYVERT] then
+    Result := TintProgressPart(Theme, DC, Part, State, Bounds, Clip, Flags, Marquee);
+end;
+
 initialization
   ScrollPartPainter := @PaintInterceptedScrollPart;
-  ProgressPartPainter := @PaintProgressTrack;
+  ProgressPartPainter := @PaintProgressPart;
   SelectColors(False);
   RegisterInterfaceFinalizationHandler(@ReleaseBrushes);
 {$ENDIF}
