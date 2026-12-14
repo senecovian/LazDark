@@ -118,7 +118,6 @@ begin
   end
   else if lstrcmpiW(Name, 'Edit') = 0 then Style := wsEdit
   else if lstrcmpiW(Name, 'ComboBox') = 0 then Style := wsCombo
-  else if lstrcmpiW(Name, 'msctls_progress32') = 0 then Style := wsProgress
   else if (lstrcmpiW(Name, 'ListBox') = 0) or (lstrcmpiW(Name, 'ComboLBox') = 0) then
     Style := wsListBox
   else if (TDialogKind(Param) = dkTask) and (lstrcmpiW(Name, 'DirectUIHWND') = 0) then
