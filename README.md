@@ -125,7 +125,7 @@ lazbuild --ws=win32 examples\showcase\showcase.lpi
 .\examples\showcase\showcase.exe
 ```
 
-See [rendering and compatibility](PARITY.md) for API details, build modes, tests and known limitations.
+See [LazDark documentation](DOCUMENTATION.md) for the full API and settings reference, and [rendering and compatibility](PARITY.md) for build modes, tests and known limitations.
 
 ## Acknowledgments
 
