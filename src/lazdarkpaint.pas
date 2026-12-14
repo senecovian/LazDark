@@ -835,6 +835,7 @@ begin
       if ((Control is TCustomTabControl) and (not (wsTab in NativeStyles) or
         (TCustomTabControl(Control).TabPosition in [tpLeft, tpRight]))) or
         ((Control is TStatusBar) and (not (wsStatus in NativeStyles) or
+          (GetWindowLong(Wnd, GWL_STYLE) and SBARS_SIZEGRIP <> 0) or
           (doNoStatusBarFill in GetVisualOptions))) then
       begin
         Value := 0;
