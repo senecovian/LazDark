@@ -92,16 +92,6 @@ For individual controls, set **Renderer** to **drCustom** and edit **NativeContr
 LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 ```
 
-## Windows 10 compatibility
-
-Windows 10 dark mode compatibility is enabled by default. To use the standard light appearance on Windows 10, set `Windows10Compatibility` to `False` on `TLazDark`, or pass `False` as the fourth argument to `LazDark.Initialize`:
-
-```pascal
-LazDark.Initialize(dmSystem, DefaultNativeControls, WindowsOptions, False);
-```
-
-In the IDE, clear **Enable Windows 10 dark mode compatibility** in LazDark options. This setting does not affect Windows 11.
-
 ## Visual options
 
 **Windows defaults** shows the selected tab line and hides the menu divider. **LazDark classic** enables the first five options.

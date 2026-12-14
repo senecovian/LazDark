@@ -4,7 +4,7 @@
 
 ## Runtime settings
 
-Call `LazDark.Initialize(Mode, NativeControls, VisualOptions, Windows10Compatibility)` before `Application.Initialize`. The defaults are `dmSystem`, `DefaultNativeControls`, `WindowsOptions` and `True`. Set the last argument to `False` to disable dark mode on Windows 10. It has no effect on Windows 11.
+Call `LazDark.Initialize(Mode, NativeControls, VisualOptions, Windows10Compatibility)` before `Application.Initialize`. The defaults are `dmSystem`, `DefaultNativeControls`, `WindowsOptions` and `True`.
 
 | Call | Purpose |
 | --- | --- |
@@ -33,7 +33,7 @@ Call `LazDark.Initialize(Mode, NativeControls, VisualOptions, Windows10Compatibi
 
 Use the stock Win32 widgetset. LazDark must load before LCL initialization and before any LCL timers start. Other widgetset replacements can conflict with it.
 
-[Windows theme support](src/lazdarknative.pas) relies on undocumented UxTheme functions. Results vary by Windows build and visual style. Unsupported systems, high contrast and Windows 10 with compatibility disabled use the standard LCL appearance.
+Windows 10 (1809 and later) and Windows 11 are supported. [Native theme support](src/lazdarknative.pas) depends on the Windows build and visual style. Unsupported systems and high contrast use the standard LCL appearance.
 
 Custom controls, owner-drawn cells, icons, Shell extensions and third-party IDE panes may need their own dark colors. Font previews and color swatches keep their actual colors.
 
@@ -71,4 +71,6 @@ lazbuild --ws=win32 tests\runtimecheck.lpi
 
 The 0.1.0 development build passed both standard checks on Windows 11 build 26300 with Lazarus 5.0RC1 and FPC 3.2.2, targeting i386-win32 and x86_64-win64. Earlier builds also ran on Lazarus 4.0.
 
-Windows 10, older Windows 11 builds, physical mixed-DPI displays, live high contrast changes, screen readers and full keyboard and right-to-left navigation still need testing.
+Windows 10 has also been checked manually with 0.2.0.
+
+Older Windows builds, mixed-DPI displays, live high contrast changes, screen readers and full keyboard and right-to-left navigation still need broader testing.
