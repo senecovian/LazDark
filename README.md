@@ -112,18 +112,6 @@ The matching [Object Pascal color scheme](editor/LazDark.xml) can also be instal
 
 For a custom Lazarus configuration directory, see the [editor color scheme instructions](DOCUMENTATION.md#editor-color-scheme).
 
-## Build the showcase
-
-Compile the runtime package, open [showcase.lpi](examples/showcase/showcase.lpi) in Lazarus and press **F9** to build and run. The showcase uses the bundled DateTimeCtrls package.
-
-With `lazbuild` on your PATH, run from the repository root:
-
-```powershell
-lazbuild --ws=win32 lazdarkruntime.lpk
-lazbuild --ws=win32 examples\showcase\showcase.lpi
-.\examples\showcase\showcase.exe
-```
-
 ## Documentation and project status
 
 - [Documentation](DOCUMENTATION.md) - installation, Pascal API, component properties, renderers and control coverage.
