@@ -461,6 +461,65 @@ begin
   else if FindWindowExW(Wnd, 0, 'SysLink', nil) <> 0 then InstallSubclass(Wnd, @SinkProc, 1, 0);
 end;
 
+procedure RepairTaskPanelOutline(DC: HDC; const R: TRect);
+var
+  Theme: HTHEME;
+  Back: COLORREF;
+  Brush: HBRUSH;
+  X, Y, FirstLeft, FirstRight: Integer;
+begin
+  if (R.Width < 4) or (R.Height < 4) or
+    not (Assigned(OpenThemeData) and Assigned(CloseThemeData) and
+      Assigned(GetThemeColor)) then Exit;
+  Theme := OpenThemeData(0, 'DarkMode_Explorer::TaskDialog');
+  if Theme = 0 then Exit;
+  try
+    if GetThemeColor(Theme, TDLG_SECONDARYPANEL, 0, TMT_FILLCOLOR, Back) <> S_OK then Exit;
+  finally
+    CloseThemeData(Theme);
+  end;
+  if (Back = RGB(0, 0, 0)) or (GetRValue(Back) >= 128) or
+    (GetGValue(Back) >= 128) or (GetBValue(Back) >= 128) then Exit;
+
+  FirstLeft := -1;
+  FirstRight := -1;
+  for Y := R.Top to R.Bottom - 2 do
+  begin
+    if (GetPixel(DC, R.Left, Y) = RGB(0, 0, 0)) and
+      (GetPixel(DC, R.Left + 1, Y) = Back) then
+    begin
+      if FirstLeft < 0 then FirstLeft := Y;
+      Windows.SetPixel(DC, R.Left, Y, Back);
+    end;
+    if (GetPixel(DC, R.Right - 1, Y) = RGB(0, 0, 0)) and
+      (GetPixel(DC, R.Right - 2, Y) = Back) then
+    begin
+      if FirstRight < 0 then FirstRight := Y;
+      Windows.SetPixel(DC, R.Right - 1, Y, Back);
+    end;
+  end;
+
+  Brush := CreateSolidBrush(Back);
+  if Brush = 0 then Exit;
+  try
+    X := R.Left + R.Width div 2;
+    if (GetPixel(DC, X, R.Bottom - 1) = RGB(0, 0, 0)) and
+      (GetPixel(DC, X, R.Bottom - 2) = Back) then
+      Windows.FillRect(DC, Rect(R.Left, R.Bottom - 1, R.Right, R.Bottom), Brush);
+
+    if (FirstLeft > R.Top) and (FirstLeft = FirstRight) then
+    begin
+      Y := FirstLeft - 1;
+      if (GetPixel(DC, X, Y) = RGB(0, 0, 0)) and
+        (GetPixel(DC, R.Left + R.Width div 4, Y) = RGB(0, 0, 0)) and
+        (GetPixel(DC, R.Right - 1 - R.Width div 4, Y) = RGB(0, 0, 0)) then
+        Windows.FillRect(DC, Rect(R.Left, Y, R.Right, Y + 1), Brush);
+    end;
+  finally
+    DeleteObject(Brush);
+  end;
+end;
+
 function TaskProc(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT; stdcall;
 var
@@ -484,6 +543,7 @@ begin
       else
       begin
         NextSubclass(Wnd, WM_PRINTCLIENT, WPARAM(DC), PRF_CLIENT or PRF_ERASEBKGND);
+        RepairTaskPanelOutline(DC, R);
         DrawTaskLabels(Wnd, DC, Labels);
       end;
       Exit(0);
