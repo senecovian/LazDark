@@ -1,3 +1,5 @@
+**English** | [简体中文](translations/README.zh-CN.md)
+
 # LazDark
 
 Native dark mode for the Lazarus IDE and LCL applications on Windows inspired by the Fluent design.<br>
