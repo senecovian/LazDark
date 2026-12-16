@@ -118,7 +118,7 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 
 - [文档](DOCUMENTATION.zh-CN.md) - 安装方法、Pascal API、组件属性、渲染器和控件支持范围。
 - [渲染与兼容性](PARITY.zh-CN.md) - 已支持的配置、限制和回归测试。
-- [更新日志](CHANGELOG.zh-CN.md) - 版本历史。
+- [更新日志](../CHANGELOG.md) - 版本历史。
 
 > [!NOTE]
 > LazDark 仍在积极开发中。自定义绘制的控件、第三方 IDE 面板以及部分 Windows 视觉样式可能仍需进一步完善。
@@ -131,4 +131,4 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 
 Copyright © 2026 Senecovian · [senecovian@gmail.com](mailto:senecovian@gmail.com)
 
-[LGPL 2.1 或更高版本（附链接例外条款）](../LICENSE) · [第三方声明](THIRD-PARTY-NOTICES.zh-CN.md)
+[LGPL 2.1 或更高版本（附链接例外条款）](../LICENSE) · [第三方声明](../THIRD-PARTY-NOTICES.md)

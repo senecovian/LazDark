@@ -118,7 +118,7 @@ Si vous utilisez un répertoire de configuration Lazarus personnalisé, consulte
 
 - [Documentation](DOCUMENTATION.fr.md) — installation, API Pascal, propriétés du composant, modes de rendu et contrôles pris en charge.
 - [Rendu et compatibilité](PARITY.fr.md) — configurations prises en charge, limitations et tests de régression.
-- [Journal des modifications](CHANGELOG.fr.md) — historique des versions.
+- [Journal des modifications](../CHANGELOG.md) — historique des versions.
 
 > [!NOTE]
 > LazDark est en cours de développement actif. Les contrôles à dessin personnalisé, les panneaux IDE tiers et certains styles visuels Windows peuvent encore nécessiter des ajustements.
@@ -131,4 +131,4 @@ Un grand merci à [zamtmn](https://github.com/zamtmn), créateur de [MetaDarkSty
 
 Copyright © 2026 Senecovian · [senecovian@gmail.com](mailto:senecovian@gmail.com)
 
-[LGPL 2.1 ou ultérieure avec exception de liaison](../LICENSE) · [Mentions relatives aux tiers](THIRD-PARTY-NOTICES.fr.md)
+[LGPL 2.1 ou ultérieure avec exception de liaison](../LICENSE) · [Mentions relatives aux tiers](../THIRD-PARTY-NOTICES.md)

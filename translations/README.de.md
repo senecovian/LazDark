@@ -118,7 +118,7 @@ Bei einem benutzerdefinierten Lazarus-Konfigurationsverzeichnis beachten Sie die
 
 - [Dokumentation](DOCUMENTATION.de.md) – Installation, Pascal-API, Komponenteneigenschaften, Renderer und unterstützte Steuerelemente.
 - [Darstellung und Kompatibilität](PARITY.de.md) – unterstützte Konfigurationen, Einschränkungen und Regressionstests.
-- [Änderungsprotokoll](CHANGELOG.de.md) – Versionsverlauf.
+- [Änderungsprotokoll](../CHANGELOG.md) – Versionsverlauf.
 
 > [!NOTE]
 > LazDark wird aktiv weiterentwickelt. Selbst gezeichnete Steuerelemente, IDE-Bereiche von Drittanbietern und einige visuelle Windows-Stile können noch Nacharbeiten erfordern.
@@ -131,4 +131,4 @@ Besonderer Dank gilt [zamtmn](https://github.com/zamtmn), dem Entwickler von [Me
 
 Copyright © 2026 Senecovian · [senecovian@gmail.com](mailto:senecovian@gmail.com)
 
-[LGPL 2.1 oder neuer mit Linking-Ausnahme](../LICENSE) · [Hinweise zu Drittprojekten](THIRD-PARTY-NOTICES.de.md)
+[LGPL 2.1 oder neuer mit Linking-Ausnahme](../LICENSE) · [Hinweise zu Drittprojekten](../THIRD-PARTY-NOTICES.md)

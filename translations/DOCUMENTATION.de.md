@@ -376,4 +376,4 @@ Anwendungen sollten die Units LazDark und LazDarkComponent verwenden. Die übrig
 | [LazDarkDialogPaint](../src/lazdarkdialogpaint.pas) | Zeichnung von Aufgaben- und Schriftdialogen. |
 | [LazDarkReg](../design/lazdarkreg.pas) | IDE-Registrierung, Optionen und Entwurfszeitintegration. |
 
-Anleitungen zum Erstellen der Demo finden Sie in [PARITY.md](PARITY.de.md#demoanwendung-erstellen), die ersten Schritte in [README.md](README.de.md), Regressionstests und Kompatibilitätshinweise in [PARITY.md](PARITY.de.md) und den Versionsverlauf in [CHANGELOG.md](CHANGELOG.de.md).
+Anleitungen zum Erstellen der Demo finden Sie in [PARITY.md](PARITY.de.md#demoanwendung-erstellen), die ersten Schritte in [README.md](README.de.md), Regressionstests und Kompatibilitätshinweise in [PARITY.md](PARITY.de.md) und den Versionsverlauf in [CHANGELOG.md](../CHANGELOG.md).

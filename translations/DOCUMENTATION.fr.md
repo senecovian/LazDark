@@ -376,4 +376,4 @@ Les applications doivent utiliser les unités LazDark et LazDarkComponent. Les a
 | [LazDarkDialogPaint](../src/lazdarkdialogpaint.pas) | Dessin des boîtes de dialogue de tâches et de police. |
 | [LazDarkReg](../design/lazdarkreg.pas) | Enregistrement dans l'IDE, options et intégration à la conception. |
 
-Consultez [PARITY.md](PARITY.fr.md#compilation-de-la-démonstration) pour compiler la démonstration, [README.md](README.fr.md) pour la prise en main, [PARITY.md](PARITY.fr.md) pour les tests de régression et la compatibilité, et [CHANGELOG.md](CHANGELOG.fr.md) pour l'historique des versions.
+Consultez [PARITY.md](PARITY.fr.md#compilation-de-la-démonstration) pour compiler la démonstration, [README.md](README.fr.md) pour la prise en main, [PARITY.md](PARITY.fr.md) pour les tests de régression et la compatibilité, et [CHANGELOG.md](../CHANGELOG.md) pour l'historique des versions.

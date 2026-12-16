@@ -376,4 +376,4 @@ LazDark.SetDarkFrame(dcRound, clDefault, RGBToColor(32, 32, 32));
 | [LazDarkDialogPaint](../src/lazdarkdialogpaint.pas) | Отрисовка диалогов задач и выбора шрифта. |
 | [LazDarkReg](../design/lazdarkreg.pas) | Регистрация в IDE, настройки и интеграция на этапе проектирования. |
 
-Инструкции по сборке демонстрационного приложения см. в [PARITY.md](PARITY.ru.md#сборка-демонстрационного-приложения), начало работы — в [README.md](README.ru.md), регрессионные проверки и сведения о совместимости — в [PARITY.md](PARITY.ru.md), историю версий — в [CHANGELOG.md](CHANGELOG.ru.md).
+Инструкции по сборке демонстрационного приложения см. в [PARITY.md](PARITY.ru.md#сборка-демонстрационного-приложения), начало работы — в [README.md](README.ru.md), регрессионные проверки и сведения о совместимости — в [PARITY.md](PARITY.ru.md), историю версий — в [CHANGELOG.md](../CHANGELOG.md).

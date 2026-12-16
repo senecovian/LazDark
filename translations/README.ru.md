@@ -118,7 +118,7 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 
 - [Документация](DOCUMENTATION.ru.md) — установка, API Pascal, свойства компонента, способы отрисовки и поддерживаемые элементы управления.
 - [Отрисовка и совместимость](PARITY.ru.md) — поддерживаемые конфигурации, ограничения и регрессионные тесты.
-- [Журнал изменений](CHANGELOG.ru.md) — история версий.
+- [Журнал изменений](../CHANGELOG.md) — история версий.
 
 > [!NOTE]
 > LazDark активно развивается. Элементы управления с собственной отрисовкой, сторонние панели IDE и некоторые визуальные стили Windows могут потребовать дополнительной доработки.
@@ -131,4 +131,4 @@ LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
 
 Copyright © 2026 Senecovian · [senecovian@gmail.com](mailto:senecovian@gmail.com)
 
-[LGPL 2.1 или более поздняя версия с исключением для компоновки](../LICENSE) · [Уведомления о сторонних проектах](THIRD-PARTY-NOTICES.ru.md)
+[LGPL 2.1 или более поздняя версия с исключением для компоновки](../LICENSE) · [Уведомления о сторонних проектах](../THIRD-PARTY-NOTICES.md)

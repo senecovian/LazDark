@@ -376,4 +376,4 @@ LazDark.SetDarkFrame(dcRound, clDefault, RGBToColor(32, 32, 32));
 | [LazDarkDialogPaint](../src/lazdarkdialogpaint.pas) | 任务对话框及字体对话框绘制。 |
 | [LazDarkReg](../design/lazdarkreg.pas) | IDE 注册、选项及设计时集成。 |
 
-有关演示程序的构建方法，请参阅[渲染与兼容性](PARITY.zh-CN.md#构建演示程序)；项目入门说明见 [README](README.zh-CN.md)，回归检查和兼容性说明见 [PARITY](PARITY.zh-CN.md)，版本历史见[更新日志](CHANGELOG.zh-CN.md)。
+有关演示程序的构建方法，请参阅[渲染与兼容性](PARITY.zh-CN.md#构建演示程序)；项目入门说明见 [README](README.zh-CN.md)，回归检查和兼容性说明见 [PARITY](PARITY.zh-CN.md)，版本历史见[更新日志](../CHANGELOG.md)。
