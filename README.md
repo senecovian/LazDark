@@ -1,7 +1,6 @@
 # LazDark
 
-Native first dark mode for the Lazarus IDE and LCL applications on Windows.
-
+Native dark mode for the Lazarus IDE and LCL applications on Windows inspired by the Fluent design.<br>
 Give your existing Lazarus applications a dark mode without redesigning your forms or replacing your controls.
 
 ![The showcase running on Windows 11](docs/showcase.png)
@@ -20,17 +19,7 @@ Give your existing Lazarus applications a dark mode without redesigning your for
 
 - **Windows 10 and 11.** Supports both 32-bit and 64-bit Win32 LCL applications and respects Windows high contrast settings.
 
-## LazDark or MetaDarkStyle?
-
-Choose LazDark if you prefer native Windows dark styles, live light/dark switching and compatibility drawing where native styles are unavailable.
-
-If you prefer custom-drawn control styles or want more control over your theme's color palette, consider [MetaDarkStyle](https://github.com/zamtmn/metadarkstyle). It supports custom drawing for scrollbars, buttons, combo boxes and tree views, custom color schemes and configurable control borders, while also offering native drawing options.
-
-## Lazarus IDE
-
-The IDE package brings dark mode to the Object Inspector, component palette, form designer, source editor interface and menus. Switch the theme or renderer from **Tools > LazDark** without restarting Lazarus.
-
-Prefer designing light forms? The experimental **Light form editor** option keeps the form editor light while the rest of the IDE stays dark. The IDE and your applications have independent appearance settings.
+#### The IDE and your applications have independent appearance settings.
 
 ## Getting started
 
@@ -39,6 +28,8 @@ Prefer designing light forms? The experimental **Light form editor** option keep
 - LCL **Win32** widgetset
 
 Keep the source folder where Lazarus can find it. For applications, enable **Common Controls v6** in the project manifest.
+
+---
 
 ### Install the IDE package
 
@@ -51,6 +42,8 @@ Keep the source folder where Lazarus can find it. For applications, enable **Com
 With the IDE package installed, drop one **TLazDark** from the **LazDark** palette onto the main form or the first auto-created data module. Accept the **LazDarkRuntime** dependency if prompted.
 
 Set **Mode**, **Renderer** and **VisualOptions** in the Object Inspector. One component controls the appearance of the entire application.
+
+---
 
 ### Use the runtime without rebuilding the IDE
 
@@ -69,7 +62,7 @@ uses
 begin
   RequireDerivedFormResource := True;
   Application.Scaled := True;
-  LazDark.Initialize(dmSystem);
+  LazDark.Initialize(dmSystem); // In place of dmSystem you can also use dmDark or dmLight
   Application.Initialize;
   Application.CreateForm(TMainWindow, MainWindow);
   Application.Run;
@@ -83,6 +76,7 @@ LazDark.SetMode(dmDark);
 LazDark.SetMode(dmLight);
 LazDark.SetMode(dmSystem);
 ```
+For more information read the [documentation](DOCUMENTATION.md)
 
 ## Renderers
 
@@ -136,7 +130,8 @@ lazbuild --ws=win32 examples\showcase\showcase.lpi
 - [Rendering and compatibility](PARITY.md) - supported configurations, limitations and regression tests.
 - [Changelog](CHANGELOG.md) - version history.
 
-LazDark is under active development. Custom painted controls, third-party IDE panes and some Windows visual styles may still need additional work.
+> [!NOTE]
+> LazDark is under active development. Custom painted controls, third-party IDE panes and some Windows visual styles may still need additional work.
 
 ## Acknowledgments
 
