@@ -52,6 +52,7 @@ const
   ApplyingAppearance = 'LazDark.ApplyingAppearance';
   PendingDesignerRefresh = 'LazDark.PendingDesignerRefresh';
   PendingScrollRefresh = 'LazDark.PendingScrollRefresh';
+  ScrollTracking = 'LazDark.ScrollTracking';
 
 var
   AppWindow: HWND;
@@ -460,6 +461,41 @@ begin
     Assigned(Control.Parent) and Control.Parent.ClassNameIs('TShadowBox');
 end;
 
+procedure ListBoxScrollTimer(Wnd: HWND; Msg: UINT; ID: UINT_PTR; Time: DWORD); stdcall;
+begin
+  if (GetPropW(Wnd, ScrollTracking) = ID) and DarkActive and
+    not IsLightDesignerWindow(Wnd) and not ScrollBarsOwnedByTheme(Wnd) then
+    PaintEdges(Wnd, WM_NCMOUSEMOVE, 0, 0, False, False, False);
+end;
+
+procedure StopListBoxScrollPaint(Wnd: HWND);
+var
+  Timer: UINT_PTR;
+begin
+  Timer := RemovePropW(Wnd, ScrollTracking);
+  if Timer <> 0 then KillTimer(Wnd, Timer);
+end;
+
+function TrackListBoxScroll(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM): LRESULT;
+var
+  Timer: UINT_PTR;
+begin
+  if GetPropW(Wnd, ScrollTracking) <> 0 then
+    Exit(NextSubclass(Wnd, Msg, W, L));
+  Timer := SetTimer(Wnd, UINT_PTR(@ListBoxScrollTimer), 16, @ListBoxScrollTimer);
+  if (Timer <> 0) and not SetPropW(Wnd, ScrollTracking, Timer) then
+  begin
+    KillTimer(Wnd, Timer);
+    Timer := 0;
+  end;
+  try
+    Result := NextSubclass(Wnd, Msg, W, L);
+  finally
+    if (Timer <> 0) and (GetPropW(Wnd, ScrollTracking) = Timer) then
+      StopListBoxScrollPaint(Wnd);
+  end;
+end;
+
 function DispatchControl(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   ID, Data: PtrUInt): LRESULT;
 var
@@ -528,7 +564,8 @@ begin
     if EdgeMessage(Wnd, Msg) or
       ((TWinControl(Data) is TCustomListBox) and
        not ScrollBarsOwnedByTheme(Wnd) and
-       ((Msg = LB_SETTOPINDEX) or (Msg = WM_KEYDOWN) or (Msg = WM_CANCELMODE))) then
+       ((Msg = LB_SETTOPINDEX) or (Msg = WM_KEYDOWN) or (Msg = WM_CANCELMODE) or
+        (Msg = WM_NCLBUTTONDBLCLK))) then
     begin
       Child := TWinControl(Data);
       Edit := Child is TCustomEdit;
@@ -564,6 +601,11 @@ begin
       PaintingInspector := PreviousControl;
     end;
   end
+  else if Dark and Scrolling and (TWinControl(Data) is TCustomListBox) and
+    not ScrollBarsOwnedByTheme(Wnd) and
+    ((Msg = WM_NCLBUTTONDOWN) or (Msg = WM_NCLBUTTONDBLCLK)) and
+    ((W = HTVSCROLL) or (W = HTHSCROLL)) then
+    Result := TrackListBoxScroll(Wnd, Msg, W, L)
   else Result := NextSubclass(Wnd, Msg, W, L);
   if ((Msg = WM_INITMENUPOPUP) and not LightDesignerContext) or (Msg = WM_UNINITMENUPOPUP) then
     UpdatePopupBackground(Msg, HMENU(W), L)
@@ -713,6 +755,7 @@ begin
     RemovePropW(Wnd, ApplyingAppearance);
     RemovePropW(Wnd, PendingDesignerRefresh);
     RemovePropW(Wnd, PendingScrollRefresh);
+    StopListBoxScrollPaint(Wnd);
     SetScrollBarFallback(Wnd, False);
     MarkLightDesignerWindow(Wnd, False);
     StyleIndicator(Wnd, False);
