@@ -1,4 +1,4 @@
-**English** | [简体中文](translations/README.zh-CN.md)
+**English** | [简体中文](translations/README.zh-CN.md) | [Русский](translations/README.ru.md) | [Français](translations/README.fr.md) | [Deutsch](translations/README.de.md)
 
 # LazDark
 

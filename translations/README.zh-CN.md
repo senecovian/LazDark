@@ -1,4 +1,4 @@
-[English](../README.md) | **简体中文**
+[English](../README.md) | **简体中文** | [Русский](README.ru.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
 
 # LazDark
 
