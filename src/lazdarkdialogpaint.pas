@@ -461,9 +461,6 @@ begin
   else if FindWindowExW(Wnd, 0, 'SysLink', nil) <> 0 then InstallSubclass(Wnd, @SinkProc, 1, 0);
 end;
 
-{ The native dark TaskDialog secondary panel can have a black one-pixel
-  outline inside the DWM frame. Remove only matching panel-edge pixels;
-  leave the native background, controls and window frame intact. }
 procedure RepairTaskPanelOutline(DC: HDC; const R: TRect);
 var
   Theme: HTHEME;
@@ -510,8 +507,6 @@ begin
       (GetPixel(DC, X, R.Bottom - 2) = Back) then
       Windows.FillRect(DC, Rect(R.Left, R.Bottom - 1, R.Right, R.Bottom), Brush);
 
-    { The top line is part of the same outline only when both sides agree
-      and the separator is black across the panel. }
     if (FirstLeft > R.Top) and (FirstLeft = FirstRight) then
     begin
       Y := FirstLeft - 1;
