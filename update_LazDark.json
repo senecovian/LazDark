@@ -2,15 +2,15 @@
   "UpdateLazPackages": [
     {
       "ForceNotify": false,
-      "InternalVersion": 2,
+      "InternalVersion": 3,
       "Name": "lazdarkruntime.lpk",
-      "Version": "0.2.0.0"
+      "Version": "0.2.5.0"
     },
     {
       "ForceNotify": false,
-      "InternalVersion": 2,
+      "InternalVersion": 3,
       "Name": "lazdarkdsgn.lpk",
-      "Version": "0.2.0.0"
+      "Version": "0.2.5.0"
     }
   ],
   "UpdatePackageData": {

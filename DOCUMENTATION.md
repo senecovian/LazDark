@@ -1,6 +1,6 @@
 # LazDark documentation
 
-Version 0.2.0
+Version 0.2.5
 
 - [Installation](#installation)
 - [Pascal API](#pascal-api)

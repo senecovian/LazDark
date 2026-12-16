@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.5
+
+- Darkened progress bar tracks and applied the theme accent to the fill while retaining native marquee animation.
+- Removed progress bar glow overlays.
+- Fixed dark list box scrollbars and font dialog edge painting.
+- Prevented repeated theme refreshes in the form designer.
+- Removed the black outline around dark task dialog panels.
+- Added documentation in Simplified Chinese, Russian, French and German.
+
 ## 0.2.0
 
 ### Added
