@@ -1,6 +1,6 @@
 **English** | [简体中文](translations/README.zh-CN.md) | [Русский](translations/README.ru.md) | [Français](translations/README.fr.md) | [Deutsch](translations/README.de.md)
 
-# LazDark <img width="24" height="24" alt="image" src="https://github.com/user-attachments/assets/9bc42aa2-843d-4243-be37-1c47f803a925" />
+# LazDark ![LazDark icon](docs/TLazDark.png)
 
 
 
