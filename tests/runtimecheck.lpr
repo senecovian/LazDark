@@ -527,6 +527,11 @@ begin
     MainWindow.Items.HandleNeeded;
     CheckScrollTrack(MainWindow.Items.Handle);
     if not IsWindows10 then CheckSelection(MainWindow.Items.Handle);
+    RecreateWnd(MainWindow.Items);
+    MainWindow.Items.HandleNeeded;
+    Application.ProcessMessages;
+    CheckScrollTrack(MainWindow.Items.Handle);
+    if not IsWindows10 then CheckSelection(MainWindow.Items.Handle);
   finally
     MainWindow.Pages.ActivePage := MainWindow.Overview;
     while MainWindow.Steps.Items.Count > OriginalCount do

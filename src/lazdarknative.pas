@@ -61,7 +61,7 @@ implementation
 
 {$IFDEF LCLWin32}
 
-uses Classes, UxTheme, LCLProc, TmSchema;
+uses Classes, Win32Int, UxTheme, LCLProc, TmSchema;
 
 type
   TVersionNumbers = procedure(out Major, Minor, Build: DWORD); stdcall;
@@ -120,6 +120,10 @@ type
     Wnd: HWND;
     Indeterminate: Boolean;
   end;
+  TListBoxThemeChoice = record
+    Dpi: UINT;
+    Name: PWideChar;
+  end;
 
 const
   ScrollProperty = 'LazDark.ThemeScrollBar';
@@ -136,6 +140,8 @@ var
     BackgroundHook, BackgroundExHook: TImportHook;
   ScrollHandles: array of TScrollHandle;
   ProgressHandles: array of TProgressHandle;
+  ListBoxThemes: array of TListBoxThemeChoice;
+  ListBoxThemeRevision: PtrUInt;
 
 function IsLightDesignerWindow(Wnd: HWND): Boolean;
 begin
@@ -839,6 +845,8 @@ var
   PreviousScroll: PWideChar;
 begin
   if not NativeAvailable then Exit;
+  ListBoxThemes := nil;
+  Inc(ListBoxThemeRevision);
   PreviousMenus := UseNativeMenus;
   PreviousSystem := SystemNativeDark;
   PreviousHook := HookActive;
@@ -1034,6 +1042,25 @@ begin
 end;
 
 procedure StyleListBox(Wnd: HWND; Dark: Boolean);
+const
+  ModernTheme: PWideChar = 'DarkMode_DarkTheme';
+  LegacyTheme: PWideChar = 'DarkMode_Explorer';
+  ExplorerTheme: PWideChar = 'Explorer';
+var
+  Dpi: UINT;
+  Index: Integer;
+  Revision: PtrUInt;
+  CachedName: PWideChar;
+
+  function FindChoice: Integer;
+  var
+    I: Integer;
+  begin
+    if Dpi <> 0 then
+      for I := 0 to High(ListBoxThemes) do
+        if ListBoxThemes[I].Dpi = Dpi then Exit(I);
+    Result := -1;
+  end;
 
   function TryTheme(Name: PWideChar): Boolean;
   var
@@ -1053,6 +1080,17 @@ procedure StyleListBox(Wnd: HWND; Dark: Boolean);
     finally
       CloseThemeData(Theme);
     end;
+    if Result and (Dpi <> 0) and (Revision = ListBoxThemeRevision) then
+    begin
+      Index := FindChoice;
+      if Index < 0 then
+      begin
+        Index := Length(ListBoxThemes);
+        SetLength(ListBoxThemes, Index + 1);
+      end;
+      ListBoxThemes[Index].Dpi := Dpi;
+      ListBoxThemes[Index].Name := Name;
+    end;
   end;
 
 begin
@@ -1064,11 +1102,30 @@ begin
     MarkLightDesignerWindow(Wnd, False);
     RemovePropW(Wnd, ScrollProperty);
     AllowWindow(Wnd, True);
-    if (BuildNumber >= 22000) and TryTheme('DarkMode_DarkTheme') then Exit;
-    if TryTheme('DarkMode_Explorer') then Exit;
+    Dpi := Win32Int.GetDpiForWindow(Wnd);
+    Revision := ListBoxThemeRevision;
+    Index := FindChoice;
+    if Index >= 0 then
+    begin
+      CachedName := ListBoxThemes[Index].Name;
+      if CachedName <> nil then
+      begin
+        if SetPropW(Wnd, ScrollFallbackProperty, 2) and
+          (SetWindowTheme(Wnd, CachedName, nil) = S_OK) then Exit;
+        if Revision = ListBoxThemeRevision then
+        begin
+          Index := FindChoice;
+          if (Index >= 0) and (ListBoxThemes[Index].Name = CachedName) then
+            ListBoxThemes[Index].Name := nil;
+        end;
+        SetScrollBarFallback(Wnd, True);
+      end;
+    end;
+    if (BuildNumber >= 22000) and TryTheme(ModernTheme) then Exit;
+    if TryTheme(LegacyTheme) then Exit;
     if (NativeScrollClass <> nil) and
       (lstrcmpiW(NativeScrollClass, 'Explorer::ScrollBar') = 0) and
-      TryTheme('Explorer') then Exit;
+      TryTheme(ExplorerTheme) then Exit;
   end;
   if IsWindows10 then StyleWindow(Wnd, wsExplorer, Dark)
   else StyleWindow(Wnd, wsListBox, Dark);
@@ -1090,6 +1147,7 @@ begin
   RestoreThemeHook(CloseHook);
   ScrollHandles := nil;
   ProgressHandles := nil;
+  ListBoxThemes := nil;
   if DwmModule <> 0 then FreeLibrary(DwmModule);
   if ThemeModule <> 0 then FreeLibrary(ThemeModule);
   if ControlsModule <> 0 then FreeLibrary(ControlsModule);
