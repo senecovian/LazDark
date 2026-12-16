@@ -1064,8 +1064,7 @@ begin
     MarkLightDesignerWindow(Wnd, False);
     RemovePropW(Wnd, ScrollProperty);
     AllowWindow(Wnd, True);
-    if ((wsScrollBar in ActiveStyles) or (wsListBox in ActiveStyles)) and
-      TryTheme('DarkMode_DarkTheme') then Exit;
+    if (BuildNumber >= 22000) and TryTheme('DarkMode_DarkTheme') then Exit;
     if TryTheme('DarkMode_Explorer') then Exit;
     if (NativeScrollClass <> nil) and
       (lstrcmpiW(NativeScrollClass, 'Explorer::ScrollBar') = 0) and

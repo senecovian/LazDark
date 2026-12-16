@@ -482,6 +482,30 @@ var
     Check(LightPixels < (LastY - FirstY + 1) div 4, 'Light list box scrollbar');
   end;
 
+  procedure CheckSelection(Wnd: HWND);
+  var
+    Info: TWindowInfo;
+    Item: TRect;
+    Color: COLORREF;
+  begin
+    Info := Default(TWindowInfo);
+    Info.cbSize := SizeOf(Info);
+    Check(GetWindowInfo(Wnd, @Info), 'Cannot read list box bounds');
+    Check(SendMessage(Wnd, LB_SETCURSEL, 0, 0) = 0, 'Cannot select list box item');
+    Check(SendMessage(Wnd, LB_GETITEMRECT, 0, LPARAM(@Item)) <> LB_ERR,
+      'Cannot read selected list box item bounds');
+    Image.SetSize(Info.rcWindow.Width, Info.rcWindow.Height);
+    PatBlt(Image.Canvas.Handle, 0, 0, Image.Width, Image.Height, WHITENESS);
+    SendMessage(Wnd, WM_PRINT, WPARAM(Image.Canvas.Handle),
+      PRF_NONCLIENT or PRF_CLIENT or PRF_ERASEBKGND);
+    Color := GetPixel(Image.Canvas.Handle,
+      Info.rcClient.Left - Info.rcWindow.Left + Item.Right - 8,
+      Info.rcClient.Top - Info.rcWindow.Top + (Item.Top + Item.Bottom) div 2);
+    Check(Color <> CLR_INVALID, 'Missing list box selection pixel');
+    Check(not ((GetRValue(Color) >= 192) and (GetGValue(Color) >= 192) and
+      (GetBValue(Color) >= 192)), 'Light list box selection');
+  end;
+
 begin
   Image := TBitmap.Create;
   OriginalCount := MainWindow.Steps.Items.Count;
@@ -502,6 +526,7 @@ begin
     MainWindow.Pages.ActivePage := MainWindow.Extra;
     MainWindow.Items.HandleNeeded;
     CheckScrollTrack(MainWindow.Items.Handle);
+    if not IsWindows10 then CheckSelection(MainWindow.Items.Handle);
   finally
     MainWindow.Pages.ActivePage := MainWindow.Overview;
     while MainWindow.Steps.Items.Count > OriginalCount do
