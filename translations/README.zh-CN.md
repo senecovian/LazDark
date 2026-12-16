@@ -1,6 +1,10 @@
 [English](../README.md) | **简体中文** | [Русский](README.ru.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
 
-# LazDark
+# LazDark ![LazDark icon](../docs/TLazDark.png)
+![Stars](https://img.shields.io/github/stars/senecovian/LazDark?style=flat-square&color=EAB308)
+![Version](https://img.shields.io/badge/version-0.2.5-0078D4?style=flat-square)
+![Language](https://img.shields.io/badge/language-Object%20Pascal-E67E22?style=flat-square)
+![License](https://img.shields.io/badge/license-LGPL%202.1%2B%20with%20linking%20exception-388E3C?style=flat-square)
 
 受 Fluent 设计启发，为 Windows 上的 Lazarus IDE 和 LCL 应用程序提供原生深色模式。<br>
 无需重新设计窗体或替换控件，即可为现有的 Lazarus 应用程序添加深色模式。

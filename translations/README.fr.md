@@ -1,6 +1,10 @@
 [English](../README.md) | [简体中文](README.zh-CN.md) | [Русский](README.ru.md) | **Français** | [Deutsch](README.de.md)
 
-# LazDark
+# LazDark ![LazDark icon](../docs/TLazDark.png)
+![Stars](https://img.shields.io/github/stars/senecovian/LazDark?style=flat-square&color=EAB308)
+![Version](https://img.shields.io/badge/version-0.2.5-0078D4?style=flat-square)
+![Language](https://img.shields.io/badge/language-Object%20Pascal-E67E22?style=flat-square)
+![License](https://img.shields.io/badge/license-LGPL%202.1%2B%20with%20linking%20exception-388E3C?style=flat-square)
 
 Mode sombre natif pour l'IDE Lazarus et les applications LCL sous Windows, inspiré du design Fluent.<br>
 Ajoutez un mode sombre à vos applications Lazarus existantes sans revoir vos fiches ni remplacer vos composants visuels.
