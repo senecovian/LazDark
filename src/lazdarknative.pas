@@ -52,6 +52,7 @@ procedure ConfigureFrame(Corners: DWORD; Border, Caption, Text: TColor);
 procedure SetCaptionDark(Wnd: HWND; Dark: Boolean);
 procedure SetPopupBorder(Wnd: HWND; Dark: Boolean; Color: COLORREF);
 procedure StyleWindow(Wnd: HWND; Style: TWindowStyle; Dark: Boolean);
+procedure StyleListBox(Wnd: HWND; Dark: Boolean);
 procedure ResetWindowAppearance(Wnd: HWND; Dark: Boolean);
 
 {$ENDIF}
@@ -274,7 +275,11 @@ end;
 
 function ScrollBarsOwnedByTheme(Wnd: HWND): Boolean;
 begin
-  if (Wnd <> 0) and (GetPropW(Wnd, ScrollFallbackProperty) <> 0) then Exit(False);
+  if Wnd <> 0 then
+    case GetPropW(Wnd, ScrollFallbackProperty) of
+      1: Exit(False);
+      2: Exit(True);
+    end;
   Result := (wsScrollBar in ActiveStyles) or
     ((HookActive or (NativeScrollClass <> nil)) and (Wnd <> 0) and
       (GetPropW(Wnd, ScrollProperty) = PolicyRevision));
@@ -1026,6 +1031,48 @@ begin
       CloseThemeData(Theme);
     end;
   end;
+end;
+
+procedure StyleListBox(Wnd: HWND; Dark: Boolean);
+
+  function TryTheme(Name: PWideChar): Boolean;
+  var
+    Theme: HTHEME;
+  begin
+    Result := False;
+    if not Assigned(CloseThemeData) or
+      (SetWindowTheme(Wnd, Name, nil) <> S_OK) then Exit;
+    if Assigned(OriginalOpenNC) then Theme := OriginalOpenNC(Wnd, 'ScrollBar')
+    else if Assigned(OpenThemeData) then Theme := OpenThemeData(Wnd, 'ScrollBar')
+    else Exit;
+    if Theme = 0 then Exit;
+    try
+      if ThemeBackgroundIsDark(Theme, SBP_LOWERTRACKVERT, 1) and
+        ThemeBackgroundIsDark(Theme, SBP_UPPERTRACKVERT, 1) then
+        Result := SetPropW(Wnd, ScrollFallbackProperty, 2);
+    finally
+      CloseThemeData(Theme);
+    end;
+  end;
+
+begin
+  if not Supported or (Wnd = 0) or
+    (GetWindowThreadProcessId(Wnd, nil) <> GetCurrentThreadId) then Exit;
+  SetScrollBarFallback(Wnd, Dark);
+  if Dark then
+  begin
+    MarkLightDesignerWindow(Wnd, False);
+    RemovePropW(Wnd, ScrollProperty);
+    AllowWindow(Wnd, True);
+    if ((wsScrollBar in ActiveStyles) or (wsListBox in ActiveStyles)) and
+      TryTheme('DarkMode_DarkTheme') then Exit;
+    if TryTheme('DarkMode_Explorer') then Exit;
+    if (NativeScrollClass <> nil) and
+      (lstrcmpiW(NativeScrollClass, 'Explorer::ScrollBar') = 0) and
+      TryTheme('Explorer') then Exit;
+  end;
+  if IsWindows10 then StyleWindow(Wnd, wsExplorer, Dark)
+  else StyleWindow(Wnd, wsListBox, Dark);
 end;
 
 procedure ReleaseSupport;

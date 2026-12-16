@@ -464,7 +464,6 @@ var
     Info.cbSize := SizeOf(Info);
     Check(GetWindowInfo(Wnd, @Info), 'Cannot read list box bounds');
     Check(Info.dwStyle and WS_VSCROLL <> 0, 'List box has no vertical scrollbar');
-    Check(not ScrollBarsOwnedByTheme(Wnd), 'List box scrollbar fallback was skipped');
     Image.SetSize(Info.rcWindow.Width, Info.rcWindow.Height);
     X := (Info.rcClient.Right + Info.rcWindow.Right) div 2 - Info.rcWindow.Left;
     FirstY := Info.rcClient.Top - Info.rcWindow.Top;
@@ -496,6 +495,8 @@ begin
       'Checklist did not scroll');
     CheckScrollTrack(MainWindow.Steps.Handle);
     CheckMode(dmLight);
+    Check(not ScrollBarsOwnedByTheme(MainWindow.Steps.Handle),
+      'List box scrollbar theme survived light mode');
     CheckMode(dmDark);
     CheckScrollTrack(MainWindow.Steps.Handle);
     MainWindow.Pages.ActivePage := MainWindow.Extra;
