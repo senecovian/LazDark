@@ -654,11 +654,16 @@ var
 
   procedure AdjustFace;
   begin
-    { Leave every inactive tab at its native item size. The selected
-      tab expands on both axes using the system edge metrics. Only
-      the painted bounds change, never the control's layout. }
-    if RaisedStyle and (I = Selected) then
-      InflateRect(Face, EdgeX, EdgeY);
+    { Expand the selected tab outward and along the tab strip, but
+      keep its page-facing edge at the native item boundary. }
+    if not RaisedStyle or (I <> Selected) then Exit;
+    InflateRect(Face, EdgeX, EdgeY);
+    case Tabs.TabPosition of
+      tpTop: Face.Bottom := R.Bottom;
+      tpBottom: Face.Top := R.Top;
+      tpLeft: Face.Right := R.Right;
+      tpRight: Face.Left := R.Left;
+    end;
   end;
 
 begin
