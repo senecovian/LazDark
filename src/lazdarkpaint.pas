@@ -706,7 +706,8 @@ begin
   GrayStyle := doLightGrayTabs in GetVisualOptions;
   AccentStyle := (doTabAccent in GetVisualOptions) and not GrayStyle;
   Style := GetWindowLong(Wnd, GWL_STYLE);
-  RaisedStyle := AccentStyle and (Style and TCS_BUTTONS = 0);
+  { Both color variants share the same raised tab geometry. }
+  RaisedStyle := (AccentStyle or GrayStyle) and (Style and TCS_BUTTONS = 0);
   Count := SendMessage(Wnd, TCM_GETITEMCOUNT, 0, 0);
   Selected := SendMessage(Wnd, TCM_GETCURSEL, 0, 0);
   OneRow := (Style and TCS_MULTILINE = 0) or
@@ -1103,8 +1104,7 @@ begin
       SetBkMode(DC, TRANSPARENT);
       SetTextColor(DC, TextColor(Control));
       if Control is TStatusBar then DrawStatus(Wnd, TStatusBar(Control), DC)
-      else if OwnDC and (doTabAccent in GetVisualOptions) and
-        not (doLightGrayTabs in GetVisualOptions) then
+      else if OwnDC and (GetVisualOptions * [doTabAccent, doLightGrayTabs] <> []) then
         PaintBufferedTabs(Wnd, TCustomTabControl(Control), DC)
       else DrawTabs(Wnd, TCustomTabControl(Control), DC);
       Result := True;
