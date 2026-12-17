@@ -639,8 +639,9 @@ procedure DrawTabs(Wnd: HWND; Tabs: TCustomTabControl; DC: HDC);
 var
   R, Face, Pane, Bounds, Stripe, Visible, Scroller, SelectedRect, FocusRect: TRect;
   Overflow: HWND;
-  Hot, GrayStyle, AccentStyle, RaisedStyle, OneRow, SelectedValid, AfterSelected: Boolean;
+  Hot, GrayStyle, AccentStyle, RaisedStyle, SelectedValid: Boolean;
   I, Selected, Focused, Pad, Fill, X, Y, TextWidth, Dpi, Inset, Saved: Integer;
+  EdgeX, EdgeY: Integer;
   Count, Pass, ItemDC, Corner: Integer;
   Style: DWORD;
   Back, OldBrushColor: COLORREF;
@@ -653,46 +654,11 @@ var
 
   procedure AdjustFace;
   begin
-    if not RaisedStyle then Exit;
-    AfterSelected := SelectedValid and (I = Selected + 1);
-    case Tabs.TabPosition of
-      tpTop, tpBottom:
-        begin
-          AfterSelected := AfterSelected and (R.Top < SelectedRect.Bottom) and
-            (R.Bottom > SelectedRect.Top);
-          if I = Selected then
-          begin
-            Dec(Face.Left, 2);
-            if Tabs.TabPosition = tpTop then Inc(Face.Bottom)
-            else Dec(Face.Top);
-          end
-          else
-          begin
-            if Tabs.TabPosition = tpTop then Inc(Face.Top, Inset)
-            else Dec(Face.Bottom, Inset);
-            if not AfterSelected then Dec(Face.Left);
-          end;
-          if OneRow and (I < Count - 1) then Inc(Face.Right);
-        end;
-      tpLeft, tpRight:
-        begin
-          AfterSelected := AfterSelected and (R.Left < SelectedRect.Right) and
-            (R.Right > SelectedRect.Left);
-          if I = Selected then
-          begin
-            Dec(Face.Top, 2);
-            if Tabs.TabPosition = tpLeft then Inc(Face.Right)
-            else Dec(Face.Left);
-          end
-          else
-          begin
-            if Tabs.TabPosition = tpLeft then Inc(Face.Left, Inset)
-            else Dec(Face.Right, Inset);
-            if not AfterSelected then Dec(Face.Top);
-          end;
-          if OneRow and (I < Count - 1) then Inc(Face.Bottom);
-        end;
-    end;
+    { Leave every inactive tab at its native item size. The selected
+      tab expands on both axes using the system edge metrics. Only
+      the painted bounds change, never the control's layout. }
+    if RaisedStyle and (I = Selected) then
+      InflateRect(Face, EdgeX, EdgeY);
   end;
 
 begin
@@ -701,7 +667,9 @@ begin
   if not Tabs.ShowTabs then Exit;
   Dpi := Win32Int.GetDpiForWindow(Wnd);
   if Dpi = 0 then Dpi := 96;
-  Pad := Max(1, Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Dpi));
+  EdgeX := Max(1, Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Dpi));
+  EdgeY := Max(1, Win32Int.GetSystemMetricsForDpi(SM_CYEDGE, Dpi));
+  Pad := EdgeX;
   Inset := Max(1, MulDiv(2, Dpi, 96));
   GrayStyle := doLightGrayTabs in GetVisualOptions;
   AccentStyle := (doTabAccent in GetVisualOptions) and not GrayStyle;
@@ -710,8 +678,6 @@ begin
   RaisedStyle := (AccentStyle or GrayStyle) and (Style and TCS_BUTTONS = 0);
   Count := SendMessage(Wnd, TCM_GETITEMCOUNT, 0, 0);
   Selected := SendMessage(Wnd, TCM_GETCURSEL, 0, 0);
-  OneRow := (Style and TCS_MULTILINE = 0) or
-    (SendMessage(Wnd, TCM_GETROWCOUNT, 0, 0) <= 1);
   SelectedRect := Default(TRect);
   SelectedValid := (Selected >= 0) and (Selected < Count) and
     (SendMessage(Wnd, TCM_GETITEMRECT, Selected, LPARAM(@SelectedRect)) <> 0) and
@@ -719,8 +685,8 @@ begin
   Pane := Bounds;
   if RaisedStyle and SelectedValid then
   begin
-    { Join the page frame to the selected row. The selected face is
-      painted over this edge after the other tabs. }
+    { The pane starts at the native tab row. The expanded selected
+      face overlaps its border, rather than shifting the page. }
     case Tabs.TabPosition of
       tpTop: Pane.Top := SelectedRect.Bottom - 1;
       tpBottom: Pane.Bottom := SelectedRect.Top + 1;
@@ -851,13 +817,7 @@ begin
           InflateRect(R, -1, -1);
           if Tabs.TabPosition in [tpTop, tpBottom] then Inc(R.Right)
           else Inc(R.Bottom);
-          if I <> Selected then
-            case Tabs.TabPosition of
-              tpTop: OffsetRect(R, 0, 1);
-              tpBottom: OffsetRect(R, 0, -1);
-              tpLeft: OffsetRect(R, 1, 0);
-              tpRight: OffsetRect(R, -1, 0);
-            end;
+          { Keep text and images centered within the unexpanded item. }
         end
         else
         begin
