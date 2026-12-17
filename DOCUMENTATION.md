@@ -191,6 +191,8 @@ GetNativeFamilies returns the requested preferences. GetEffectiveNativeFamilies 
 
 NativeControls and Initialize remain supported for old code and forms; the original ncButtons group expands into the five button-related families. NativeControls is hidden from the Object Inspector and older streamed values are saved as NativeFamilies on the next save. Old API menu preferences are preserved. The new family API controls menus directly. Existing doCustomMainMenus and doCustomContextMenus flags remain supported as explicit compatibility overrides; new IDE settings migrate these flags into the Custom renderer. Appearance options such as tab accents, edit underlines and rounded toolbar highlights may require compatibility drawing.
 
+Standard `TListBox` selections use a high-contrast dark palette (focused blue, inactive gray) in dark mode, independently of native scrollbar preferences. Light mode, custom owner drawing, checklists and specialized list box descendants retain their normal rendering.
+
 ### Legacy native control families
 
 ```pascal

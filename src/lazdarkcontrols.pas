@@ -682,6 +682,8 @@ begin
             DesignerBackgroundBrush := Control.Brush.Reference.Handle;
       end;
     Result := DispatchControl(Wnd, Msg, W, L, ID, Data);
+    if (Msg <> WM_NCDESTROY) and IsWindow(Wnd) and (Control is TListBox) then
+      UpdateListBoxSelection(Wnd, Control, Msg, W, L);
     if DarkActive and not LightDesignerContext and (Msg = WM_STYLECHANGED) and
       (PtrInt(W) = GWL_STYLE) and (L <> 0) and IsWindow(Wnd) and
       (Control is TCustomProgressBar) and

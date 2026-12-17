@@ -482,7 +482,7 @@ var
     Check(LightPixels < (LastY - FirstY + 1) div 4, 'Light list box scrollbar');
   end;
 
-  procedure CheckSelection(Wnd: HWND);
+  procedure CheckSelection(Wnd: HWND; Index: Integer; Expected: COLORREF);
   var
     Info: TWindowInfo;
     Item: TRect;
@@ -491,8 +491,7 @@ var
     Info := Default(TWindowInfo);
     Info.cbSize := SizeOf(Info);
     Check(GetWindowInfo(Wnd, @Info), 'Cannot read list box bounds');
-    Check(SendMessage(Wnd, LB_SETCURSEL, 0, 0) = 0, 'Cannot select list box item');
-    Check(SendMessage(Wnd, LB_GETITEMRECT, 0, LPARAM(@Item)) <> LB_ERR,
+    Check(SendMessage(Wnd, LB_GETITEMRECT, Index, LPARAM(@Item)) <> LB_ERR,
       'Cannot read selected list box item bounds');
     Image.SetSize(Info.rcWindow.Width, Info.rcWindow.Height);
     PatBlt(Image.Canvas.Handle, 0, 0, Image.Width, Image.Height, WHITENESS);
@@ -502,8 +501,7 @@ var
       Info.rcClient.Left - Info.rcWindow.Left + Item.Right - 8,
       Info.rcClient.Top - Info.rcWindow.Top + (Item.Top + Item.Bottom) div 2);
     Check(Color <> CLR_INVALID, 'Missing list box selection pixel');
-    Check(not ((GetRValue(Color) >= 192) and (GetGValue(Color) >= 192) and
-      (GetBValue(Color) >= 192)), 'Light list box selection');
+    Check(Color = Expected, 'Unexpected list box selection color');
   end;
 
 begin
@@ -526,12 +524,25 @@ begin
     MainWindow.Pages.ActivePage := MainWindow.Extra;
     MainWindow.Items.HandleNeeded;
     CheckScrollTrack(MainWindow.Items.Handle);
-    if not IsWindows10 then CheckSelection(MainWindow.Items.Handle);
+    Check(MainWindow.Items.Style = lbStandard, 'List box style property changed');
+    Check(MainWindow.Items.Handle <> 0, 'List box handle missing');
+    MainWindow.Items.ItemIndex := 0;
+    MainWindow.Items.TopIndex := 0;
+    MainWindow.EditNotes.SetFocus;
+    CheckSelection(MainWindow.Items.Handle, 0, RGB(65, 65, 65));
+    MainWindow.Items.SetFocus;
+    if GetFocus = MainWindow.Items.Handle then
+      CheckSelection(MainWindow.Items.Handle, 0, RGB(38, 79, 120));
+    CheckMode(dmLight);
+    Check(MainWindow.Items.ItemIndex = 0, 'Selection lost in light mode');
+    CheckMode(dmDark);
     RecreateWnd(MainWindow.Items);
     MainWindow.Items.HandleNeeded;
     Application.ProcessMessages;
     CheckScrollTrack(MainWindow.Items.Handle);
-    if not IsWindows10 then CheckSelection(MainWindow.Items.Handle);
+    Check(MainWindow.Items.ItemIndex = 0, 'Selection lost on handle recreation');
+    MainWindow.EditNotes.SetFocus;
+    CheckSelection(MainWindow.Items.Handle, 0, RGB(65, 65, 65));
   finally
     MainWindow.Pages.ActivePage := MainWindow.Overview;
     while MainWindow.Steps.Items.Count > OriginalCount do

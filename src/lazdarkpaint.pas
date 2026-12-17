@@ -14,6 +14,8 @@ function HandleDarkMessage(Wnd: HWND; Control: TWinControl; Msg: UINT;
   W: WPARAM; L: LPARAM; out Value: LRESULT): Boolean;
 procedure StyleIndicator(Wnd: HWND; Enable: Boolean);
 procedure StyleUpDown(Wnd: HWND; Enable: Boolean);
+procedure UpdateListBoxSelection(Wnd: HWND; Control: TWinControl; Msg: UINT;
+  W: WPARAM; L: LPARAM);
 
 {$ENDIF}
 
@@ -22,7 +24,155 @@ implementation
 {$IFDEF LCLWin32}
 
 uses Classes, Forms, ComCtrls, CommCtrl, Graphics, Themes, Win32Int, Win32WSComCtrls,
-  LazUTF8, LazDarkTheme, LazDarkMenus, LazDarkNative, LazDark, Math;
+  LazUTF8, LazDarkTheme, LazDarkMenus, LazDarkNative, LazDark, Math, StdCtrls;
+
+function UsesListBoxPalette(Wnd: HWND; Control: TWinControl): Boolean;
+var
+  Style: DWORD;
+begin
+  Result := False;
+  if not DarkActive or LightDesignerContext or (Control = nil) or
+    (Control.ClassType <> TListBox) or not IsWindow(Wnd) or
+    (csDesigning in Control.ComponentState) or (csDestroying in Control.ComponentState) then Exit;
+  Style := GetWindowLong(Wnd, GWL_STYLE);
+  if Style and (LBS_OWNERDRAWFIXED or LBS_OWNERDRAWVARIABLE or LBS_NODATA or
+    LBS_MULTICOLUMN or LBS_USETABSTOPS) <> 0 then Exit;
+  Result := (TListBox(Control).Style = lbStandard) and
+    not Assigned(TListBox(Control).OnDrawItem);
+end;
+
+procedure PaintListBoxSelection(Wnd: HWND; List: TListBox; DC: HDC);
+var
+  Client, Row, Visible, TextBounds: TRect;
+  Style, Flags: UINT;
+  Count, Index, Selected, Caret, Len, Pad, Saved, Offset: Integer;
+  Focused, Enabled, Multiple, DrawFocus: Boolean;
+  Back, Ink: COLORREF;
+  Text: UnicodeString;
+  Font: HFONT;
+begin
+  if (DC = 0) or not GetClientRect(Wnd, Client) or IsRectEmpty(Client) then Exit;
+  Count := SendMessage(Wnd, LB_GETCOUNT, 0, 0);
+  Index := SendMessage(Wnd, LB_GETTOPINDEX, 0, 0);
+  if (Count <= 0) or (Index < 0) or (Index >= Count) then Exit;
+  Style := GetWindowLong(Wnd, GWL_STYLE);
+  Multiple := Style and (LBS_MULTIPLESEL or LBS_EXTENDEDSEL) <> 0;
+  Selected := LB_ERR;
+  if not Multiple then
+  begin
+    Selected := SendMessage(Wnd, LB_GETCURSEL, 0, 0);
+    if Selected = LB_ERR then Exit;
+  end;
+  Enabled := IsWindowEnabled(Wnd);
+  Focused := GetFocus = Wnd;
+  Caret := SendMessage(Wnd, LB_GETCARETINDEX, 0, 0);
+  DrawFocus := Focused and (lboDrawFocusRect in List.Options) and
+    (SendMessage(Wnd, WM_QUERYUISTATE, 0, 0) and UISF_HIDEFOCUS = 0);
+  if Focused and Enabled then Back := RGB(38, 79, 120)
+  else Back := RGB(65, 65, 65);
+  if Enabled then Ink := RGB(255, 255, 255) else Ink := DisabledText;
+  Pad := Max(1, MulDiv(2, Win32Int.GetDpiForWindow(Wnd), 96));
+  Offset := 0;
+  if Style and WS_HSCROLL <> 0 then Offset := GetScrollPos(Wnd, SB_HORZ);
+  Saved := SaveDC(DC);
+  if Saved = 0 then Exit;
+  try
+    IntersectClipRect(DC, Client.Left, Client.Top, Client.Right, Client.Bottom);
+    Font := HFONT(SendMessage(Wnd, WM_GETFONT, 0, 0));
+    if Font <> 0 then Windows.SelectObject(DC, Font);
+    SetBkColor(DC, Back);
+    SetTextColor(DC, Ink);
+    SetBkMode(DC, TRANSPARENT);
+    while Index < Count do
+    begin
+      if SendMessage(Wnd, LB_GETITEMRECT, Index, LPARAM(@Row)) = LB_ERR then Break;
+      if Row.Top >= Client.Bottom then Break;
+      if Windows.IntersectRect(Visible, Row, Client) and
+        (((not Multiple) and (Index = Selected)) or
+         (Multiple and (SendMessage(Wnd, LB_GETSEL, Index, 0) > 0))) then
+      begin
+        ExtTextOutW(DC, 0, 0, ETO_OPAQUE, @Visible, nil, 0, nil);
+        Len := SendMessageW(Wnd, LB_GETTEXTLEN, Index, 0);
+        if Len > 0 then
+        begin
+          SetLength(Text, Len + 1);
+          Len := SendMessageW(Wnd, LB_GETTEXT, Index, LPARAM(PWideChar(Text)));
+          if Len > 0 then
+          begin
+            TextBounds := Row;
+            Flags := DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX;
+            if List.UseRightToLeftAlignment then
+            begin
+              Inc(TextBounds.Right, Offset - Pad);
+              Flags := Flags or DT_RIGHT;
+            end
+            else Dec(TextBounds.Left, Offset - Pad);
+            if List.UseRightToLeftReading then Flags := Flags or DT_RTLREADING;
+            Windows.DrawTextW(DC, PWideChar(Text), Len, TextBounds, Flags);
+          end;
+        end;
+        if DrawFocus and (Index = Caret) then Windows.DrawFocusRect(DC, Row);
+      end;
+      Inc(Index);
+    end;
+  finally
+    RestoreDC(DC, Saved);
+  end;
+end;
+
+procedure UpdateListBoxSelection(Wnd: HWND; Control: TWinControl; Msg: UINT;
+  W: WPARAM; L: LPARAM);
+var
+  DC: HDC;
+  Saved: Integer;
+  Bounds: TRect;
+  Origin: TPoint;
+begin
+  if not UsesListBoxPalette(Wnd, Control) then Exit;
+  case Msg of
+    WM_PAINT:
+      begin
+        if W <> 0 then PaintListBoxSelection(Wnd, TListBox(Control), HDC(W))
+        else
+        begin
+          DC := GetDC(Wnd);
+          if DC <> 0 then
+          try
+            PaintListBoxSelection(Wnd, TListBox(Control), DC);
+          finally
+            ReleaseDC(Wnd, DC);
+          end;
+        end;
+      end;
+    WM_PRINTCLIENT:
+      PaintListBoxSelection(Wnd, TListBox(Control), HDC(W));
+    WM_PRINT:
+      if (W <> 0) and (L and PRF_CLIENT <> 0) and
+        ((L and PRF_CHECKVISIBLE = 0) or IsWindowVisible(Wnd)) and
+        GetWindowRect(Wnd, Bounds) then
+      begin
+        Origin := Default(TPoint);
+        if not ClientToScreen(Wnd, Origin) then Exit;
+        DC := HDC(W);
+        Saved := SaveDC(DC);
+        if Saved = 0 then Exit;
+        try
+          OffsetViewportOrgEx(DC, Origin.X - Bounds.Left, Origin.Y - Bounds.Top, nil);
+          PaintListBoxSelection(Wnd, TListBox(Control), DC);
+        finally
+          RestoreDC(DC, Saved);
+        end;
+      end;
+    WM_SETFOCUS, WM_KILLFOCUS, WM_ENABLE, WM_SETFONT, WM_UPDATEUISTATE,
+    WM_KEYDOWN, WM_KEYUP, WM_CHAR, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK,
+    WM_CAPTURECHANGED, WM_CANCELMODE, WM_HSCROLL, WM_VSCROLL, WM_MOUSEWHEEL,
+    LB_SETCURSEL, LB_SETSEL, LB_SELITEMRANGE, LB_SELITEMRANGEEX,
+    LB_SETCARETINDEX, LB_SETTOPINDEX:
+      InvalidateRect(Wnd, nil, False);
+    WM_MOUSEMOVE:
+      if W and MK_LBUTTON <> 0 then InvalidateRect(Wnd, nil, False);
+  end;
+end;
 
 { Classic BUTTON paints an embossed white shadow even when the parent
   supplies a dark background. Replace just the disabled label. }
