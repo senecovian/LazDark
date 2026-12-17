@@ -1,9 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
-- Improved standard list box selection contrast with a blue focused selection and a neutral gray inactive selection, without changing list box styles or native scrollbar handling.
+### Added
+- Light gray tab style with neutral selection and hover colors.
+- Tab style selector in the IDE with Default, Accented and Light gray options; runtime selection through visual options.
+
+### Improved
+- Shared raised selected-tab geometry for accented and light gray tabs, using DPI-aware system edge metrics while preserving native item layout.
+- Buffered tab painting, border alignment, text and icon positioning, and clipping around overflow buttons.
+- Bounded per-DPI theme-handle caching and device-context DPI detection.
+- Standard list box selection contrast with a blue focused selection and a neutral gray inactive selection, without changing list box styles or native scrollbar handling.
 - Default to LazDark rendering for main menu dropdowns and context menus, with independent native rendering opt-ins.
+
+### Fixed
+- Prevent selected tab faces from extending into the page area.
+- Guard control callbacks and refreshes against destruction and window handle recreation; remove subclasses before restoring control properties.
+- Restore native theme interception slots when dark rendering is disabled, without overwriting other hooks; retain failed restorations for retry.
+- Improve Windows 10 caption attribute fallback, list box theme capability checks and high-contrast handling.
+- Request trackbar item custom-draw notifications on Windows 10 while preserving native selection ranges; correct progress bar state comparisons.
 
 ## 0.2.6
 
