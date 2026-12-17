@@ -465,12 +465,6 @@ var
   Prop: PWideChar;
 begin
   Dark := DarkActive and not LightDesignerContext;
-  if Dark and (((Msg = WM_SHOWWINDOW) and (W = 0)) or
-    ((Msg = WM_WINDOWPOSCHANGING) and (L <> 0) and
-     (PWindowPos(L)^.flags and SWP_HIDEWINDOW <> 0))) and
-    ((TWinControl(Data) is TCustomScrollBar) or
-     (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0)) then
-    CancelScrollTracking(Wnd, TWinControl(Data) is TCustomScrollBar);
   if (ControlRefreshMessage <> 0) and (Msg = ControlRefreshMessage) then
   begin
     Prop := RefreshProperty(L <> 0);
@@ -482,7 +476,7 @@ begin
           (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0))) then
       begin
         ApplyControl(Wnd, TWinControl(Data), True);
-        if IsWindowVisible(Wnd) then
+        if IsWindow(Wnd) then
           RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_NOCHILDREN);
       end;
     finally
@@ -542,7 +536,7 @@ begin
         not (Child is TToolBar) then StyleCustomScrollBars(Wnd);
       Border := Border or CustomView;
       Scrolling := Border or (Child is TCustomMemo);
-      if Scrolling and IsWindowVisible(Wnd) and not ScrollBarsOwnedByTheme(Wnd) and
+      if Scrolling and not ScrollBarsOwnedByTheme(Wnd) and
         (Msg = WM_NCMOUSEMOVE) and ((W = HTVSCROLL) or (W = HTHSCROLL)) then
       begin
         Track := Default(Windows.TTrackMouseEvent);

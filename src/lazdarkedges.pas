@@ -13,7 +13,6 @@ uses Windows;
 function EdgeMessage(Wnd: HWND; Msg: UINT): Boolean;
 function HandleScrollBarPaint(Wnd: HWND; Msg: UINT; W: WPARAM): Boolean;
 procedure RefreshScrollBar(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
-procedure CancelScrollTracking(Wnd: HWND; Standalone: Boolean);
 procedure PaintEdges(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM;
   Standalone, Border: Boolean; Edit: Boolean);
 procedure PaintBevel(DC: HDC; var Bounds: TRect; Edge, Sides: Cardinal);
@@ -34,7 +33,6 @@ const
   STATE_SYSTEM_PRESSED = 8;
   STATE_SYSTEM_INVISIBLE = $8000;
   WM_NCMOUSELEAVE = $02A2;
-  TME_NONCLIENT = $00000010;
 
 type
   TScrollBarInfo = record
@@ -249,7 +247,6 @@ begin
   Result := False;
   if (Msg <> WM_PAINT) and (Msg <> WM_PRINTCLIENT) and
     (Msg <> WM_ERASEBKGND) then Exit;
-  if (Msg <> WM_PRINTCLIENT) and not IsWindowVisible(Wnd) then Exit;
   if not StandaloneBar(Wnd, Info, Bar) then Exit;
   if Msg = WM_ERASEBKGND then Exit(True);
   OwnDC := (Msg = WM_PAINT) and (W = 0);
@@ -268,7 +265,7 @@ procedure RefreshScrollBar(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
 var
   Track: Windows.TTrackMouseEvent;
 begin
-  if not IsWindowVisible(Wnd) or ScrollBarsOwnedByTheme(Wnd) or
+  if ScrollBarsOwnedByTheme(Wnd) or
     (GetWindowLong(Wnd, GWL_STYLE) and (SBS_SIZEBOX or SBS_SIZEGRIP) <> 0) then Exit;
   case Msg of
     WM_MOUSEMOVE:
@@ -290,23 +287,8 @@ begin
   InvalidateRect(Wnd, nil, False);
 end;
 
-procedure CancelScrollTracking(Wnd: HWND; Standalone: Boolean);
-var
-  Track: Windows.TTrackMouseEvent;
-begin
-  Track := Default(Windows.TTrackMouseEvent);
-  Track.cbSize := SizeOf(Track);
-  Track.hwndTrack := Wnd;
-  if ScrollBarsOwnedByTheme(Wnd) then Exit;
-  Track.dwFlags := TME_CANCEL or TME_LEAVE;
-  if not Standalone then Track.dwFlags := Track.dwFlags or TME_NONCLIENT;
-  Windows.TrackMouseEvent(Track);
-end;
-
 function EdgeMessage(Wnd: HWND; Msg: UINT): Boolean;
 begin
-  if (Msg <> WM_PRINT) and (Msg <> WM_PRINTCLIENT) and
-    not IsWindowVisible(Wnd) then Exit(False);
   case Msg of
     WM_NCPAINT, WM_PRINT, WM_PAINT, WM_ENABLE, WM_SETFOCUS, WM_KILLFOCUS: Result := True;
     WM_PRINTCLIENT, WM_HSCROLL, WM_VSCROLL, WM_MOUSEWHEEL, WM_NCMOUSEMOVE,
@@ -329,9 +311,6 @@ var
   Active, ThemedScroll: Boolean;
 
 begin
-  OwnDC := (Msg <> WM_PRINT) and (Msg <> WM_PRINTCLIENT);
-  if (OwnDC or ((Msg = WM_PRINT) and (L and PRF_CHECKVISIBLE <> 0))) and
-    not IsWindowVisible(Wnd) then Exit;
   ThemedScroll := ScrollBarsOwnedByTheme(Wnd);
   if (Msg = WM_NCMOUSEMOVE) or (Msg = WM_NCMOUSELEAVE) then Border := False;
   if (Msg = WM_PRINTCLIENT) and not Standalone then Exit;
@@ -366,16 +345,14 @@ begin
       (ThemedScroll or not (HasV or HasH)) then Exit;
   end;
 
-  if OwnDC then DC := GetDCEx(Wnd, 0,
-    DCX_WINDOW or DCX_CACHE or DCX_CLIPSIBLINGS or DCX_CLIPCHILDREN)
+  OwnDC := (Msg <> WM_PRINT) and (Msg <> WM_PRINTCLIENT);
+  if OwnDC then DC := GetWindowDC(Wnd)
   else DC := HDC(W);
   if DC = 0 then Exit;
   try
     Saved := SaveDC(DC);
     if Saved = 0 then Exit;
     try
-      R := Rect(0, 0, Info.rcWindow.Width, Info.rcWindow.Height);
-      if IntersectClipRect(DC, R.Left, R.Top, R.Right, R.Bottom) = NULLREGION then Exit;
       if not Standalone then
       begin
         R := Info.rcClient;

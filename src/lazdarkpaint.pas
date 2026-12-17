@@ -132,7 +132,6 @@ begin
   case Msg of
     WM_PAINT:
       begin
-        if not IsWindowVisible(Wnd) then Exit;
         if W <> 0 then PaintListBoxSelection(Wnd, TListBox(Control), HDC(W))
         else
         begin
