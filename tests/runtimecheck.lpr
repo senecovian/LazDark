@@ -909,6 +909,7 @@ end;
 var
   MenuStep: Integer;
   MenuFailure: string;
+  MenuNative: Boolean;
 
 function MenuBackground(Menu: HMENU): HBRUSH;
 var
@@ -921,12 +922,30 @@ begin
   Result := Info.hbrBack;
 end;
 
+function MenuItemType(Menu: HMENU; Index: Integer): UINT;
+var
+  Info: Windows.TMenuItemInfoW;
+begin
+  Info := Default(Windows.TMenuItemInfoW);
+  Info.cbSize := SizeOf(Info);
+  Info.fMask := MIIM_FTYPE;
+  Check(GetMenuItemInfoW(Menu, Index, True, @Info), 'Cannot read menu item type');
+  Result := Info.fType;
+end;
+
 function MenuWindow(Menu: HMENU; Index: Integer; out R: TRect): HWND;
 var
   P: TPoint;
+  I: Integer;
 begin
   Check(GetMenuItemRect(0, Menu, Index, @R), 'Popup row not found');
-  Check(MenuBackground(Menu) <> 0, 'Popup still uses the default background');
+  if MenuNative then
+  begin
+    Check(MenuBackground(Menu) = 0, 'Native popup uses a custom background');
+    for I := 0 to GetMenuItemCount(Menu) - 1 do
+      Check(MenuItemType(Menu, I) and MFT_OWNERDRAW = 0, 'Native popup still uses owner drawing');
+  end
+  else Check(MenuBackground(Menu) <> 0, 'Popup still uses the default background');
   P := R.CenterPoint;
   Result := WindowFromPoint(P);
   Check((GetWindowThreadProcessId(Result, nil) = GetCurrentThreadId) and
@@ -974,7 +993,7 @@ begin
     if MenuStep <= 2 then
     begin
       Popup := MenuWindow(MainWindow.DialogMenu.Handle, 2, Row);
-      CheckArrow(Popup, Row, MenuStep = 2);
+      if not MenuNative then CheckArrow(Popup, Row, MenuStep = 2);
       if MenuStep = 1 then PostMessage(Popup, WM_KEYDOWN, VK_UP, 1)
       else PostMessage(Popup, WM_KEYDOWN, VK_RIGHT, 1);
       Exit;
@@ -991,9 +1010,13 @@ var
   Timer: UINT_PTR;
   Mouse: TPoint;
   X: Integer;
+  ParentType, ChildType: UINT;
 begin
   MenuStep := 0;
   MenuFailure := '';
+  MenuNative := NativePopupMenus;
+  ParentType := MenuItemType(MainWindow.DialogMenu.Handle, 2);
+  ChildType := MenuItemType(MainWindow.AppearanceItem.Handle, 0);
   Timer := SetTimer(0, 0, 300, @MenuTimer);
   Check(Timer <> 0, 'Could not schedule popup check');
   try
@@ -1008,7 +1031,12 @@ begin
   Check(MenuStep = 3, 'Popup closed before the child opened');
   Check((MenuBackground(MainWindow.DialogMenu.Handle) = 0) and
     (MenuBackground(MainWindow.AppearanceItem.Handle) = 0), 'Popup brush was not restored');
-  WriteLn('PASS  Submenu arrow, keyboard highlight and child popup');
+  Check(MenuItemType(MainWindow.DialogMenu.Handle, 2) = ParentType,
+    'Main menu item type was not restored');
+  Check(MenuItemType(MainWindow.AppearanceItem.Handle, 0) = ChildType,
+    'Submenu item type was not restored');
+  if MenuNative then WriteLn('PASS  Native main menu and submenu, keyboard navigation and restoration')
+  else WriteLn('PASS  Submenu arrow, keyboard highlight and child popup');
 end;
 
 { Optional visual smoke test for the showcase's native information dialog.

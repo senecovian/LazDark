@@ -67,7 +67,7 @@ begin
     PaintMenuItem(Wnd, nil, L) then Exit(1);
   Result := NextSubclass(Wnd, Msg, W, L);
   if (Msg = WM_INITMENUPOPUP) or (Msg = WM_UNINITMENUPOPUP) then
-    UpdatePopupBackground(Msg, HMENU(W), L)
+    UpdatePopupBackground(Wnd, Msg, HMENU(W), L)
   else if Msg = WM_EXITMENULOOP then RestoreNativePopups;
   if Assigned(AppearanceChanged) and
     ((Msg = WM_SETTINGCHANGE) or (Msg = WM_THEMECHANGED) or
@@ -561,7 +561,7 @@ begin
   end
   else Result := NextSubclass(Wnd, Msg, W, L);
   if ((Msg = WM_INITMENUPOPUP) and not LightDesignerContext) or (Msg = WM_UNINITMENUPOPUP) then
-    UpdatePopupBackground(Msg, HMENU(W), L)
+    UpdatePopupBackground(Wnd, Msg, HMENU(W), L)
   else if Msg = WM_EXITMENULOOP then RestoreNativePopups;
   if not DarkActive or LightDesignerContext then Exit;
   if Msg = WM_NOTIFY then FixListText(PNMHdr(L), Result);

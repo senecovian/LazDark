@@ -12,7 +12,7 @@ uses Windows, Menus;
 
 function PaintMenuItem(Wnd: HWND; Menu: TMenu; L: LPARAM): Boolean;
 procedure StylePopup(Wnd: HWND);
-procedure UpdatePopupBackground(Msg: UINT; Menu: HMENU; L: LPARAM);
+procedure UpdatePopupBackground(Wnd: HWND; Msg: UINT; Menu: HMENU; L: LPARAM);
 procedure RestoreNativePopups;
 procedure PaintMenuDivider(Wnd: HWND; Msg: UINT; W: WPARAM; L: LPARAM);
 
@@ -22,7 +22,7 @@ implementation
 
 {$IFDEF LCLWin32}
 
-uses Forms, Graphics, LCLProc, LazUTF8, Win32Int, Win32WSMenus,
+uses Forms, Controls, Graphics, LCLProc, LazUTF8, Win32Int, Win32WSMenus,
   LazDarkTheme, LazDarkNative, LazDark, Math, Types;
 
 type
@@ -210,9 +210,23 @@ begin
   RestoreNativePopup(0);
 end;
 
-function PrepareNativePopup(Menu: HMENU): Boolean;
+function PopupOwner(Wnd: HWND; Menu: HMENU): TMenu;
 var
-  Popup: TPopupMenu;
+  Control: TWinControl;
+begin
+  Result := nil;
+  if (ActivePopupMenu <> nil) and
+    (ActivePopupMenu.FindItem(PtrInt(Menu), fkHandle) <> nil) then
+    Exit(ActivePopupMenu);
+  Control := FindControl(Wnd);
+  if (Control is TCustomForm) and (TCustomForm(Control).Menu <> nil) and
+    (TCustomForm(Control).Menu.FindItem(PtrInt(Menu), fkHandle) <> nil) then
+    Result := TCustomForm(Control).Menu;
+end;
+
+function PrepareNativePopup(Wnd: HWND; Menu: HMENU): Boolean;
+var
+  Popup: TMenu;
   Item: TMenuItem;
   Info: Windows.TMenuItemInfoW;
   I, Count, Index, Dpi: Integer;
@@ -221,7 +235,7 @@ var
   Bitmap: HBITMAP;
 begin
   Result := False;
-  Popup := ActivePopupMenu;
+  Popup := PopupOwner(Wnd, Menu);
   if (Popup = nil) or Popup.OwnerDraw or Assigned(Popup.OnDrawItem) or
     Assigned(Popup.OnMeasureItem) then Exit;
   Count := GetMenuItemCount(Menu);
@@ -237,9 +251,14 @@ begin
     if (Item = nil) or (PtrUInt(Item) <> Info.dwItemData) or
       Assigned(Item.OnDrawItem) or Assigned(Item.OnMeasureItem) then Exit;
   end;
-  Monitor := Screen.MonitorFromPoint(Popup.PopupPoint);
-  if Monitor <> nil then Dpi := Monitor.PixelsPerInch
-  else Dpi := Screen.MenuFont.PixelsPerInch;
+  Dpi := Win32Int.GetDpiForWindow(Wnd);
+  if Popup is TPopupMenu then
+  begin
+    Monitor := Screen.MonitorFromPoint(TPopupMenu(Popup).PopupPoint);
+    if Monitor <> nil then Dpi := Monitor.PixelsPerInch
+    else Dpi := Screen.MenuFont.PixelsPerInch;
+  end;
+  if Dpi <= 0 then Dpi := Screen.MenuFont.PixelsPerInch;
   for I := 0 to Count - 1 do
   begin
     Info := Default(Windows.TMenuItemInfoW);
@@ -328,7 +347,7 @@ begin
   Result := True;
 end;
 
-procedure UpdatePopupBackground(Msg: UINT; Menu: HMENU; L: LPARAM);
+procedure UpdatePopupBackground(Wnd: HWND; Msg: UINT; Menu: HMENU; L: LPARAM);
 var
   Info: Windows.TMenuInfo;
   I: Integer;
@@ -349,7 +368,7 @@ begin
     { USER32 fills the gaps around owner-drawn rows before WM_DRAWITEM.
       Leave system menus, native text and application brushes alone. }
     if not DarkActive or (HiWord(L) <> 0) or (Info.hbrBack <> 0) then Exit;
-    if NativePopupMenus and PrepareNativePopup(Menu) then Exit;
+    if NativePopupMenus and PrepareNativePopup(Wnd, Menu) then Exit;
     Item := Default(Windows.TMenuItemInfoW);
     Item.cbSize := SizeOf(Item);
     Item.fMask := MIIM_FTYPE;
