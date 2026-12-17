@@ -1066,6 +1066,30 @@ begin
   end;
 end;
 
+procedure CheckTaskRepaint(Panel: HWND);
+var
+  Image: TBitmap;
+  Bounds: TRect;
+  I: Integer;
+  Started: QWord;
+  Gdi: DWORD;
+begin
+  Check(GetClientRect(Panel, Bounds), 'Cannot read task panel bounds');
+  Image := TBitmap.Create;
+  try
+    Image.SetSize(Bounds.Width, Bounds.Height);
+    SendMessage(Panel, WM_PRINTCLIENT, WPARAM(Image.Canvas.Handle), PRF_CLIENT or PRF_ERASEBKGND);
+    Gdi := GetGuiResources(GetCurrentProcess, 0);
+    Started := SysUtils.GetTickCount64;
+    for I := 1 to 20 do
+      SendMessage(Panel, WM_PRINTCLIENT, WPARAM(Image.Canvas.Handle), PRF_CLIENT or PRF_ERASEBKGND);
+    WriteLn('Task panel: 20 repaints in ', SysUtils.GetTickCount64 - Started, ' ms');
+    Check(GetGuiResources(GetCurrentProcess, 0) <= Gdi + 5, 'Task panel repaint leaked GDI objects');
+  finally
+    Image.Free;
+  end;
+end;
+
 procedure CheckTaskRadios(Panel: HWND; Selected: Integer);
 var
   Sink, Radio: HWND;
@@ -1118,6 +1142,7 @@ begin
     Panel := FindWindowExW(Wnd, 0, 'DirectUIHWND', nil);
     Check(Panel <> 0, 'No native task panel');
     CheckDialogPixels(Panel);
+    CheckTaskRepaint(Panel);
     CheckTaskRadios(Panel, 0);
     SendMessage(Wnd, TDM_CLICK_RADIO_BUTTON, TaskDialogFirstRadioButtonIndex + 1, 0);
     CheckTaskRadios(Panel, 1);

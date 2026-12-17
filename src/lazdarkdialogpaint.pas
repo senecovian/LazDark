@@ -461,14 +461,32 @@ begin
   else if FindWindowExW(Wnd, 0, 'SysLink', nil) <> 0 then InstallSubclass(Wnd, @SinkProc, 1, 0);
 end;
 
-procedure RepairTaskPanelOutline(DC: HDC; const R: TRect);
+procedure RepairTaskPanelOutline(Bits: Pointer; Width, Height: Integer);
 var
   Theme: HTHEME;
-  Back: COLORREF;
-  Brush: HBRUSH;
+  Back, PixelColor: COLORREF;
   X, Y, FirstLeft, FirstRight: Integer;
+
+  function Pixel(X, Y: Integer): PDWORD;
+  begin
+    Result := PDWORD(PtrUInt(Bits) + (PtrUInt(Y) * PtrUInt(Width) + PtrUInt(X)) * 4);
+  end;
+
+  function ReadPixel(X, Y: Integer): DWORD;
+  begin
+    Result := Pixel(X, Y)^ and $FFFFFF;
+  end;
+
+  procedure ReplacePixel(X, Y: Integer);
+  var
+    P: PDWORD;
+  begin
+    P := Pixel(X, Y);
+    P^ := (P^ and $FF000000) or PixelColor;
+  end;
+
 begin
-  if (R.Width < 4) or (R.Height < 4) or
+  if (Bits = nil) or (Width < 4) or (Height < 4) or
     not (Assigned(OpenThemeData) and Assigned(CloseThemeData) and
       Assigned(GetThemeColor)) then Exit;
   Theme := OpenThemeData(0, 'DarkMode_Explorer::TaskDialog');
@@ -481,42 +499,89 @@ begin
   if (Back = RGB(0, 0, 0)) or (GetRValue(Back) >= 128) or
     (GetGValue(Back) >= 128) or (GetBValue(Back) >= 128) then Exit;
 
+  PixelColor := (DWORD(GetRValue(Back)) shl 16) or
+    (DWORD(GetGValue(Back)) shl 8) or DWORD(GetBValue(Back));
   FirstLeft := -1;
   FirstRight := -1;
-  for Y := R.Top to R.Bottom - 2 do
+  for Y := 0 to Height - 2 do
   begin
-    if (GetPixel(DC, R.Left, Y) = RGB(0, 0, 0)) and
-      (GetPixel(DC, R.Left + 1, Y) = Back) then
+    if (ReadPixel(0, Y) = 0) and (ReadPixel(1, Y) = PixelColor) then
     begin
       if FirstLeft < 0 then FirstLeft := Y;
-      Windows.SetPixel(DC, R.Left, Y, Back);
+      ReplacePixel(0, Y);
     end;
-    if (GetPixel(DC, R.Right - 1, Y) = RGB(0, 0, 0)) and
-      (GetPixel(DC, R.Right - 2, Y) = Back) then
+    if (ReadPixel(Width - 1, Y) = 0) and (ReadPixel(Width - 2, Y) = PixelColor) then
     begin
       if FirstRight < 0 then FirstRight := Y;
-      Windows.SetPixel(DC, R.Right - 1, Y, Back);
+      ReplacePixel(Width - 1, Y);
     end;
   end;
 
-  Brush := CreateSolidBrush(Back);
-  if Brush = 0 then Exit;
-  try
-    X := R.Left + R.Width div 2;
-    if (GetPixel(DC, X, R.Bottom - 1) = RGB(0, 0, 0)) and
-      (GetPixel(DC, X, R.Bottom - 2) = Back) then
-      Windows.FillRect(DC, Rect(R.Left, R.Bottom - 1, R.Right, R.Bottom), Brush);
+  X := Width div 2;
+  if (ReadPixel(X, Height - 1) = 0) and
+    (ReadPixel(X, Height - 2) = PixelColor) then
+    for X := 0 to Width - 1 do ReplacePixel(X, Height - 1);
 
-    if (FirstLeft > R.Top) and (FirstLeft = FirstRight) then
-    begin
-      Y := FirstLeft - 1;
-      if (GetPixel(DC, X, Y) = RGB(0, 0, 0)) and
-        (GetPixel(DC, R.Left + R.Width div 4, Y) = RGB(0, 0, 0)) and
-        (GetPixel(DC, R.Right - 1 - R.Width div 4, Y) = RGB(0, 0, 0)) then
-        Windows.FillRect(DC, Rect(R.Left, Y, R.Right, Y + 1), Brush);
+  if (FirstLeft > 0) and (FirstLeft = FirstRight) then
+  begin
+    Y := FirstLeft - 1;
+    if (ReadPixel(Width div 2, Y) = 0) and
+      (ReadPixel(Width div 4, Y) = 0) and
+      (ReadPixel(Width - 1 - Width div 4, Y) = 0) then
+      for X := 0 to Width - 1 do ReplacePixel(X, Y);
+  end;
+end;
+
+function GdiGetLayout(DC: HDC): DWORD; stdcall; external 'gdi32' name 'GetLayout';
+function GdiSetLayout(DC: HDC; Layout: DWORD): DWORD; stdcall; external 'gdi32' name 'SetLayout';
+
+function PaintTaskPanel(Wnd: HWND; DC: HDC; const R: TRect;
+  const Labels: TTaskLabels): Boolean;
+var
+  Buffer: HDC;
+  Info: TBitmapInfo;
+  Bitmap: HBITMAP;
+  Previous: HGDIOBJ;
+  Bits: Pointer;
+  Layout: DWORD;
+begin
+  Result := False;
+  if (DC = 0) or (R.Width <= 0) or (R.Height <= 0) then Exit;
+  Layout := GdiGetLayout(DC);
+  if Layout = DWORD($FFFFFFFF) then Exit;
+  Buffer := CreateCompatibleDC(DC);
+  if Buffer = 0 then Exit;
+  try
+    Info := Default(TBitmapInfo);
+    Info.bmiHeader.biSize := SizeOf(TBitmapInfoHeader);
+    Info.bmiHeader.biWidth := R.Width;
+    Info.bmiHeader.biHeight := -R.Height;
+    Info.bmiHeader.biPlanes := 1;
+    Info.bmiHeader.biBitCount := 32;
+    Info.bmiHeader.biCompression := BI_RGB;
+    Bits := nil;
+    Bitmap := Windows.CreateDIBSection(DC, Info, DIB_RGB_COLORS, Bits, 0, 0);
+    if Bitmap = 0 then Exit;
+    try
+      if Bits = nil then Exit;
+      Previous := Windows.SelectObject(Buffer, Bitmap);
+      if (Previous = 0) or (Previous = HGDIOBJ(High(PtrUInt))) then Exit;
+      try
+        if GdiSetLayout(Buffer, Layout) = DWORD($FFFFFFFF) then Exit;
+        Windows.FillRect(Buffer, R, DarkBrush(COLOR_WINDOW));
+        NextSubclass(Wnd, WM_PRINTCLIENT, WPARAM(Buffer), PRF_CLIENT or PRF_ERASEBKGND);
+        if GdiFlush then RepairTaskPanelOutline(Bits, R.Width, R.Height);
+        DrawTaskLabels(Wnd, Buffer, Labels);
+        Result := Windows.BitBlt(DC, R.Left, R.Top, R.Width, R.Height,
+          Buffer, 0, 0, SRCCOPY);
+      finally
+        Windows.SelectObject(Buffer, Previous);
+      end;
+    finally
+      Windows.DeleteObject(Bitmap);
     end;
   finally
-    DeleteObject(Brush);
+    DeleteDC(Buffer);
   end;
 end;
 
@@ -540,10 +605,9 @@ begin
       GetClientRect(Wnd, R);
       if TTaskPart(Data) = tpRadio then DrawTaskRadio(Wnd, DC, R)
       else if TTaskPart(Data) = tpCommand then DrawCommand(Wnd, DC, R)
-      else
+      else if not PaintTaskPanel(Wnd, DC, R, Labels) then
       begin
         NextSubclass(Wnd, WM_PRINTCLIENT, WPARAM(DC), PRF_CLIENT or PRF_ERASEBKGND);
-        RepairTaskPanelOutline(DC, R);
         DrawTaskLabels(Wnd, DC, Labels);
       end;
       Exit(0);
