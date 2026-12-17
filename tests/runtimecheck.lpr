@@ -7,7 +7,7 @@ program RuntimeCheck;
 uses
   LazDark, LCLIntf, Themes, Windows, CommCtrl, SysUtils, Forms, Controls, Graphics, StdCtrls,
   Dialogs, ComCtrls, ToolWin, Buttons, Win32Int, MainForm, DetailForm, LazDarkNative, LazDarkControls,
-  LazDarkTheme, UxTheme, TmSchema, Types;
+  LazDarkTheme, LazDarkEdges, UxTheme, TmSchema, Types;
 
 {$R *.res}
 
@@ -635,6 +635,67 @@ begin
     CheckDeferredScrollTheme(Wnd);
   finally
     Pane.Free;
+  end;
+end;
+
+procedure CheckHiddenScrollBars;
+var
+  Pages: TPageControl;
+  FirstPage, SecondPage: TTabSheet;
+  Source, Target: TInitialScrollControl;
+  Info: Windows.TScrollInfo;
+  Image: TBitmap;
+  Wnd, Other: HWND;
+  I: Integer;
+begin
+  Pages := TPageControl.Create(MainWindow);
+  Image := TBitmap.Create;
+  try
+    Pages.Parent := MainWindow;
+    Pages.SetBounds(0, 0, 240, 160);
+    FirstPage := TTabSheet.Create(Pages);
+    FirstPage.PageControl := Pages;
+    SecondPage := TTabSheet.Create(Pages);
+    SecondPage.PageControl := Pages;
+    Source := TInitialScrollControl.Create(FirstPage);
+    Source.Parent := FirstPage;
+    Source.Align := alClient;
+    Target := TInitialScrollControl.Create(SecondPage);
+    Target.Parent := SecondPage;
+    Target.Align := alClient;
+    Pages.ActivePage := FirstPage;
+    Wnd := Source.Handle;
+    Other := Target.Handle;
+    Info := Default(Windows.TScrollInfo);
+    Info.cbSize := SizeOf(Info);
+    Info.fMask := SIF_RANGE or SIF_PAGE or SIF_POS;
+    Info.nMax := 1000;
+    Info.nPage := 100;
+    Info.nPos := 50;
+    Windows.SetScrollInfo(Wnd, SB_VERT, @Info, True);
+    Windows.ShowScrollBar(Wnd, SB_VERT, True);
+    Windows.ShowScrollBar(Other, SB_VERT, False);
+    Image.SetSize(Source.Width, Source.Height);
+    for I := 1 to 10 do
+    begin
+      Pages.ActivePage := FirstPage;
+      SendMessage(Wnd, WM_VSCROLL, SB_THUMBPOSITION or (50 shl 16), 0);
+      Pages.ActivePage := SecondPage;
+      Application.ProcessMessages;
+      Check(not IsWindowVisible(Wnd), 'Previous scroll page remained visible');
+      Check(not EdgeMessage(Wnd, WM_NCPAINT), 'Hidden scrollbar requested screen painting');
+      Check(not EdgeMessage(Wnd, $02A2), 'Hidden scrollbar handled mouse leave painting');
+      Check(GetWindowLong(Other, GWL_STYLE) and WS_VSCROLL = 0,
+        'Scrollbar appeared on the empty page');
+      PatBlt(Image.Canvas.Handle, 0, 0, Image.Width, Image.Height, WHITENESS);
+      PaintEdges(Wnd, WM_PRINT, WPARAM(Image.Canvas.Handle),
+        PRF_NONCLIENT or PRF_CHECKVISIBLE, False, True, False);
+      Check(GetPixel(Image.Canvas.Handle, Image.Width - 2, Image.Height div 2) = $FFFFFF,
+        'Hidden scrollbar painted into a visibility-checked DC');
+    end;
+  finally
+    Image.Free;
+    Pages.Free;
   end;
 end;
 
@@ -1363,6 +1424,7 @@ begin
     CheckList;
     CheckListBoxScrollBars;
     CheckCustomScrollBars;
+    CheckHiddenScrollBars;
     CheckSwitching;
     if ParamStr(1) = '--dialogs' then
     begin

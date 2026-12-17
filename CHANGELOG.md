@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Restricted fallback scrollbar painting to visible controls and clipped nonclient drawing to the owning window during page changes.
 - Improved standard list box selection contrast with a blue focused selection and a neutral gray inactive selection, without changing list box styles or native scrollbar handling.
 - Default to LazDark rendering for main menu dropdowns and context menus, with independent native rendering opt-ins.
 
