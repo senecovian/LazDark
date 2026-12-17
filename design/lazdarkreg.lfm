@@ -217,6 +217,30 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     OnChange = SelectionChanged
     TabOrder = 13
   end
+  object CustomMainMenus: TCheckBox
+    Left = 248
+    Top = 232
+    AnchorSideLeft.Control = BarsLabel
+    AnchorSideTop.Control = NoStatusBarFill
+    AnchorSideTop.Side = asrBottom
+    BorderSpacing.Top = 5
+    AutoSize = True
+    Caption = 'Use LazDark menu dropdowns'
+    OnChange = SelectionChanged
+    TabOrder = 14
+  end
+  object CustomContextMenus: TCheckBox
+    Left = 248
+    Top = 256
+    AnchorSideLeft.Control = BarsLabel
+    AnchorSideTop.Control = CustomMainMenus
+    AnchorSideTop.Side = asrBottom
+    BorderSpacing.Top = 5
+    AutoSize = True
+    Caption = 'Use LazDark context menus'
+    OnChange = SelectionChanged
+    TabOrder = 15
+  end
   object OtherLabel: TLabel
     Left = 12
     Top = 318
@@ -237,7 +261,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AutoSize = True
     Caption = 'Use lighter grid dots in the form designer'
     OnChange = SelectionChanged
-    TabOrder = 14
+    TabOrder = 16
   end
   object LightFormEditorBox: TCheckBox
     Left = 12
@@ -249,7 +273,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AutoSize = True
     Caption = 'Use a light form editor (Experimental)'
     OnChange = SelectionChanged
-    TabOrder = 15
+    TabOrder = 17
   end
   object InspectorTeal: TCheckBox
     Left = 12
@@ -261,7 +285,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AutoSize = True
     Caption = 'Use light teal Object Inspector text'
     OnChange = SelectionChanged
-    TabOrder = 16
+    TabOrder = 18
   end
   object ColorsButton: TButton
     Left = 12
@@ -272,7 +296,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     AutoSize = True
     Caption = 'Editor &colors...'
     OnClick = OpenColors
-    TabOrder = 17
+    TabOrder = 19
   end
   object SchemeLabel: TLabel
     Left = 136

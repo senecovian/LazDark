@@ -1014,7 +1014,7 @@ var
 begin
   MenuStep := 0;
   MenuFailure := '';
-  MenuNative := NativePopupMenus;
+  MenuNative := NativePopupMenus and not (doCustomMainMenus in GetVisualOptions);
   ParentType := MenuItemType(MainWindow.DialogMenu.Handle, 2);
   ChildType := MenuItemType(MainWindow.AppearanceItem.Handle, 0);
   Timer := SetTimer(0, 0, 300, @MenuTimer);
@@ -1037,6 +1037,70 @@ begin
     'Submenu item type was not restored');
   if MenuNative then WriteLn('PASS  Native main menu and submenu, keyboard navigation and restoration')
   else WriteLn('PASS  Submenu arrow, keyboard highlight and child popup');
+end;
+
+procedure ContextMenuTimer(Wnd: HWND; Msg: UINT; ID: UINT_PTR; Time: DWORD); stdcall;
+var
+  Row: TRect;
+begin
+  try
+    Inc(MenuStep);
+    MenuWindow(MainWindow.ContextMenu.Handle, 0, Row);
+  except
+    on E: Exception do MenuFailure := E.Message;
+  end;
+  EndMenu;
+end;
+
+procedure CheckContextPopup;
+var
+  Timer: UINT_PTR;
+  Mouse: TPoint;
+  X: Integer;
+  OriginalType: UINT;
+begin
+  MenuStep := 0;
+  MenuFailure := '';
+  MenuNative := NativePopupMenus and not (doCustomContextMenus in GetVisualOptions);
+  OriginalType := MenuItemType(MainWindow.ContextMenu.Handle, 0);
+  Timer := SetTimer(0, 0, 300, @ContextMenuTimer);
+  Check(Timer <> 0, 'Could not schedule context menu check');
+  try
+    GetCursorPos(Mouse);
+    if Mouse.X < Screen.Width div 2 then X := Screen.Width * 2 div 3
+    else X := Screen.Width div 6;
+    MainWindow.ContextMenu.PopUp(X, 150);
+  finally
+    KillTimer(0, Timer);
+  end;
+  Check(MenuFailure = '', MenuFailure);
+  Check(MenuStep = 1, 'Context menu closed before the check');
+  Check(MenuBackground(MainWindow.ContextMenu.Handle) = 0, 'Context menu brush was not restored');
+  Check(MenuItemType(MainWindow.ContextMenu.Handle, 0) = OriginalType,
+    'Context menu item type was not restored');
+  if MenuNative then WriteLn('PASS  Native context menu and restoration')
+  else WriteLn('PASS  LazDark context menu and restoration');
+end;
+
+procedure CheckMenuPreferences;
+var
+  OriginalOptions, Options: TDarkOptions;
+  I: Integer;
+begin
+  OriginalOptions := GetVisualOptions;
+  try
+    for I := 0 to 3 do
+    begin
+      Options := OriginalOptions - [doCustomMainMenus, doCustomContextMenus];
+      if I and 1 <> 0 then Include(Options, doCustomMainMenus);
+      if I and 2 <> 0 then Include(Options, doCustomContextMenus);
+      LazDark.SetVisualOptions(Options);
+      CheckPopup;
+      CheckContextPopup;
+    end;
+  finally
+    LazDark.SetVisualOptions(OriginalOptions);
+  end;
 end;
 
 { Optional visual smoke test for the showcase's native information dialog.
@@ -1294,7 +1358,7 @@ begin
       if ParamStr(2) = 'mixed' then
         Check(NativeStyles * [wsTab, wsEdit, wsCombo, wsListBox] = [], 'Per-control override ignored');
       CheckCombos;
-      CheckPopup;
+      CheckMenuPreferences;
       CheckTaskDialog;
     end;
     LazDark.SetMode(dmSystem);

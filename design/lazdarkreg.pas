@@ -45,6 +45,7 @@ type
     OptionsLabel, ControlsLabel, BarsLabel, OtherLabel: TLabel;
     TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
     HideMenuDivider, MatchMenuBar, NoStatusBarFill, LightGridDots: TCheckBox;
+    CustomMainMenus, CustomContextMenus: TCheckBox;
     InspectorTeal, BoldCheckBoxMark, Windows10Compatibility, LightFormEditorBox: TCheckBox;
     procedure ChoosePreset(Sender: TObject);
     procedure OpenColors(Sender: TObject);
@@ -67,7 +68,8 @@ const
   RendererNames: array[TIDERenderer] of string = ('Default', 'Native', 'Win32');
   OptionKeys: array[TDarkOption] of string = ('TabAccent', 'EditAccent',
     'RoundedTools', 'FlatBevels', 'OriginalColors', 'HideMenuDivider',
-    'MatchMenuBar', 'NoStatusBarFill', 'BoldCheckBoxMark');
+    'MatchMenuBar', 'NoStatusBarFill', 'BoldCheckBoxMark',
+    'CustomMainMenus', 'CustomContextMenus');
 
 var
   ModeCommands: array[TDarkMode] of TIDEMenuCommand;
@@ -364,6 +366,8 @@ begin
   FChecks[doMatchMenuBar] := MatchMenuBar;
   FChecks[doNoStatusBarFill] := NoStatusBarFill;
   FChecks[doBoldCheckBoxMark] := BoldCheckBoxMark;
+  FChecks[doCustomMainMenus] := CustomMainMenus;
+  FChecks[doCustomContextMenus] := CustomContextMenus;
   AppearanceBox.Clear;
   RendererBox.Clear;
   for M in TDarkMode do AppearanceBox.Items.Add(ModeNames[M]);

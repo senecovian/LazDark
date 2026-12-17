@@ -216,6 +216,8 @@ TDarkOptions = set of TDarkOption;
 | doMatchMenuBar | Uses the status bar color (#2C2C2C) for the main menu bar. |
 | doNoStatusBarFill | Uses the parent background for the status bar and resize grip. |
 | doBoldCheckBoxMark | Uses thicker check marks on supported checkbox rendering paths. |
+| doCustomMainMenus | Uses LazDark rendering instead of native rendering for main menu dropdowns. |
+| doCustomContextMenus | Uses LazDark rendering instead of native rendering for context menus. |
 
 Presets:
 
@@ -226,6 +228,8 @@ ClassicOptions = [doTabAccent, doEditAccent, doRoundedTools,
 ```
 
 WindowsOptions is the default. An empty set disables all optional visual effects, not dark mode.
+
+Both menu options are off by default, preserving the existing preference for native dark menus when supported. They can be enabled independently in `TLazDark.VisualOptions`, the runtime visual options, or the IDE's LazDark options under Menu and status bars. They affect main menu dropdowns and right-click context menus respectively, not the top-level menu bar. Native rendering still requires compatible Windows dark menu support; custom application drawing is preserved.
 
 ## Window frames
 
@@ -284,6 +288,8 @@ HideMenuDivider=1
 MatchMenuBar=0
 NoStatusBarFill=0
 BoldCheckBoxMark=0
+CustomMainMenus=0
+CustomContextMenus=0
 ```
 
 ### Editor color scheme

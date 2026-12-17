@@ -63,6 +63,16 @@ begin
   Check(GetVisualOptions = ClassicOptions, 'Classic preset ignored');
   C.VisualOptions := WindowsOptions;
   Check(GetVisualOptions = [doTabAccent, doHideMenuDivider], 'Windows preset ignored');
+  C.VisualOptions := WindowsOptions + [doCustomMainMenus];
+  Check((doCustomMainMenus in GetVisualOptions) and
+    not (doCustomContextMenus in GetVisualOptions), 'Main menu preference ignored');
+  C.VisualOptions := WindowsOptions + [doCustomContextMenus];
+  Check((doCustomContextMenus in GetVisualOptions) and
+    not (doCustomMainMenus in GetVisualOptions), 'Context menu preference ignored');
+  C.VisualOptions := WindowsOptions + [doCustomMainMenus, doCustomContextMenus];
+  Check(GetVisualOptions = C.VisualOptions, 'Combined menu preferences ignored');
+  C.VisualOptions := WindowsOptions;
+  Check(GetVisualOptions = WindowsOptions, 'Default menu preferences not restored');
   Window.HandleNeeded;
   Designer := TDesignProbe.Create(nil);
   try

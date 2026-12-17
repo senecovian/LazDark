@@ -27,7 +27,8 @@ type
   TNativeControls = set of TNativeControl;
 
   TDarkOption = (doTabAccent, doEditAccent, doRoundedTools, doFlatBevels, doOriginalColors,
-    doHideMenuDivider, doMatchMenuBar, doNoStatusBarFill, doBoldCheckBoxMark);
+    doHideMenuDivider, doMatchMenuBar, doNoStatusBarFill, doBoldCheckBoxMark,
+    doCustomMainMenus, doCustomContextMenus);
   TDarkOptions = set of TDarkOption;
 
 const
