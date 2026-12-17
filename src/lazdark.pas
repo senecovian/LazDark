@@ -806,17 +806,6 @@ begin
   WidgetSet := TDarkWidgetSet.Create;
 end;
 
-initialization
-  InstallWidgetSet;
-
-finalization
-  if WidgetSet is TDarkWidgetSet then
-  begin
-    Started := False;
-    StopObserving;
-    ReleaseSystemPens;
-    if OwnsInterface then FreeWidgetSet;
-  end;
 
 {$ELSE}
 
@@ -916,5 +905,20 @@ begin
     if (LegacyNativeFamilies([Group]) - [rfMainMenus, rfContextMenus]) <= Families then
       Include(Result, Group);
 end;
+
+{$IFDEF LCLWin32}
+
+initialization
+  InstallWidgetSet;
+
+finalization
+  if WidgetSet is TDarkWidgetSet then
+  begin
+    Started := False;
+    StopObserving;
+    ReleaseSystemPens;
+    if OwnsInterface then FreeWidgetSet;
+  end;
+{$ENDIF}
 
 end.
