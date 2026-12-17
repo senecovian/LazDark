@@ -32,6 +32,7 @@ var
 threadvar
   LightDesignerContext: Boolean;
   PaintingProgressWindow: HWND;
+  PaintingControlWindow: HWND;
 
 function IsLightDesignerWindow(Wnd: HWND): Boolean;
 procedure MarkLightDesignerWindow(Wnd: HWND; Light: Boolean);
@@ -387,9 +388,7 @@ begin
   if (Slot = nil) or not VirtualProtect(Slot, SizeOf(Pointer),
     PAGE_READWRITE, @Protection) then Exit;
   try
-    if Slot^ <> Expected then Exit;
-    Slot^ := Replacement;
-    Result := True;
+    Result := System.InterlockedCompareExchangePointer(Slot^, Replacement, Expected) = Expected;
   finally
     VirtualProtect(Slot, SizeOf(Pointer), Protection, @Ignored);
   end;
@@ -420,11 +419,13 @@ end;
 
 procedure RestoreThemeHook(var Hook: TImportHook);
 begin
-  if Hook.Slot <> nil then
-  begin
-    ExchangeImport(Hook.Slot, Hook.Replacement, Hook.Original);
-    Hook := Default(TImportHook);
-  end;
+  if Hook.Slot = nil then Exit;
+  { A different owner may have replaced our slot; never overwrite it.
+    Keep our record when the exchange fails and our callback remains. }
+  if (Hook.Slot^ = Hook.Replacement) and
+    not ExchangeImport(Hook.Slot, Hook.Replacement, Hook.Original) and
+    (Hook.Slot^ = Hook.Replacement) then Exit;
+  Hook := Default(TImportHook);
 end;
 
 function IsScrollClass(Name: LPCWSTR): Boolean;
@@ -538,7 +539,7 @@ var
   Index: Integer;
   Indeterminate: Boolean;
 begin
-  if (Theme = 0) or (GetCurrentThreadId <> MainThreadID) or
+  if not ProgressHookActive or (Theme = 0) or (GetCurrentThreadId <> MainThreadID) or
     (CloseHook.Slot = nil) or
     ((BackgroundHook.Slot = nil) and (BackgroundExHook.Slot = nil)) or
     not IsProgressClass(Name, Indeterminate) then Exit;
@@ -618,6 +619,7 @@ function PaintTrackedProgress(Theme: HTHEME; DC: HDC; Part, State: Integer;
 var
   Index: Integer;
   Wnd, PaintWnd, Owner: HWND;
+  ProgressState: LRESULT;
   Marquee: Boolean;
 begin
   Result := False;
@@ -644,9 +646,12 @@ begin
   if IsProgressWindow(Wnd) then
   begin
     Marquee := (GetWindowLong(Wnd, GWL_STYLE) and PBS_MARQUEE <> 0) or Marquee;
-    if (Part in [PP_CHUNK, PP_CHUNKVERT, PP_PULSEOVERLAY, PP_MOVEOVERLAY,
-      PP_PULSEOVERLAYVERT, PP_MOVEOVERLAYVERT]) and
-      (SendMessageW(Wnd, PBM_GETSTATE, 0, 0) in [PBST_ERROR, PBST_PAUSED]) then Exit;
+    if Part in [PP_CHUNK, PP_CHUNKVERT, PP_PULSEOVERLAY, PP_MOVEOVERLAY,
+      PP_PULSEOVERLAYVERT, PP_MOVEOVERLAYVERT] then
+    begin
+      ProgressState := SendMessageW(Wnd, PBM_GETSTATE, 0, 0);
+      if (ProgressState = PBST_ERROR) or (ProgressState = PBST_PAUSED) then Exit;
+    end;
   end;
   Result := ProgressPartPainter(Theme, DC, Part, State, Bounds, Clip, Flags, Marquee);
 end;
@@ -750,7 +755,23 @@ begin
   end;
 end;
 
-function HasLightText(Name: PWideChar; Part: Integer): Boolean;
+procedure DisableThemeHooks;
+begin
+  HookActive := False;
+  CustomHookActive := False;
+  ProgressHookActive := False;
+  RestoreThemeHook(OpenForDpiHook);
+  RestoreThemeHook(OpenExHook);
+  RestoreThemeHook(OpenNCHook);
+  RestoreThemeHook(OpenHook);
+  RestoreThemeHook(BackgroundExHook);
+  RestoreThemeHook(BackgroundHook);
+  RestoreThemeHook(CloseHook);
+  ScrollHandles := nil;
+  ProgressHandles := nil;
+end;
+
+function HasLightText(Name: PWideChar; Part: Integer; State: Integer = 1): Boolean;
 const
   TMT_TEXTCOLOR = 3803;
 var
@@ -764,7 +785,7 @@ begin
   if Theme = 0 then Exit;
   try
     Color := 0;
-    Result := (GetThemeColor(Theme, Part, 1, TMT_TEXTCOLOR, Color) = S_OK)
+    Result := (GetThemeColor(Theme, Part, State, TMT_TEXTCOLOR, Color) = S_OK)
       and (GetRValue(Color) >= 160) and (GetGValue(Color) >= 160) and (GetBValue(Color) >= 160);
   finally
     CloseThemeData(Theme);
@@ -845,6 +866,7 @@ var
   PreviousScroll: PWideChar;
 begin
   if not NativeAvailable then Exit;
+  Dark := Dark and not InContrast;
   ListBoxThemes := nil;
   Inc(ListBoxThemeRevision);
   PreviousMenus := UseNativeMenus;
@@ -862,7 +884,7 @@ begin
     else if Dark then PreferApp(ForceDark)
     else PreferApp(ForceLight);
   end
-  else AllowApp(Dark);
+  else AllowApp(Dark and not InContrast);
   if Assigned(RefreshPolicy) then RefreshPolicy();
   if Assigned(FlushMenus) then FlushMenus();
 
@@ -919,7 +941,8 @@ begin
         NativeScrollClass := ExplorerScroll;
     end;
     EnableThemeHooks(not (wsScrollBar in ActiveStyles));
-  end;
+  end
+  else DisableThemeHooks;
   if (PreviousMenus <> UseNativeMenus) or (PreviousSystem <> SystemNativeDark) or
     (PreviousHook <> HookActive) or
     (PreviousCustom <> CustomHookActive) or (PreviousProgress <> ProgressHookActive) or
@@ -962,8 +985,9 @@ begin
   AllowWindow(Wnd, Dark);
   if not Assigned(SetAttribute) then Exit;
   Value := Dark;
-  if BuildNumber < 19041 then Attr := 19 else Attr := 20;
-  SetAttribute(Wnd, Attr, @Value, SizeOf(Value));
+  { Prefer the documented attribute; older Win10 builds may require 19. }
+  if (SetAttribute(Wnd, 20, @Value, SizeOf(Value)) <> S_OK) and
+    (BuildNumber < 22000) then SetAttribute(Wnd, 19, @Value, SizeOf(Value));
   if not FrameConfigured then Exit;
   if Dark then Setting := CornerPreference else Setting := 0;
   SetAttribute(Wnd, DWMWA_WINDOW_CORNER_PREFERENCE, @Setting, SizeOf(Setting));
@@ -1121,7 +1145,10 @@ begin
         SetScrollBarFallback(Wnd, True);
       end;
     end;
-    if (BuildNumber >= 22000) and TryTheme(ModernTheme) then Exit;
+    if ((BuildNumber >= 22000) or
+      (HasDarkBackground('DarkMode_DarkTheme::ListBox', LBCP_ITEM, LBPSI_SELECTED) and
+       HasLightText('DarkMode_DarkTheme::ListBox', LBCP_ITEM, LBPSI_SELECTED))) and
+      TryTheme(ModernTheme) then Exit;
     if TryTheme(LegacyTheme) then Exit;
     if (NativeScrollClass <> nil) and
       (lstrcmpiW(NativeScrollClass, 'Explorer::ScrollBar') = 0) and
@@ -1133,21 +1160,15 @@ end;
 
 procedure ReleaseSupport;
 begin
-  HookActive := False;
-  CustomHookActive := False;
-  ProgressHookActive := False;
+  DisableThemeHooks;
   UseNativeMenus := False;
   SystemNativeDark := False;
-  RestoreThemeHook(OpenHook);
-  RestoreThemeHook(OpenNCHook);
-  RestoreThemeHook(OpenExHook);
-  RestoreThemeHook(OpenForDpiHook);
-  RestoreThemeHook(BackgroundHook);
-  RestoreThemeHook(BackgroundExHook);
-  RestoreThemeHook(CloseHook);
-  ScrollHandles := nil;
-  ProgressHandles := nil;
   ListBoxThemes := nil;
+  { Keep the libraries available if a slot could not be restored. }
+  if (OpenHook.Slot <> nil) or (OpenNCHook.Slot <> nil) or
+    (OpenExHook.Slot <> nil) or (OpenForDpiHook.Slot <> nil) or
+    (BackgroundHook.Slot <> nil) or (BackgroundExHook.Slot <> nil) or
+    (CloseHook.Slot <> nil) then Exit;
   if DwmModule <> 0 then FreeLibrary(DwmModule);
   if ThemeModule <> 0 then FreeLibrary(ThemeModule);
   if ControlsModule <> 0 then FreeLibrary(ControlsModule);

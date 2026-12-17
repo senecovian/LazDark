@@ -25,12 +25,19 @@ var
 type
   TArrowDirection = (adUp, adDown, adRight, adLeft);
 
+  TThemeDpiEntry = record
+    Dpi: UINT;
+    Handles: array[TThemedElement] of THandle;
+    TreeGlyph: THandle;
+  end;
+
   TDarkThemeServices = class(TWin32ThemeServices)
   private
-    FHandles: array[TThemedElement] of THandle;
-    FTreeGlyphTheme: THandle;
-    FDpi: UINT;
+    FDpiEntries: array[0..3] of TThemeDpiEntry;
+    FNextDpiEntry: Integer;
+    procedure ReleaseEntry(var Entry: TThemeDpiEntry);
     procedure ClearHandles;
+    function EntryForDpi(Dpi: UINT): Integer;
     function ElementTheme(DC: HDC; Element: TThemedElement): THandle;
     function TreeGlyphTheme(DC: HDC): THandle;
   protected
@@ -282,21 +289,35 @@ begin
   else Result := inherited;
 end;
 
-procedure TDarkThemeServices.ClearHandles;
+procedure TDarkThemeServices.ReleaseEntry(var Entry: TThemeDpiEntry);
 var
   Element: TThemedElement;
 begin
-  if FTreeGlyphTheme <> 0 then
-  begin
-    CloseThemeData(FTreeGlyphTheme);
-    FTreeGlyphTheme := 0;
-  end;
+  if Entry.TreeGlyph <> 0 then CloseThemeData(Entry.TreeGlyph);
   for Element in TThemedElement do
-    if FHandles[Element] <> 0 then
-    begin
-      CloseThemeData(FHandles[Element]);
-      FHandles[Element] := 0;
-    end;
+    if Entry.Handles[Element] <> 0 then CloseThemeData(Entry.Handles[Element]);
+  Entry := Default(TThemeDpiEntry);
+end;
+
+procedure TDarkThemeServices.ClearHandles;
+var
+  I: Integer;
+begin
+  for I := Low(FDpiEntries) to High(FDpiEntries) do ReleaseEntry(FDpiEntries[I]);
+  FNextDpiEntry := Low(FDpiEntries);
+end;
+
+function TDarkThemeServices.EntryForDpi(Dpi: UINT): Integer;
+var
+  I: Integer;
+begin
+  for I := Low(FDpiEntries) to High(FDpiEntries) do
+    if FDpiEntries[I].Dpi = Dpi then Exit(I);
+  Result := FNextDpiEntry;
+  Inc(FNextDpiEntry);
+  if FNextDpiEntry > High(FDpiEntries) then FNextDpiEntry := Low(FDpiEntries);
+  ReleaseEntry(FDpiEntries[Result]);
+  FDpiEntries[Result].Dpi := Dpi;
 end;
 
 procedure TDarkThemeServices.UnloadThemeData;
@@ -309,15 +330,22 @@ function PaintDpi(DC: HDC): UINT;
 var
   Wnd: HWND;
 begin
-  Wnd := WindowFromDC(DC);
-  if Wnd <> 0 then Result := Win32Int.GetDpiForWindow(Wnd)
-  else Result := GetDeviceCaps(DC, LOGPIXELSX);
+  Result := 0;
+  if GetDeviceCaps(DC, TECHNOLOGY) = DT_RASDISPLAY then
+  begin
+    Wnd := WindowFromDC(DC);
+    if Wnd = 0 then Wnd := PaintingControlWindow;
+    if Wnd <> 0 then Result := Win32Int.GetDpiForWindow(Wnd);
+  end;
+  if Result = 0 then Result := GetDeviceCaps(DC, LOGPIXELSX);
+  if Result = 0 then Result := 96;
 end;
 
 function TDarkThemeServices.ElementTheme(DC: HDC; Element: TThemedElement): THandle;
 var
   Name: PWideChar;
   Dpi: UINT;
+  Index: Integer;
 begin
   case Element of
     teEdit:
@@ -357,29 +385,28 @@ begin
     else Exit(0);
   end;
   Dpi := PaintDpi(DC);
-  if FDpi <> Dpi then
+  Index := EntryForDpi(Dpi);
+  with FDpiEntries[Index] do
   begin
-    ClearHandles;
-    FDpi := Dpi;
+    if Handles[Element] = 0 then
+      Handles[Element] := Win32Int.OpenThemeDataForDpi(0, Name, Dpi);
+    Result := Handles[Element];
   end;
-  if FHandles[Element] = 0 then
-    FHandles[Element] := Win32Int.OpenThemeDataForDpi(0, Name, Dpi);
-  Result := FHandles[Element];
 end;
 
 function TDarkThemeServices.TreeGlyphTheme(DC: HDC): THandle;
 var
   Dpi: UINT;
+  Index: Integer;
 begin
   Dpi := PaintDpi(DC);
-  if FDpi <> Dpi then
+  Index := EntryForDpi(Dpi);
+  with FDpiEntries[Index] do
   begin
-    ClearHandles;
-    FDpi := Dpi;
+    if TreeGlyph = 0 then
+      TreeGlyph := Win32Int.OpenThemeDataForDpi(0, 'DarkMode_Explorer::TreeView', Dpi);
+    Result := TreeGlyph;
   end;
-  if FTreeGlyphTheme = 0 then
-    FTreeGlyphTheme := Win32Int.OpenThemeDataForDpi(0, 'DarkMode_Explorer::TreeView', Dpi);
-  Result := FTreeGlyphTheme;
 end;
 
 procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;

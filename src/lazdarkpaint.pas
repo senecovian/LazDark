@@ -963,10 +963,15 @@ begin
     end;
     Result := True;
   end
-  else if (Draw^.dwDrawStage = CDDS_ITEMPREPAINT) and
-    (Draw^.dwItemSpec = TBCD_CHANNEL) and
-    (Source is TCustomTrackBar) then
+  else if Source is TCustomTrackBar then
   begin
+    if IsWindows10 and (Draw^.dwDrawStage = CDDS_PREPAINT) then
+    begin
+      Value := CDRF_NOTIFYITEMDRAW;
+      Exit(True);
+    end;
+    if (Draw^.dwDrawStage <> CDDS_ITEMPREPAINT) or
+      (Draw^.dwItemSpec <> TBCD_CHANNEL) then Exit;
     { Let Windows draw a nonempty selection range and its markers. }
     if SendMessage(Draw^.hdr.hwndFrom, TBM_GETSELSTART, 0, 0) <>
        SendMessage(Draw^.hdr.hwndFrom, TBM_GETSELEND, 0, 0) then Exit;

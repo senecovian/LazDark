@@ -296,6 +296,7 @@ begin
   MarkLightDesignerWindow(Wnd, LightDesignerContext);
   try
     ViewDefaults(Wnd, Control, Dark);
+    if not IsWindow(Wnd) or (FindControl(Wnd) <> Control) then Exit;
     if Control is TCustomForm then
     begin
       if LightDesignerContext then StyleWindow(Wnd, wsExplorer, False);
@@ -563,7 +564,8 @@ begin
   if ((Msg = WM_INITMENUPOPUP) and not LightDesignerContext) or (Msg = WM_UNINITMENUPOPUP) then
     UpdatePopupBackground(Wnd, Msg, HMENU(W), L)
   else if Msg = WM_EXITMENULOOP then RestoreNativePopups;
-  if not DarkActive or LightDesignerContext then Exit;
+  if not DarkActive or LightDesignerContext or (Msg = WM_NCDESTROY) or
+    not IsWindow(Wnd) or (FindControl(Wnd) <> TWinControl(Data)) then Exit;
   if Msg = WM_NOTIFY then FixListText(PNMHdr(L), Result);
   if TealInspectorText and ((Msg = WM_CTLCOLOREDIT) or (Msg = WM_CTLCOLORSTATIC)) and
     IsInspectorGrid(TWinControl(Data)) and (GetTextColor(HDC(W)) = clMaroon) then
@@ -623,13 +625,17 @@ var
   PreviousContext, ColorMessage: Boolean;
   Control: TWinControl;
   PreviousBrush: HBRUSH;
-  PreviousProgress: HWND;
+  PreviousProgress, PreviousPaintWindow: HWND;
   Bounds: TRect;
 begin
   Control := TWinControl(Data);
   PreviousContext := LightDesignerContext;
   PreviousBrush := DesignerBackgroundBrush;
   PreviousProgress := PaintingProgressWindow;
+  PreviousPaintWindow := PaintingControlWindow;
+  if (Msg = WM_PAINT) or (Msg = WM_PRINT) or (Msg = WM_PRINTCLIENT) or
+    (Msg = WM_NCPAINT) or (Msg = WM_DRAWITEM) or (Msg = WM_NOTIFY) then
+    PaintingControlWindow := Wnd;
   LightDesignerContext := LightDesignControl(Control);
   DesignerBackgroundBrush := 0;
   PaintingProgressWindow := 0;
@@ -649,6 +655,7 @@ begin
       (LightDesignerContext <> IsLightDesignerWindow(Wnd)) then
     begin
       ApplyControl(Wnd, Control, True);
+      if not IsWindow(Wnd) or (FindControl(Wnd) <> Control) then Exit(0);
       if LightDesignerContext then QueueControlRefresh(Wnd, True);
     end;
     ColorMessage := (Msg >= WM_CTLCOLORMSGBOX) and (Msg <= WM_CTLCOLORSTATIC);
@@ -664,13 +671,18 @@ begin
             DesignerBackgroundBrush := Control.Brush.Reference.Handle;
       end;
     Result := DispatchControl(Wnd, Msg, W, L, ID, Data);
-    if (Msg <> WM_NCDESTROY) and IsWindow(Wnd) and (Control is TListBox) then
+    { Dispatch may destroy or recreate the control. }
+    if (Msg = WM_NCDESTROY) or not IsWindow(Wnd) or
+      (FindControl(Wnd) <> Control) then Exit;
+    if Control is TListBox then
       UpdateListBoxSelection(Wnd, Control, Msg, W, L);
+    if not IsWindow(Wnd) or (FindControl(Wnd) <> Control) then Exit;
     if DarkActive and not LightDesignerContext and (Msg = WM_STYLECHANGED) and
       (PtrInt(W) = GWL_STYLE) and (L <> 0) and IsWindow(Wnd) and
       (Control is TCustomProgressBar) and
       ((PStyleStruct(L)^.styleOld xor PStyleStruct(L)^.styleNew) and PBS_MARQUEE <> 0) then
       ApplyControl(Wnd, Control);
+    if not IsWindow(Wnd) or (FindControl(Wnd) <> Control) then Exit;
     if LightDesignerContext and not PreviousContext and (Control is TCustomBitBtn) and
       ((Msg = BCM_SETIMAGELIST) or (Msg = BM_SETIMAGE)) and
       not (csDestroying in Control.ComponentState) then QueueControlRefresh(Wnd, True);
@@ -679,6 +691,7 @@ begin
       else if StyleDesigner then Result := LRESULT(DarkSystemBrush(HBRUSH(Result)));
   finally
     PaintingProgressWindow := PreviousProgress;
+    PaintingControlWindow := PreviousPaintWindow;
     DesignerBackgroundBrush := PreviousBrush;
     LightDesignerContext := PreviousContext;
   end;
@@ -691,6 +704,7 @@ begin
     DarkActive then
   begin
     ApplyControl(Wnd, Control);
+    if not IsWindow(Wnd) or (FindControl(Wnd) <> Control) then Exit;
     if LightDesignControl(Control) then QueueControlRefresh(Wnd, True)
     else if (GetPropW(Wnd, ScrollTheme) = 0) and not (Control is TCustomForm) and
       (GetWindowLong(Wnd, GWL_STYLE) and (WS_HSCROLL or WS_VSCROLL) <> 0) then
@@ -704,8 +718,10 @@ var
 begin
   if Assigned(UninstallSubclass) then
   begin
-    if Assigned(QuerySubclass) and QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
-      ViewDefaults(Wnd, TWinControl(Data), False);
+    Data := 0;
+    if Assigned(QuerySubclass) then
+      if not QuerySubclass(Wnd, @ControlProc, ControlID, Data) then Data := 0;
+    UninstallSubclass(Wnd, @ControlProc, ControlID);
     RemovePropW(Wnd, ScrollTheme);
     RemovePropW(Wnd, ApplyingAppearance);
     RemovePropW(Wnd, PendingDesignerRefresh);
@@ -713,7 +729,10 @@ begin
     SetScrollBarFallback(Wnd, False);
     MarkLightDesignerWindow(Wnd, False);
     StyleIndicator(Wnd, False);
-    UninstallSubclass(Wnd, @ControlProc, ControlID);
+    { Restore LCL properties last: setters may recreate the window. }
+    if (Data <> 0) and (FindControl(Wnd) = TWinControl(Data)) then
+      ViewDefaults(Wnd, TWinControl(Data), False)
+    else RemovePropW(Wnd, 'LazDark.ViewDefaults');
   end;
 end;
 
@@ -725,7 +744,8 @@ begin
     QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
   begin
     ApplyControl(Wnd, TWinControl(Data), True);
-    if Assigned(UpdateVirtualTreeGlyphs) then
+    if IsWindow(Wnd) and (FindControl(Wnd) = TWinControl(Data)) and
+      Assigned(UpdateVirtualTreeGlyphs) then
       UpdateVirtualTreeGlyphs(TWinControl(Data), DarkActive and not LightDesignControl(TWinControl(Data)));
   end;
   Result := True;
@@ -738,8 +758,10 @@ begin
   if QuerySubclass(Wnd, @ControlProc, ControlID, Data) then
   begin
     ApplyControl(Wnd, TWinControl(Data), True);
+    if not IsWindow(Wnd) or (FindControl(Wnd) <> TWinControl(Data)) then Exit(True);
     EnumChildWindows(Wnd, @RefreshControl, 0);
-    RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_ERASE or RDW_ALLCHILDREN);
+    if IsWindow(Wnd) and (FindControl(Wnd) = TWinControl(Data)) then
+      RedrawWindow(Wnd, nil, 0, RDW_INVALIDATE or RDW_FRAME or RDW_ERASE or RDW_ALLCHILDREN);
   end
   else RefreshPopup(Wnd, True);
   Result := True;
