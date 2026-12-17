@@ -626,6 +626,39 @@ begin
   end;
 end;
 
+procedure CheckRendererFamilies;
+var
+  Original, Families: TRenderFamilies;
+  Options: TDarkOptions;
+  Family: TRenderFamily;
+begin
+  Original := GetNativeFamilies;
+  Options := GetVisualOptions;
+  try
+    LazDark.SetVisualOptions([]);
+    for Family in TRenderFamily do
+    begin
+      Families := [Family];
+      LazDark.SetNativeFamilies(Families);
+      Check(GetNativeFamilies = Families, 'Native family selection lost');
+      Check(GetEffectiveNativeFamilies <= Families, 'Unrequested native family active');
+      LazDark.SetMode(dmLight);
+      Check(GetNativeFamilies = Families, 'Mode reset family preference');
+      Check(GetEffectiveNativeFamilies = [], 'Native dark family active in light mode');
+      LazDark.SetMode(dmDark);
+      Check(GetNativeFamilies = Families, 'Dark mode reset family preference');
+    end;
+    LazDark.SetNativeFamilies([rfTabs, rfInputs, rfToolBars, rfSpeedButtons]);
+    LazDark.SetVisualOptions([doTabAccent, doEditAccent, doRoundedTools]);
+    Check(GetEffectiveNativeFamilies * [rfTabs, rfInputs, rfToolBars, rfSpeedButtons] = [],
+      'Visual override failed');
+    WriteLn('PASS  Independent rendering families, mode switches and visual overrides');
+  finally
+    LazDark.SetNativeFamilies(Original);
+    LazDark.SetVisualOptions(Options);
+  end;
+end;
+
 procedure CheckSwitching;
 var
   I: Integer;
@@ -1014,7 +1047,7 @@ var
 begin
   MenuStep := 0;
   MenuFailure := '';
-  MenuNative := NativePopupMenus and not (doCustomMainMenus in GetVisualOptions);
+  MenuNative := rfMainMenus in GetEffectiveNativeFamilies;
   ParentType := MenuItemType(MainWindow.DialogMenu.Handle, 2);
   ChildType := MenuItemType(MainWindow.AppearanceItem.Handle, 0);
   Timer := SetTimer(0, 0, 300, @MenuTimer);
@@ -1061,7 +1094,7 @@ var
 begin
   MenuStep := 0;
   MenuFailure := '';
-  MenuNative := NativePopupMenus and not (doCustomContextMenus in GetVisualOptions);
+  MenuNative := rfContextMenus in GetEffectiveNativeFamilies;
   OriginalType := MenuItemType(MainWindow.ContextMenu.Handle, 0);
   Timer := SetTimer(0, 0, 300, @ContextMenuTimer);
   Check(Timer <> 0, 'Could not schedule context menu check');
@@ -1084,21 +1117,25 @@ end;
 
 procedure CheckMenuPreferences;
 var
-  OriginalOptions, Options: TDarkOptions;
+  OriginalOptions: TDarkOptions;
+  OriginalFamilies, Families: TRenderFamilies;
   I: Integer;
 begin
   OriginalOptions := GetVisualOptions;
+  OriginalFamilies := GetNativeFamilies;
   try
+    LazDark.SetVisualOptions(OriginalOptions - [doCustomMainMenus, doCustomContextMenus]);
     for I := 0 to 3 do
     begin
-      Options := OriginalOptions - [doCustomMainMenus, doCustomContextMenus];
-      if I and 1 <> 0 then Include(Options, doCustomMainMenus);
-      if I and 2 <> 0 then Include(Options, doCustomContextMenus);
-      LazDark.SetVisualOptions(Options);
+      Families := OriginalFamilies - [rfMainMenus, rfContextMenus];
+      if I and 1 <> 0 then Include(Families, rfMainMenus);
+      if I and 2 <> 0 then Include(Families, rfContextMenus);
+      LazDark.SetNativeFamilies(Families);
       CheckPopup;
       CheckContextPopup;
     end;
   finally
+    LazDark.SetNativeFamilies(OriginalFamilies);
     LazDark.SetVisualOptions(OriginalOptions);
   end;
 end;
@@ -1352,6 +1389,7 @@ begin
     CheckListBoxScrollBars;
     CheckCustomScrollBars;
     CheckSwitching;
+    CheckRendererFamilies;
     if ParamStr(1) = '--dialogs' then
     begin
       if ParamStr(2) = 'win32' then Check(NativeStyles = [], 'Win32 preference ignored');

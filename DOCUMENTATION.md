@@ -124,7 +124,8 @@ Unit: [LazDarkComponent](src/lazdarkcomponent.pas).
 | --- | --- | --- | --- |
 | Mode | TDarkMode | dmSystem | Appearance mode. |
 | Renderer | TDarkRenderer | drDefault | Renderer preference. |
-| NativeControls | TNativeControls | DefaultNativeControls | Native control families, used when Renderer is drCustom. |
+| NativeFamilies | TRenderFamilies | DefaultNativeFamilies | Individual native rendering preferences, used when Renderer is drCustom. |
+| NativeControls | TNativeControls | DefaultNativeControls | Legacy grouped compatibility property; use NativeFamilies for new projects. |
 | VisualOptions | TDarkOptions | WindowsOptions | Enabled visual options. |
 | TealInspectorText | Boolean | True | Light teal text in dark Object Inspector grids. |
 | Windows10Compatibility | Boolean | True | Enables Windows 10 dark rendering. |
@@ -156,14 +157,41 @@ TDarkRenderer = (drDefault, drNative, drWin32, drCustom);
 
 | Component value | Runtime constant | Behavior |
 | --- | --- | --- |
-| drDefault | DefaultNativeControls | Prefers native styles except spin buttons. |
-| drNative | PreferNative | Prefers native styles for all selectable families. |
-| drWin32 | PreferWin32 | Uses the compatibility renderer. |
-| drCustom | A TNativeControls set | Uses the selected families. |
+| drDefault | DefaultNativeFamilies | Balanced configuration; prefers native styles except spin buttons. |
+| drNative | AllNativeFamilies | Prefers native styles for all selectable families. |
+| drWin32 | Empty family set | Uses LazDark compatibility rendering. |
+| drCustom | NativeFamilies | Uses the independently selected families. |
 
-The IDE offers Default, Native and Win32. Custom sets are available through the runtime API or TLazDark.
+The IDE offers Default, Native preferred, LazDark (compatibility) and Custom. Open Customize rendering to review any preset and choose individual families; changing a selection switches the IDE to Custom. In TLazDark, select drCustom and edit NativeFamilies. Checked/included families prefer native rendering; unchecked/excluded families use compatible Windows styles or LazDark drawing. The preset does not guarantee that all parts of an LCL control can be drawn by Windows.
 
-### Native control families
+### Independent rendering families
+
+| Family | Controls |
+| --- | --- |
+| rfButtons | Standard windowed buttons. |
+| rfBitButtons | Bit buttons with LCL glyph/caption handling. |
+| rfSpeedButtons | Non-windowed speed buttons and their themed parts. |
+| rfIndicators | Checkboxes, radio buttons and related button parts. |
+| rfToolBars | Toolbar buttons. |
+| rfInputs | Edits, combo boxes and list boxes. |
+| rfHeaders | Header controls. |
+| rfTabs | Tabs. |
+| rfStatusBar | Status bars. |
+| rfScrollBars | Scrollbars. |
+| rfSpinButtons | Spin arrows. |
+| rfMainMenus | Main menu dropdowns and submenus. |
+| rfContextMenus | Right-click context menus and submenus. |
+
+```pascal
+LazDark.InitializeFamilies(dmSystem, DefaultNativeFamilies - [rfSpeedButtons]);
+LazDark.SetNativeFamilies([rfButtons, rfBitButtons, rfMainMenus]);
+```
+
+GetNativeFamilies returns the requested preferences. GetEffectiveNativeFamilies returns families with validated native dark styles active under current Windows and visual settings (an empty set in light mode). It is a family-level capability report, not a guarantee of native painting for every state or item. Some LCL-painted or buffered parts cannot be identified as distinct controls; toolbar split buttons and separators retain compatible painting. Menu owner drawing, unsupported themes and accessibility settings retain their existing fallbacks.
+
+NativeControls and Initialize remain supported for old code and forms; the original ncButtons group expands into the five button-related families. NativeControls is hidden from the Object Inspector and older streamed values are saved as NativeFamilies on the next save. Old API menu preferences are preserved. The new family API controls menus directly. Existing doCustomMainMenus and doCustomContextMenus flags remain supported as explicit compatibility overrides; new IDE settings migrate these flags into the Custom renderer. Appearance options such as tab accents, edit underlines and rounded toolbar highlights may require compatibility drawing.
+
+### Legacy native control families
 
 ```pascal
 TNativeControl = (ncButtons, ncInputs, ncHeaders, ncTabs,
@@ -195,7 +223,7 @@ function RendererControls(Renderer: TDarkRenderer;
   Custom: TNativeControls): TNativeControls;
 ```
 
-Returns the corresponding native control set. Custom is used only for drCustom.
+Returns the legacy native control set. Custom is used only for drCustom. New code can use RendererFamilies(Renderer, CustomFamilies) instead.
 
 Tab and edit accents and rounded toolbar highlights take precedence over native rendering for those control families. Some controls, such as vertical tabs, retain their specialized painting regardless of the renderer.
 
@@ -216,8 +244,8 @@ TDarkOptions = set of TDarkOption;
 | doMatchMenuBar | Uses the status bar color (#2C2C2C) for the main menu bar. |
 | doNoStatusBarFill | Uses the parent background for the status bar and resize grip. |
 | doBoldCheckBoxMark | Uses thicker check marks on supported checkbox rendering paths. |
-| doCustomMainMenus | Uses LazDark rendering instead of native rendering for main menu dropdowns. |
-| doCustomContextMenus | Uses LazDark rendering instead of native rendering for context menus. |
+| doCustomMainMenus | Legacy override: uses compatibility rendering for main menu dropdowns. |
+| doCustomContextMenus | Legacy override: uses compatibility rendering for context menus. |
 
 Presets:
 
@@ -229,7 +257,7 @@ ClassicOptions = [doTabAccent, doEditAccent, doRoundedTools,
 
 WindowsOptions is the default. An empty set disables all optional visual effects, not dark mode.
 
-Both menu options are off by default, preserving the existing preference for native dark menus when supported. They can be enabled independently in `TLazDark.VisualOptions`, the runtime visual options, or the IDE's LazDark options under Menu and status bars. They affect main menu dropdowns and right-click context menus respectively, not the top-level menu bar. Native rendering still requires compatible Windows dark menu support; custom application drawing is preserved.
+Use rfMainMenus and rfContextMenus in NativeFamilies for new projects. The legacy visual flags remain off by default and take precedence if explicitly enabled. They affect menu dropdowns, not the top-level menu bar.
 
 ## Window frames
 
@@ -290,6 +318,21 @@ NoStatusBarFill=0
 BoldCheckBoxMark=0
 CustomMainMenus=0
 CustomContextMenus=0
+
+[NativeFamilies]
+rfButtons=1
+rfBitButtons=1
+rfSpeedButtons=1
+rfIndicators=1
+rfToolBars=1
+rfInputs=1
+rfHeaders=1
+rfTabs=1
+rfStatusBar=1
+rfScrollBars=1
+rfSpinButtons=0
+rfMainMenus=1
+rfContextMenus=1
 ```
 
 ### Editor color scheme

@@ -73,6 +73,13 @@ begin
   Check(GetVisualOptions = C.VisualOptions, 'Combined menu preferences ignored');
   C.VisualOptions := WindowsOptions;
   Check(GetVisualOptions = WindowsOptions, 'Default menu preferences not restored');
+  Check(C.NativeFamilies = LegacyNativeFamilies([ncButtons, ncHeaders]), 'Legacy family migration failed');
+  C.NativeFamilies := [rfButtons, rfSpeedButtons, rfContextMenus];
+  Check(GetNativeFamilies = C.NativeFamilies, 'Granular custom profile ignored');
+  Check(not (rfBitButtons in GetNativeFamilies) and not (rfMainMenus in GetNativeFamilies),
+    'Independent native family preferences lost');
+  C.NativeControls := [ncButtons, ncHeaders];
+  Check(GetNativeFamilies = LegacyNativeFamilies([ncButtons, ncHeaders]), 'Legacy setter failed');
   Window.HandleNeeded;
   Designer := TDesignProbe.Create(nil);
   try
@@ -82,9 +89,11 @@ begin
     Designer.Free;
   end;
   C.Renderer := drNative;
+  Check(GetNativeFamilies = AllNativeFamilies, 'Native preset ignored');
   C.Mode := dmLight;
   Check(not LazDark.IsDark and (GetMode = dmLight), 'Light mode ignored');
   C.Renderer := drWin32;
+  Check(GetNativeFamilies = [], 'Compatibility preset ignored');
   C.Mode := dmDark;
   Check((GetMode = dmDark) and (NativeStyles = []), 'Win32 profile ignored');
   if LazDark.IsSupported and not HighContrast then Check(IsDark, 'Dark mode ignored');

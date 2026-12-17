@@ -238,8 +238,10 @@ begin
   Popup := PopupOwner(Wnd, Menu);
   if (Popup = nil) or Popup.OwnerDraw or Assigned(Popup.OnDrawItem) or
     Assigned(Popup.OnMeasureItem) then Exit;
-  if ((Popup is TMainMenu) and (doCustomMainMenus in GetVisualOptions)) or
-    ((Popup is TPopupMenu) and (doCustomContextMenus in GetVisualOptions)) then Exit;
+  if ((Popup is TMainMenu) and ((not (rfMainMenus in GetNativeFamilies)) or
+    (doCustomMainMenus in GetVisualOptions))) or
+    ((Popup is TPopupMenu) and ((not (rfContextMenus in GetNativeFamilies)) or
+    (doCustomContextMenus in GetVisualOptions))) then Exit;
   Count := GetMenuItemCount(Menu);
   if Count <= 0 then Exit;
   for I := 0 to Count - 1 do

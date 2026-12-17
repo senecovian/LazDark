@@ -89,16 +89,19 @@ For more information read the [documentation](DOCUMENTATION.md)
 | Renderer | Behavior |
 | --- | --- |
 | Default | Prefers native dark styles, with custom spin arrows and accented tabs. |
-| Native | Requests native dark styles for every supported control family. |
-| Win32 | Uses compatibility drawing and older Windows styles. |
+| Native preferred | Requests native dark styles for every supported control family. |
+| LazDark (compatibility) | Uses compatibility drawing and older Windows styles. |
+| Custom | Choose native or compatibility rendering for individual control families. |
 
 Native dark styles vary by Windows version. LazDark falls back to compatible drawing when they are unavailable.
 
-In applications, you can mix renderers by control family. For example, prefer native styles except for tabs and input fields:
+Open **Customize rendering...** in the IDE options to review and edit the selected renderer. In applications, set `TLazDark.Renderer` to `drCustom` and choose `NativeFamilies`, or use the runtime API:
 
 ```pascal
-LazDark.Initialize(dmSystem, PreferNative - [ncTabs, ncInputs]);
+LazDark.InitializeFamilies(dmSystem, AllNativeFamilies - [rfTabs, rfInputs]);
 ```
+
+Rendering preferences and visual options are independent. Visual options and unsupported Windows theme parts can still require compatibility drawing. `GetEffectiveNativeFamilies` reports the native dark families active under the current settings.
 
 ## Visual options
 
