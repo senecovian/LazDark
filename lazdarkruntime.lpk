@@ -12,7 +12,7 @@
     </CompilerOptions>
     <Description Value="Native dark mode for Windows LCL applications"/>
     <License Value="LGPL 2.1 or later with linking exception"/>
-    <Version Minor="2" Release="5"/>
+    <Version Minor="2" Release="6"/>
     <Files>
       <Item>
         <Filename Value="src/lazdark.pas"/>

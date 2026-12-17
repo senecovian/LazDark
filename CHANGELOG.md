@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.6
+
+### Added
+- Independent options for main menu dropdowns and right-click context menus in the IDE and TLazDark component. Native rendering remains preferred by default when supported.
+
+### Improved
+- Extended native Windows 11 dark menu rendering to main menu dropdowns and submenus, preserving custom application drawing.
+- Used a single native dark scrollbar renderer for list boxes when available and cached validated scrollbar themes per DPI.
+- Buffered task dialog painting and repaired panel outlines in bitmap memory.
+
+### Fixed
+- Kept fallback list box scrollbars dark during native mouse tracking.
+- Preserved dark list box selection colors with the Win32 renderer.
+
+### Other
+- Extended regression checks for independent menu rendering settings, menu restoration and task dialog repainting.
+- Added the LazDark icon and version badges to the README documentation.
+
 ## 0.2.5
 
 - Darkened progress bar tracks and applied the theme accent to the fill while retaining native marquee animation.
