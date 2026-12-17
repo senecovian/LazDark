@@ -480,7 +480,7 @@ end;
 
 procedure Register;
 var
-  Root, RendererSection, Renderers: TIDEMenuSection;
+  Root, LightFormSection, RendererSection, Renderers: TIDEMenuSection;
   M: TDarkMode;
   R: TIDERenderer;
 begin
@@ -506,6 +506,9 @@ begin
   LightDesignerGrid := True;
   RegisterIDEOptionsEditor(GroupEnvironment, TLazDarkOptionsFrame, 1000);
   Root := RegisterIDESubMenu(itmSecondaryTools, 'LazDarkIDE', 'LazDark');
+  LightFormSection := RegisterIDEMenuSection(Root, 'LazDarkLightFormSection');
+  LightFormCommand := RegisterIDEMenuCommand(LightFormSection, 'LazDarkLightFormEditor',
+    'Light form editor (Experimental)', nil, @ToggleLightFormEditor);
   for M in TDarkMode do
     ModeCommands[M] := Choice(Root, 'LazDarkMode' + ModeNames[M], ModeNames[M]);
   RendererSection := RegisterIDEMenuSection(Root, 'LazDarkRendererSection');
@@ -513,8 +516,6 @@ begin
   for R := Low(TIDERenderer) to High(TIDERenderer) do
     RendererCommands[R] := Choice(Renderers, 'LazDarkRenderer' + RendererNames[R],
       RendererNames[R]);
-  LightFormCommand := RegisterIDEMenuCommand(RendererSection, 'LazDarkLightFormEditor',
-    'Light form editor (Experimental)', nil, @ToggleLightFormEditor);
   RegisterIDEMenuCommand(Root, 'LazDarkEditorColors', 'Editor colors...', nil, @EditorColors);
   RegisterIDEMenuCommand(Root, 'LazDarkOptions', 'LazDark options...', nil, @OpenLazDarkOptions);
   try

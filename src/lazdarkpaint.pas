@@ -43,9 +43,9 @@ end;
 
 procedure PaintListBoxSelection(Wnd: HWND; List: TListBox; DC: HDC);
 var
-  Client, Row, Visible, TextBounds: TRect;
-  Style, Flags: UINT;
-  Count, Index, Selected, Caret, Len, Pad, Saved, Offset: Integer;
+  Client, Row, Visible: TRect;
+  Style, TextFlags, Alignment: UINT;
+  Count, Index, Selected, Caret, Len, Pad, Saved, Offset, TextX: Integer;
   Focused, Enabled, Multiple, DrawFocus: Boolean;
   Back, Ink: COLORREF;
   Text: UnicodeString;
@@ -71,7 +71,9 @@ begin
   if Focused and Enabled then Back := RGB(38, 79, 120)
   else Back := RGB(65, 65, 65);
   if Enabled then Ink := RGB(255, 255, 255) else Ink := DisabledText;
-  Pad := Max(1, MulDiv(2, Win32Int.GetDpiForWindow(Wnd), 96));
+  { The standard Win32 list-box text has a three-pixel inset at 96 DPI.
+    Keep the selection overlay on that same row origin. }
+  Pad := Max(1, MulDiv(3, Max(96, Win32Int.GetDpiForWindow(Wnd)), 96));
   Offset := 0;
   if Style and WS_HSCROLL <> 0 then Offset := GetScrollPos(Wnd, SB_HORZ);
   Saved := SaveDC(DC);
@@ -83,6 +85,12 @@ begin
     SetBkColor(DC, Back);
     SetTextColor(DC, Ink);
     SetBkMode(DC, TRANSPARENT);
+    Alignment := TA_TOP or TA_NOUPDATECP;
+    if List.UseRightToLeftAlignment then Alignment := Alignment or TA_RIGHT
+    else Alignment := Alignment or TA_LEFT;
+    SetTextAlign(DC, Alignment);
+    TextFlags := ETO_CLIPPED;
+    if List.UseRightToLeftReading then TextFlags := TextFlags or ETO_RTLREADING;
     while Index < Count do
     begin
       if SendMessage(Wnd, LB_GETITEMRECT, Index, LPARAM(@Row)) = LB_ERR then Break;
@@ -99,16 +107,12 @@ begin
           Len := SendMessageW(Wnd, LB_GETTEXT, Index, LPARAM(PWideChar(Text)));
           if Len > 0 then
           begin
-            TextBounds := Row;
-            Flags := DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX;
-            if List.UseRightToLeftAlignment then
-            begin
-              Inc(TextBounds.Right, Offset - Pad);
-              Flags := Flags or DT_RIGHT;
-            end
-            else Dec(TextBounds.Left, Offset - Pad);
-            if List.UseRightToLeftReading then Flags := Flags or DT_RTLREADING;
-            Windows.DrawTextW(DC, PWideChar(Text), Len, TextBounds, Flags);
+            if List.UseRightToLeftAlignment then TextX := Row.Right - Pad + Offset
+            else TextX := Row.Left + Pad - Offset;
+            { Output the original string at the item origin, without
+              DrawText's independent layout or vertical centering. }
+            ExtTextOutW(DC, TextX, Row.Top, TextFlags, @Visible,
+              PWideChar(Text), Len, nil);
           end;
         end;
         if DrawFocus and (Index = Caret) then Windows.DrawFocusRect(DC, Row);
