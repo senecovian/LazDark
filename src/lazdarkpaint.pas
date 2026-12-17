@@ -637,11 +637,12 @@ end;
 
 procedure DrawTabs(Wnd: HWND; Tabs: TCustomTabControl; DC: HDC);
 var
-  R, Face, Pane, Bounds, Stripe, Visible, Scroller: TRect;
+  R, Face, Pane, Bounds, Stripe, Visible, Scroller, SelectedRect, FocusRect: TRect;
   Overflow: HWND;
-  Hot, GrayStyle, AccentStyle, RaisedStyle: Boolean;
+  Hot, GrayStyle, AccentStyle, RaisedStyle, OneRow, SelectedValid, AfterSelected: Boolean;
   I, Selected, Focused, Pad, Fill, X, Y, TextWidth, Dpi, Inset, Saved: Integer;
-  Count, Pass: Integer;
+  Count, Pass, ItemDC, Corner: Integer;
+  Style: DWORD;
   Back, OldBrushColor: COLORREF;
   Measured: TRect;
   Item: TTCItemW;
@@ -649,8 +650,53 @@ var
   Images: HIMAGELIST;
   Cursor: TPoint;
   Flags: UINT;
+
+  procedure AdjustFace;
+  begin
+    if not RaisedStyle then Exit;
+    AfterSelected := SelectedValid and (I = Selected + 1);
+    case Tabs.TabPosition of
+      tpTop, tpBottom:
+        begin
+          AfterSelected := AfterSelected and (R.Top < SelectedRect.Bottom) and
+            (R.Bottom > SelectedRect.Top);
+          if I = Selected then
+          begin
+            Dec(Face.Left, 2);
+            if Tabs.TabPosition = tpTop then Inc(Face.Bottom)
+            else Dec(Face.Top);
+          end
+          else
+          begin
+            if Tabs.TabPosition = tpTop then Inc(Face.Top, Inset)
+            else Dec(Face.Bottom, Inset);
+            if not AfterSelected then Dec(Face.Left);
+          end;
+          if OneRow and (I < Count - 1) then Inc(Face.Right);
+        end;
+      tpLeft, tpRight:
+        begin
+          AfterSelected := AfterSelected and (R.Left < SelectedRect.Right) and
+            (R.Right > SelectedRect.Left);
+          if I = Selected then
+          begin
+            Dec(Face.Top, 2);
+            if Tabs.TabPosition = tpLeft then Inc(Face.Right)
+            else Dec(Face.Left);
+          end
+          else
+          begin
+            if Tabs.TabPosition = tpLeft then Inc(Face.Left, Inset)
+            else Dec(Face.Right, Inset);
+            if not AfterSelected then Dec(Face.Top);
+          end;
+          if OneRow and (I < Count - 1) then Inc(Face.Bottom);
+        end;
+    end;
+  end;
+
 begin
-  GetClientRect(Wnd, Bounds);
+  if not GetClientRect(Wnd, Bounds) or IsRectEmpty(Bounds) then Exit;
   Windows.FillRect(DC, Bounds, DarkBrush(COLOR_BTNFACE));
   if not Tabs.ShowTabs then Exit;
   Dpi := Win32Int.GetDpiForWindow(Wnd);
@@ -659,11 +705,49 @@ begin
   Inset := Max(1, MulDiv(2, Dpi, 96));
   GrayStyle := doLightGrayTabs in GetVisualOptions;
   AccentStyle := (doTabAccent in GetVisualOptions) and not GrayStyle;
-  RaisedStyle := AccentStyle and (GetWindowLong(Wnd, GWL_STYLE) and TCS_BUTTONS = 0);
+  Style := GetWindowLong(Wnd, GWL_STYLE);
+  RaisedStyle := AccentStyle and (Style and TCS_BUTTONS = 0);
+  Count := SendMessage(Wnd, TCM_GETITEMCOUNT, 0, 0);
+  Selected := SendMessage(Wnd, TCM_GETCURSEL, 0, 0);
+  OneRow := (Style and TCS_MULTILINE = 0) or
+    (SendMessage(Wnd, TCM_GETROWCOUNT, 0, 0) <= 1);
+  SelectedRect := Default(TRect);
+  SelectedValid := (Selected >= 0) and (Selected < Count) and
+    (SendMessage(Wnd, TCM_GETITEMRECT, Selected, LPARAM(@SelectedRect)) <> 0) and
+    not IsRectEmpty(SelectedRect);
   Pane := Bounds;
-  SendMessage(Wnd, TCM_ADJUSTRECT, 0, LPARAM(@Pane));
-  InflateRect(Pane, Pad, Pad);
-  Windows.FrameRect(DC, Pane, DarkBrush(COLOR_BTNSHADOW));
+  if RaisedStyle and SelectedValid then
+  begin
+    { Join the page frame to the selected row. The selected face is
+      painted over this edge after the other tabs. }
+    case Tabs.TabPosition of
+      tpTop: Pane.Top := SelectedRect.Bottom - 1;
+      tpBottom: Pane.Bottom := SelectedRect.Top + 1;
+      tpLeft: Pane.Left := SelectedRect.Right - 1;
+      tpRight: Pane.Right := SelectedRect.Left + 1;
+    end;
+  end
+  else
+  begin
+    SendMessage(Wnd, TCM_ADJUSTRECT, 0, LPARAM(@Pane));
+    InflateRect(Pane, Pad, Pad);
+  end;
+  if not IsRectEmpty(Pane) then
+  begin
+    Saved := 0;
+    if RaisedStyle and not IsWindows10 then Saved := SaveDC(DC);
+    if Saved <> 0 then
+    try
+      Corner := Max(1, MulDiv(4, Dpi, 96));
+      SelectObject(DC, GetStockObject(19)); // DC_PEN
+      SetDCPenColor(DC, EdgeColor);
+      SelectObject(DC, GetStockObject(NULL_BRUSH));
+      Windows.RoundRect(DC, Pane.Left, Pane.Top, Pane.Right, Pane.Bottom, Corner, Corner);
+    finally
+      RestoreDC(DC, Saved);
+    end
+    else Windows.FrameRect(DC, Pane, DarkBrush(COLOR_BTNSHADOW));
+  end;
   { A partially visible tab can extend underneath the native scroll buttons.
     Limit its text and image to the portion the user can actually see. }
   Visible := Bounds;
@@ -674,7 +758,6 @@ begin
     if Scroller.Left > Bounds.Width div 2 then Visible.Right := Scroller.Left
     else Visible.Left := Scroller.Right;
   end;
-  Selected := SendMessage(Wnd, TCM_GETCURSEL, 0, 0);
   Focused := -1;
   Flags := DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_CENTER;
   if SendMessage(Wnd, WM_QUERYUISTATE, 0, 0) and UISF_HIDEACCEL <> 0 then
@@ -687,7 +770,6 @@ begin
   SetLength(Text, 128);
   Item := Default(TTCItemW);
   Item.mask := TCIF_TEXT or TCIF_IMAGE;
-  Count := SendMessage(Wnd, TCM_GETITEMCOUNT, 0, 0);
   Saved := SaveDC(DC);
   if Saved = 0 then Exit;
   try
@@ -702,7 +784,10 @@ begin
         if Pass = Count - 1 then I := Selected
         else if Pass >= Selected then Inc(I);
       end;
-      if (SendMessage(Wnd, TCM_GETITEMRECT, I, LPARAM(@R)) = 0) or not RectVisible(DC, R) then Continue;
+      if SendMessage(Wnd, TCM_GETITEMRECT, I, LPARAM(@R)) = 0 then Continue;
+      Face := R;
+      AdjustFace;
+      if IsRectEmpty(Face) or not RectVisible(DC, Face) then Continue;
       repeat
         Item.pszText := @Text[0];
         Item.cchTextMax := Length(Text);
@@ -716,18 +801,6 @@ begin
       until False;
       if Item.pszText = nil then Continue;
       Hot := Tabs.IsEnabled and PtInRect(R, Cursor) and PtInRect(Visible, Cursor);
-      Face := R;
-      { The selected face occupies the native item rectangle. Recess other
-        faces from the outside edge, as in the raised Win32 tab appearance.
-        No change to hit testing, scrolling or the actual tab dimensions. }
-      if RaisedStyle and (I <> Selected) then
-        case Tabs.TabPosition of
-          tpTop: Inc(Face.Top, Inset);
-          tpBottom: Dec(Face.Bottom, Inset);
-          tpLeft: Inc(Face.Left, Inset);
-          tpRight: Dec(Face.Right, Inset);
-        end;
-      if IsRectEmpty(Face) then Continue;
       if I = Selected then Fill := COLOR_BTNFACE
       else if Hot then Fill := COLOR_MENUHILIGHT
       else Fill := COLOR_WINDOW;
@@ -759,45 +832,144 @@ begin
         Stripe := Face;
         InflateRect(Stripe, -1, -1);
         case Tabs.TabPosition of
-          tpTop: Stripe.Bottom := Stripe.Top + Pad;
-          tpBottom: Stripe.Top := Stripe.Bottom - Pad;
-          tpLeft: Stripe.Right := Stripe.Left + Pad;
-          tpRight: Stripe.Left := Stripe.Right - Pad;
+          tpTop: Stripe.Bottom := Min(Stripe.Bottom, Stripe.Top + Inset);
+          tpBottom: Stripe.Top := Max(Stripe.Top, Stripe.Bottom - Inset);
+          tpLeft: Stripe.Right := Min(Stripe.Right, Stripe.Left + Inset);
+          tpRight: Stripe.Left := Max(Stripe.Left, Stripe.Right - Inset);
         end;
         Windows.FillRect(DC, Stripe, DarkBrush(COLOR_HOTLIGHT));
       end;
-      R := Face;
-      if not IntersectRect(R, R, Visible) then Continue;
-      InflateRect(R, -Pad, -Pad);
-      if IsRectEmpty(R) then Continue;
-      if I = Focused then DrawFocusRect(DC, R);
-      if Tabs.TabPosition in [tpLeft, tpRight] then
-      begin
-        if (Images <> 0) and (Item.iImage >= 0) and ImageList_GetIconSize(Images, X, Y) then
+      ItemDC := SaveDC(DC);
+      if ItemDC = 0 then Continue;
+      try
+        IntersectClipRect(DC, Face.Left, Face.Top, Face.Right, Face.Bottom);
+        if RaisedStyle then
         begin
-          ImageList_Draw(Images, Item.iImage, DC, R.Left + (R.Width - X) div 2,
-            R.Top, ILD_TRANSPARENT);
-          Inc(R.Top, Y + Pad);
+          { Keep the label anchored to native geometry rather than the
+            extended face or the currently visible fragment of a tab. }
+          InflateRect(R, -1, -1);
+          if Tabs.TabPosition in [tpTop, tpBottom] then Inc(R.Right)
+          else Inc(R.Bottom);
+          if I <> Selected then
+            case Tabs.TabPosition of
+              tpTop: OffsetRect(R, 0, 1);
+              tpBottom: OffsetRect(R, 0, -1);
+              tpLeft: OffsetRect(R, 1, 0);
+              tpRight: OffsetRect(R, -1, 0);
+            end;
+        end
+        else
+        begin
+          R := Face;
+          if not IntersectRect(R, R, Visible) then Continue;
+          InflateRect(R, -Pad, -Pad);
         end;
-        DrawVerticalLabel(DC, R, Item.pszText, Flags, Tabs.TabPosition = tpRight);
-        Continue;
+        if IsRectEmpty(R) then Continue;
+        if Tabs.TabPosition in [tpLeft, tpRight] then
+        begin
+          if (Images <> 0) and (Item.iImage >= 0) and ImageList_GetIconSize(Images, X, Y) then
+          begin
+            ImageList_Draw(Images, Item.iImage, DC, R.Left + (R.Width - X) div 2,
+              R.Top, ILD_TRANSPARENT);
+            Inc(R.Top, Y + Pad);
+          end;
+          DrawVerticalLabel(DC, R, Item.pszText, Flags, Tabs.TabPosition = tpRight);
+        end
+        else
+        begin
+          if (Images <> 0) and (Item.iImage >= 0) and ImageList_GetIconSize(Images, X, Y) and
+            (R.Width >= X) then
+          begin
+            if RaisedStyle then
+            begin
+              ImageList_Draw(Images, Item.iImage, DC, R.Left + Pad,
+                R.Top + (R.Height - Y) div 2, ILD_TRANSPARENT);
+              Inc(R.Left, X + Pad);
+            end
+            else
+            begin
+              Measured := Rect(0, 0, 0, 0);
+              DrawTextW(DC, Item.pszText, -1, Measured, DT_CALCRECT or DT_SINGLELINE);
+              TextWidth := Measured.Width;
+              if TextWidth + X + Pad < R.Width then Inc(R.Left, (R.Width - TextWidth - X - Pad) div 2);
+              ImageList_Draw(Images, Item.iImage, DC, R.Left, R.Top + (R.Height - Y) div 2, ILD_TRANSPARENT);
+              Inc(R.Left, X + Pad);
+              if TextWidth < R.Width then R.Right := R.Left + TextWidth;
+            end;
+          end;
+          if not IsRectEmpty(R) then DrawTextW(DC, Item.pszText, -1, R, Flags);
+        end;
+        if I = Focused then
+        begin
+          FocusRect := Face;
+          if AccentStyle and (I = Selected) then
+            case Tabs.TabPosition of
+              tpTop: Inc(FocusRect.Top, Inset + 1);
+              tpBottom: Dec(FocusRect.Bottom, Inset + 1);
+              tpLeft: Inc(FocusRect.Left, Inset + 1);
+              tpRight: Dec(FocusRect.Right, Inset + 1);
+            end;
+          if RaisedStyle then InflateRect(FocusRect, -2, -1)
+          else InflateRect(FocusRect, -Pad, -Pad);
+          if not IsRectEmpty(FocusRect) then DrawFocusRect(DC, FocusRect);
+        end;
+      finally
+        RestoreDC(DC, ItemDC);
       end;
-      if (Images <> 0) and (Item.iImage >= 0) and ImageList_GetIconSize(Images, X, Y) and
-        (R.Width >= X) then
-      begin
-        Measured := Rect(0, 0, 0, 0);
-        DrawTextW(DC, Item.pszText, -1, Measured, DT_CALCRECT or DT_SINGLELINE);
-        TextWidth := Measured.Width;
-        if TextWidth + X + Pad < R.Width then Inc(R.Left, (R.Width - TextWidth - X - Pad) div 2);
-        ImageList_Draw(Images, Item.iImage, DC, R.Left, R.Top + (R.Height - Y) div 2, ILD_TRANSPARENT);
-        Inc(R.Left, X + Pad);
-        if TextWidth < R.Width then R.Right := R.Left + TextWidth;
-      end;
-      DrawTextW(DC, Item.pszText, -1, R, Flags);
     end;
   finally
     RestoreDC(DC, Saved);
   end;
+end;
+
+procedure PaintBufferedTabs(Wnd: HWND; Tabs: TCustomTabControl; DC: HDC);
+var
+  Dirty, Bounds: TRect;
+  Buffer: HDC;
+  Bitmap: HBITMAP;
+  Previous: HGDIOBJ;
+  Region: Integer;
+begin
+  { Buffer only the dirty rectangle, retaining client coordinates and
+    the target DC's actual update region on the final blit. }
+  if (GetMapMode(DC) = MM_TEXT) and
+    (GetWindowLong(Wnd, GWL_EXSTYLE) and WS_EX_LAYOUTRTL = 0) and
+    GetClientRect(Wnd, Bounds) then
+  begin
+    Region := GetClipBox(DC, @Dirty);
+    if Region = NULLREGION then Exit;
+    if (Region <> ERROR) and IntersectRect(Dirty, Dirty, Bounds) then
+    begin
+      Buffer := CreateCompatibleDC(DC);
+      if Buffer <> 0 then
+      try
+        Bitmap := CreateCompatibleBitmap(DC, Dirty.Width, Dirty.Height);
+        if Bitmap <> 0 then
+        try
+          Previous := Windows.SelectObject(Buffer, Bitmap);
+          if Previous <> 0 then
+          try
+            if SetViewportOrgEx(Buffer, -Dirty.Left, -Dirty.Top, nil) then
+            begin
+              SelectObject(Buffer, Tabs.Font.Handle);
+              SetBkMode(Buffer, TRANSPARENT);
+              SetTextColor(Buffer, TextColor(Tabs));
+              DrawTabs(Wnd, Tabs, Buffer);
+              if Windows.BitBlt(DC, Dirty.Left, Dirty.Top, Dirty.Width, Dirty.Height,
+                Buffer, Dirty.Left, Dirty.Top, SRCCOPY) then Exit;
+            end;
+          finally
+            Windows.SelectObject(Buffer, Previous);
+          end;
+        finally
+          Windows.DeleteObject(Bitmap);
+        end;
+      finally
+        DeleteDC(Buffer);
+      end;
+    end;
+  end;
+  DrawTabs(Wnd, Tabs, DC);
 end;
 
 procedure DrawStatusGrip(DC: HDC; const Bounds: TRect; Dpi: UINT);
@@ -931,6 +1103,9 @@ begin
       SetBkMode(DC, TRANSPARENT);
       SetTextColor(DC, TextColor(Control));
       if Control is TStatusBar then DrawStatus(Wnd, TStatusBar(Control), DC)
+      else if OwnDC and (doTabAccent in GetVisualOptions) and
+        not (doLightGrayTabs in GetVisualOptions) then
+        PaintBufferedTabs(Wnd, TCustomTabControl(Control), DC)
       else DrawTabs(Wnd, TCustomTabControl(Control), DC);
       Result := True;
     finally
