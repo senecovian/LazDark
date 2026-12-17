@@ -13,7 +13,7 @@ uses Windows, CommCtrl, Graphics;
 type
   TWindowStyle = (wsExplorer, wsEdit, wsCombo, wsHeader, wsTab, wsProgress,
     wsListBox, wsTooltip, wsButton, wsIndicator, wsStatus, wsScrollBar, wsUpDown,
-    wsToolBar, wsTreeView, wsListView, wsBitButton, wsSpeedButton);
+    wsToolBar, wsTreeView, wsListView);
   TWindowStyles = set of TWindowStyle;
   TScrollPartPainter = function(DC: HDC; Part, State: Integer;
     const Bounds: TRect; Clip: PRect): Boolean;
@@ -43,7 +43,6 @@ function HighContrast: Boolean;
 function NativeStyles: TWindowStyles;
 function NativeSystemDark: Boolean;
 function NativePopupMenus: Boolean;
-function NativeCheckedToolbar: Boolean;
 function ScrollThemeName: PWideChar;
 function ScrollBarsOwnedByTheme(Wnd: HWND): Boolean;
 procedure SetScrollBarFallback(Wnd: HWND; Enable: Boolean);
@@ -88,7 +87,6 @@ var
   CornerPreference: DWORD;
   FrameColors: array[34..36] of TColor;
   SystemNativeDark, UseNativeMenus, HookActive, CustomHookActive: Boolean;
-  CheckedToolbar: Boolean;
   ProgressHookActive: Boolean;
   NativeScrollClass: PWideChar;
   PolicyRevision: PtrUInt = 1;
@@ -269,11 +267,6 @@ end;
 function NativePopupMenus: Boolean;
 begin
   Result := UseNativeMenus;
-end;
-
-function NativeCheckedToolbar: Boolean;
-begin
-  Result := CheckedToolbar;
 end;
 
 function ScrollThemeName: PWideChar;
@@ -848,7 +841,7 @@ const
   ExplorerScroll: PWideChar = 'Explorer::ScrollBar';
 var
   PreviousMenus, PreviousHook, PreviousCustom, PreviousSystem, SystemIsDark: Boolean;
-  PreviousProgress, PreviousCheckedToolbar: Boolean;
+  PreviousProgress: Boolean;
   PreviousScroll: PWideChar;
 begin
   if not NativeAvailable then Exit;
@@ -859,7 +852,6 @@ begin
   PreviousHook := HookActive;
   PreviousCustom := CustomHookActive;
   PreviousProgress := ProgressHookActive;
-  PreviousCheckedToolbar := CheckedToolbar;
   PreviousScroll := NativeScrollClass;
   SystemIsDark := SystemDark;
   SystemNativeDark := Dark and SystemIsDark and (BuildNumber >= 22000);
@@ -877,7 +869,6 @@ begin
   ActiveStyles := [];
   NativeScrollClass := nil;
   UseNativeMenus := False;
-  CheckedToolbar := False;
   HookActive := False;
   CustomHookActive := False;
   ProgressHookActive := False;
@@ -889,7 +880,7 @@ begin
         (HasDarkBackground('DarkMode::Menu', MENU_POPUPBACKGROUND, 0) or
          HasDarkBackground('DarkMode::Menu', MENU_POPUPBACKGROUND, 1));
       if HasLightText('DarkMode_DarkTheme::Button', BP_PUSHBUTTON) then
-        ActiveStyles := ActiveStyles + (Preferred * [wsButton, wsBitButton, wsSpeedButton, wsIndicator]);
+        ActiveStyles := ActiveStyles + (Preferred * [wsButton, wsIndicator]);
       if (wsEdit in Preferred) and HasLightText('DarkMode_DarkTheme::Edit', EP_EDITTEXT) then
         Include(ActiveStyles, wsEdit);
       if (wsCombo in Preferred) and HasDarkBackground('DarkMode_DarkTheme::ComboBox', CP_READONLY, 1) then
@@ -906,13 +897,8 @@ begin
         (HasLightText('DarkMode_DarkTheme::Spin', SPNP_UP) or
          HasDarkBackground('DarkMode_DarkTheme::Spin', SPNP_UP, 1)) then
         Include(ActiveStyles, wsUpDown);
-      if HasLightText('DarkMode_DarkTheme::Toolbar', TP_BUTTON) then
-      begin
-        if wsToolBar in Preferred then Include(ActiveStyles, wsToolBar);
-        CheckedToolbar := HasDarkBackground('DarkMode_DarkTheme::Toolbar', TP_BUTTON, TS_CHECKED) and
-          HasDarkBackground('DarkMode_DarkTheme::Toolbar', TP_BUTTON, TS_HOTCHECKED);
-      end
-      else Exclude(ActiveStyles, wsSpeedButton);
+      if (wsToolBar in Preferred) and HasLightText('DarkMode_DarkTheme::Toolbar', TP_BUTTON) then
+        Include(ActiveStyles, wsToolBar);
       if (wsTab in Preferred) and HasLightText('DarkMode_DarkTheme::Tab', TABP_TABITEM) then
         Include(ActiveStyles, wsTab);
       if (wsStatus in Preferred) and
@@ -937,7 +923,6 @@ begin
   if (PreviousMenus <> UseNativeMenus) or (PreviousSystem <> SystemNativeDark) or
     (PreviousHook <> HookActive) or
     (PreviousCustom <> CustomHookActive) or (PreviousProgress <> ProgressHookActive) or
-    (PreviousCheckedToolbar <> CheckedToolbar) or
     (PreviousScroll <> NativeScrollClass) then
   begin
     Inc(PolicyRevision);

@@ -3,10 +3,7 @@
 ## Unreleased
 
 - Improved standard list box selection contrast with a blue focused selection and a neutral gray inactive selection, without changing list box styles or native scrollbar handling.
-- Added a unified Custom renderer with independent native preferences for buttons, bit buttons, speed buttons, indicators, toolbars, inputs, headers, tabs, status bars, scrollbars, spin buttons and both menu families.
-- Added requested and effective rendering family APIs, with legacy grouped settings retained for existing applications.
-- Prefer native checked toolbar states when a compatible dark theme is available, retaining fallbacks for unsupported parts.
-- Added IDE rendering details and migrated existing menu preferences into the custom renderer.
+- Default to LazDark rendering for main menu dropdowns and context menus, with independent native rendering opt-ins.
 
 ## 0.2.6
 

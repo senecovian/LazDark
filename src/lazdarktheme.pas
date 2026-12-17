@@ -8,7 +8,7 @@ interface
 
 {$IFDEF LCLWin32}
 
-uses Windows, Graphics, Themes, Win32Themes, LazVersion, LazDarkNative;
+uses Windows, Graphics, Themes, Win32Themes, LazVersion;
 
 const
   Surface = $202020;
@@ -29,10 +29,9 @@ type
   private
     FHandles: array[TThemedElement] of THandle;
     FTreeGlyphTheme: THandle;
-    FButtonThemes: array[Boolean] of THandle;
     FDpi: UINT;
     procedure ClearHandles;
-    function ElementTheme(DC: HDC; Element: TThemedElement; Part: Integer = 0): THandle;
+    function ElementTheme(DC: HDC; Element: TThemedElement): THandle;
     function TreeGlyphTheme(DC: HDC): THandle;
   protected
     procedure UnloadThemeData; override;
@@ -50,8 +49,6 @@ type
 
 var
   DarkActive: Boolean;
-  PaintingButtonStyle: TWindowStyle = wsSpeedButton;
-  PaintingToolbar: Boolean;
 
 procedure SelectColors(Original: Boolean);
 function DarkColor(Index: Integer; out Color: DWORD): Boolean;
@@ -74,7 +71,7 @@ implementation
 
 {$IFDEF LCLWin32}
 
-uses Types, LCLType, LCLProc, LCLResCache, Win32Int, LazUTF8, UxTheme, LazDark, Math, TmSchema;
+uses Types, LCLType, LCLProc, LCLResCache, Win32Int, LazUTF8, UxTheme, LazDarkNative, LazDark, Math, TmSchema;
 
 type
   TIndicatorImage = record
@@ -288,14 +285,7 @@ end;
 procedure TDarkThemeServices.ClearHandles;
 var
   Element: TThemedElement;
-  Native: Boolean;
 begin
-  for Native := False to True do
-    if FButtonThemes[Native] <> 0 then
-    begin
-      CloseThemeData(FButtonThemes[Native]);
-      FButtonThemes[Native] := 0;
-    end;
   if FTreeGlyphTheme <> 0 then
   begin
     CloseThemeData(FTreeGlyphTheme);
@@ -324,34 +314,18 @@ begin
   else Result := GetDeviceCaps(DC, LOGPIXELSX);
 end;
 
-function TDarkThemeServices.ElementTheme(DC: HDC; Element: TThemedElement; Part: Integer): THandle;
+function TDarkThemeServices.ElementTheme(DC: HDC; Element: TThemedElement): THandle;
 var
   Name: PWideChar;
   Dpi: UINT;
-  Native: Boolean;
-  Style: TWindowStyle;
 begin
-  Dpi := PaintDpi(DC);
-  if FDpi <> Dpi then
-  begin
-    ClearHandles;
-    FDpi := Dpi;
-  end;
-  if Element = teButton then
-  begin
-    Style := PaintingButtonStyle;
-    if Part in [BP_CHECKBOX, BP_RADIOBUTTON, BP_GROUPBOX] then Style := wsIndicator;
-    Native := Style in NativeStyles;
-    if Native then Name := 'DarkMode_DarkTheme::Button'
-    else Name := 'DarkMode_Explorer::Button';
-    if FButtonThemes[Native] = 0 then
-      FButtonThemes[Native] := Win32Int.OpenThemeDataForDpi(0, Name, Dpi);
-    Exit(FButtonThemes[Native]);
-  end;
   case Element of
     teEdit:
       if wsEdit in NativeStyles then Name := 'DarkMode_DarkTheme::Edit'
       else Name := 'DarkMode_CFD::Edit';
+    teButton:
+      if wsButton in NativeStyles then Name := 'DarkMode_DarkTheme::Button'
+      else Name := 'DarkMode_Explorer::Button';
     teTreeview: Name := 'DarkMode_Explorer::TreeView';
     teListView:
       if wsListView in NativeStyles then Name := 'DarkMode_DarkTheme::ListView'
@@ -366,11 +340,8 @@ begin
       if wsUpDown in NativeStyles then Name := 'DarkMode_DarkTheme::Spin'
       else Exit(0);
     teToolBar:
-      begin
-        if PaintingToolbar then Style := wsToolBar else Style := wsSpeedButton;
-        if Style in NativeStyles then Name := 'DarkMode_DarkTheme::Toolbar'
-        else Exit(0);
-      end;
+      if wsToolBar in NativeStyles then Name := 'DarkMode_DarkTheme::Toolbar'
+      else Exit(0);
     teScrollBar:
       begin
         Name := ScrollThemeName;
@@ -384,6 +355,12 @@ begin
       if wsCombo in NativeStyles then Name := 'DarkMode_DarkTheme::ComboBox'
       else Name := 'DarkMode_CFD::ComboBox';
     else Exit(0);
+  end;
+  Dpi := PaintDpi(DC);
+  if FDpi <> Dpi then
+  begin
+    ClearHandles;
+    FDpi := Dpi;
   end;
   if FHandles[Element] = 0 then
     FHandles[Element] := Win32Int.OpenThemeDataForDpi(0, Name, Dpi);
@@ -1019,7 +996,7 @@ var
   Fill, Saved: Integer;
   Direction: TArrowDirection;
 begin
-  if DarkActive and not LightDesignerContext and not (wsIndicator in NativeStyles) and
+  if DarkActive and not LightDesignerContext and IsWindows10 and
     DrawLegacyIndicator(DC, Details, R, ClipRect) then Exit;
   if DarkActive and not LightDesignerContext and ThemesEnabled then
   begin
@@ -1115,7 +1092,7 @@ begin
     if (Details.Element = teToolBar) and (Details.Part in [TP_BUTTON, TP_DROPDOWNBUTTON]) then
     begin
       { Flat speed buttons, including the IDE palette, use toolbar check states. }
-      if (Details.State in [TS_CHECKED, TS_HOTCHECKED]) and not NativeCheckedToolbar then
+      if Details.State in [TS_CHECKED, TS_HOTCHECKED] then
       begin
         DrawToolButton(DC, Details, R, ClipRect);
         Exit;
@@ -1147,7 +1124,7 @@ begin
         Windows.FrameRect(DC, Bounds, DarkBrush(COLOR_BTNSHADOW));
       Exit;
     end;
-    ThemeHandle := ElementTheme(DC, Details.Element, Details.Part);
+    ThemeHandle := ElementTheme(DC, Details.Element);
     if (ThemeHandle <> 0) and (DrawThemeBackground(ThemeHandle, DC, Details.Part,
       Details.State, R, ClipRect) = S_OK) then
     begin

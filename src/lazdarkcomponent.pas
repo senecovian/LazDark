@@ -18,7 +18,6 @@ type
     FMode: TDarkMode;
     FRenderer: TDarkRenderer;
     FNativeControls: TNativeControls;
-    FNativeFamilies: TRenderFamilies;
     FVisualOptions: TDarkOptions;
     FTealInspectorText, FWindows10Compatibility: Boolean;
     FCorners: TDarkCorners;
@@ -30,7 +29,6 @@ type
     procedure SetMode(Value: TDarkMode);
     procedure SetRenderer(Value: TDarkRenderer);
     procedure SetNativeControls(Value: TNativeControls);
-    procedure SetNativeFamilies(Value: TRenderFamilies);
     procedure SetVisualOptions(Value: TDarkOptions);
     procedure SetTealInspectorText(Value: Boolean);
     procedure SetWindows10Compatibility(Value: Boolean);
@@ -46,9 +44,7 @@ type
     property Mode: TDarkMode read FMode write SetMode default dmSystem;
     property Renderer: TDarkRenderer read FRenderer write SetRenderer default drDefault;
     property NativeControls: TNativeControls read FNativeControls write SetNativeControls
-      stored False;
-    property NativeFamilies: TRenderFamilies read FNativeFamilies write SetNativeFamilies
-      default DefaultNativeFamilies;
+      default DefaultNativeControls;
     property VisualOptions: TDarkOptions read FVisualOptions write SetVisualOptions default WindowsOptions;
     property TealInspectorText: Boolean read FTealInspectorText write SetTealInspectorText default True;
     property Windows10Compatibility: Boolean read FWindows10Compatibility
@@ -60,7 +56,6 @@ type
   end;
 
 function RendererControls(Renderer: TDarkRenderer; Custom: TNativeControls): TNativeControls;
-function RendererFamilies(Renderer: TDarkRenderer; Custom: TRenderFamilies): TRenderFamilies;
 
 implementation
 
@@ -74,23 +69,12 @@ begin
   end;
 end;
 
-function RendererFamilies(Renderer: TDarkRenderer; Custom: TRenderFamilies): TRenderFamilies;
-begin
-  case Renderer of
-    drNative: Result := AllNativeFamilies;
-    drWin32: Result := [];
-    drCustom: Result := Custom;
-    else Result := DefaultNativeFamilies;
-  end;
-end;
-
 constructor TLazDark.Create(AOwner: TComponent);
 var
   I: Integer;
 begin
   inherited Create(AOwner);
   FNativeControls := DefaultNativeControls;
-  FNativeFamilies := DefaultNativeFamilies;
   FVisualOptions := WindowsOptions;
   FTealInspectorText := True;
   FWindows10Compatibility := True;
@@ -119,7 +103,7 @@ begin
   if CanApply then
   begin
     LazDark.SetTealInspectorText(FTealInspectorText);
-    LazDark.InitializeFamilies(FMode, RendererFamilies(FRenderer, FNativeFamilies), FVisualOptions,
+    LazDark.Initialize(FMode, RendererControls(FRenderer, FNativeControls), FVisualOptions,
       FWindows10Compatibility);
   end;
 end;
@@ -151,15 +135,6 @@ procedure TLazDark.SetNativeControls(Value: TNativeControls);
 begin
   if FNativeControls = Value then Exit;
   FNativeControls := Value;
-  FNativeFamilies := LegacyNativeFamilies(Value);
-  if FRenderer = drCustom then ApplyAppearance;
-end;
-
-procedure TLazDark.SetNativeFamilies(Value: TRenderFamilies);
-begin
-  if FNativeFamilies = Value then Exit;
-  FNativeFamilies := Value;
-  FNativeControls := LegacyNativeControls(Value);
   if FRenderer = drCustom then ApplyAppearance;
 end;
 

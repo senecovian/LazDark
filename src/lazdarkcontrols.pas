@@ -285,7 +285,6 @@ var
   Info: PWin32WindowInfo;
   Child: HWND;
   Dark, PreviousContext, WasLight: Boolean;
-  PreviousButtonStyle: TWindowStyle;
 begin
   if (csDestroying in Control.ComponentState) or
     (GetPropW(Wnd, ApplyingAppearance) <> 0) or
@@ -350,21 +349,12 @@ begin
     end
     else if Control is TButtonControl then
     begin
-      if Control is TCustomBitBtn then StyleWindow(Wnd, wsBitButton, Dark)
-      else StyleWindow(Wnd, wsButton, Dark);
+      StyleWindow(Wnd, wsButton, Dark);
       { Win32 caches the BitBtn caption together with the glyph for each
         button state. Repainting alone reuses the previous palette. }
       if (Control is TCustomBitBtn) and Control.HandleAllocated and
         (Control.Handle = Wnd) and (TCustomBitBtn(Control).Caption <> '') then
-      begin
-        PreviousButtonStyle := PaintingButtonStyle;
-        PaintingButtonStyle := wsBitButton;
-        try
-          DrawBitBtnImage(TCustomBitBtn(Control), TCustomBitBtn(Control).Caption);
-        finally
-          PaintingButtonStyle := PreviousButtonStyle;
-        end;
-      end;
+        DrawBitBtnImage(TCustomBitBtn(Control), TCustomBitBtn(Control).Caption);
     end
     else if Control is TStatusBar then StyleWindow(Wnd, wsStatus, Dark)
     else if Control is TCustomScrollBar then StyleWindow(Wnd, wsScrollBar, Dark)
@@ -634,20 +624,12 @@ var
   Control: TWinControl;
   PreviousBrush: HBRUSH;
   PreviousProgress: HWND;
-  PreviousButtonStyle: TWindowStyle;
-  PreviousToolbar: Boolean;
   Bounds: TRect;
 begin
   Control := TWinControl(Data);
   PreviousContext := LightDesignerContext;
   PreviousBrush := DesignerBackgroundBrush;
   PreviousProgress := PaintingProgressWindow;
-  PreviousButtonStyle := PaintingButtonStyle;
-  PreviousToolbar := PaintingToolbar;
-  PaintingButtonStyle := wsSpeedButton;
-  if Control is TCustomBitBtn then PaintingButtonStyle := wsBitButton
-  else if Control is TButtonControl then PaintingButtonStyle := wsButton;
-  PaintingToolbar := Control is TToolBar;
   LightDesignerContext := LightDesignControl(Control);
   DesignerBackgroundBrush := 0;
   PaintingProgressWindow := 0;
@@ -697,8 +679,6 @@ begin
       else if StyleDesigner then Result := LRESULT(DarkSystemBrush(HBRUSH(Result)));
   finally
     PaintingProgressWindow := PreviousProgress;
-    PaintingButtonStyle := PreviousButtonStyle;
-    PaintingToolbar := PreviousToolbar;
     DesignerBackgroundBrush := PreviousBrush;
     LightDesignerContext := PreviousContext;
   end;

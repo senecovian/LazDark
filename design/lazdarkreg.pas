@@ -15,13 +15,12 @@ implementation
 uses Classes, SysUtils, IniFiles, LazIDEIntf, MenuIntf, LazLoggerBase, LResources,
   IDEOptionsIntf, IDEOptEditorIntf, StdCtrls, LazDark, LazDarkComponent, LazDarkControls,
   SrcEditorIntf, SynEdit, SynGutter, Controls, Windows, UxTheme, Win32Int,
-  Laz.VirtualTrees, ObjectInspector, TmSchema, LazDarkTheme, LazDarkNative,
-  Forms, CheckLst, TypInfo, PropEdits;
+  Laz.VirtualTrees, ObjectInspector, TmSchema, LazDarkTheme, LazDarkNative;
 
 {$R lazdarkreg.lfm}
 
 type
-  TIDERenderer = drDefault..drCustom;
+  TIDERenderer = drDefault..drWin32;
 
   TEditorAccess = class(TCustomSynEdit);
   TVirtualTreeAccess = class(TBaseVirtualTree);
@@ -42,20 +41,19 @@ type
   TLazDarkOptionsFrame = class(TAbstractIDEOptionsEditor)
     AppearanceLabel, RendererLabel, SchemeLabel: TLabel;
     AppearanceBox, RendererBox: TComboBox;
-    ColorsButton, WindowsButton, ClassicButton, CustomizeButton: TButton;
+    ColorsButton, WindowsButton, ClassicButton: TButton;
     OptionsLabel, ControlsLabel, BarsLabel, OtherLabel: TLabel;
     TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
     HideMenuDivider, MatchMenuBar, NoStatusBarFill, LightGridDots: TCheckBox;
+    CustomMainMenus, CustomContextMenus: TCheckBox;
     InspectorTeal, BoldCheckBoxMark, Windows10Compatibility, LightFormEditorBox: TCheckBox;
     procedure ChoosePreset(Sender: TObject);
     procedure OpenColors(Sender: TObject);
     procedure SelectionChanged(Sender: TObject);
-    procedure CustomizeRenderer(Sender: TObject);
   private
     FDialog: TAbstractOptionsEditorDialog;
     FChecks: array[TDarkOption] of TCheckBox;
     FReading: Boolean;
-    FCustomFamilies: TRenderFamilies;
     procedure DisplayOptions(Options: TDarkOptions);
   public
     function GetTitle: string; override;
@@ -67,12 +65,7 @@ type
 
 const
   ModeNames: array[TDarkMode] of string = ('System', 'Light', 'Dark');
-  RendererNames: array[TIDERenderer] of string = ('Default', 'Native', 'Win32', 'Custom');
-  RendererCaptions: array[TIDERenderer] of string = ('Default', 'Native preferred', 'LazDark (compatibility)', 'Custom');
-  FamilyCaptions: array[TRenderFamily] of string = ('Standard buttons', 'Bit buttons',
-    'Speed buttons', 'Checkboxes and radio buttons', 'Toolbars', 'Input fields',
-    'Headers', 'Tabs', 'Status bars', 'Scrollbars', 'Spin buttons',
-    'Main menu dropdowns', 'Context menus');
+  RendererNames: array[TIDERenderer] of string = ('Default', 'Native', 'Win32');
   OptionKeys: array[TDarkOption] of string = ('TabAccent', 'EditAccent',
     'RoundedTools', 'FlatBevels', 'OriginalColors', 'HideMenuDivider',
     'MatchMenuBar', 'NoStatusBarFill', 'BoldCheckBoxMark',
@@ -85,7 +78,6 @@ var
   IDEMode: TDarkMode = dmSystem;
   IDERenderer: TIDERenderer = drDefault;
   IDEVisualOptions: TDarkOptions = WindowsOptions;
-  IDECustomFamilies: TRenderFamilies = DefaultNativeFamilies;
   IDEWindows10Compatibility: Boolean = True;
   NativeGlyphTrees, NativeGlyphThemes: TFPList;
   NativeTreeTracker: TNativeTreeTracker;
@@ -246,7 +238,6 @@ var
   R: TIDERenderer;
   Value: string;
   Option: TDarkOption;
-  Family: TRenderFamily;
 begin
   if not FileExists(SettingsFile) then Exit;
   Config := TMemIniFile.Create(SettingsFile);
@@ -265,22 +256,6 @@ begin
     for Option in TDarkOption do
       if Config.ReadBool('VisualOptions', OptionKeys[Option], Option in WindowsOptions) then
         Include(IDEVisualOptions, Option);
-    if Config.ValueExists('NativeFamilies', 'rfButtons') then
-    begin
-      IDECustomFamilies := [];
-      for Family in TRenderFamily do
-        if Config.ReadBool('NativeFamilies', GetEnumName(TypeInfo(TRenderFamily), Ord(Family)),
-          Family in DefaultNativeFamilies) then Include(IDECustomFamilies, Family);
-    end
-    else if (IDERenderer = drWin32) or
-      (IDEVisualOptions * [doCustomMainMenus, doCustomContextMenus] <> []) then
-    begin
-      IDECustomFamilies := LegacyNativeFamilies(RendererControls(IDERenderer, DefaultNativeControls));
-      if doCustomMainMenus in IDEVisualOptions then Exclude(IDECustomFamilies, rfMainMenus);
-      if doCustomContextMenus in IDEVisualOptions then Exclude(IDECustomFamilies, rfContextMenus);
-      IDERenderer := drCustom;
-    end;
-    IDEVisualOptions := IDEVisualOptions - [doCustomMainMenus, doCustomContextMenus];
   finally
     Config.Free;
   end;
@@ -290,7 +265,6 @@ procedure SaveSettings;
 var
   Config: TMemIniFile;
   Option: TDarkOption;
-  Family: TRenderFamily;
 begin
   Config := TMemIniFile.Create(SettingsFile);
   try
@@ -302,9 +276,6 @@ begin
     Config.WriteString('IDE', 'Renderer', RendererNames[IDERenderer]);
     for Option in TDarkOption do
       Config.WriteBool('VisualOptions', OptionKeys[Option], Option in IDEVisualOptions);
-    for Family in TRenderFamily do
-      Config.WriteBool('NativeFamilies', GetEnumName(TypeInfo(TRenderFamily), Ord(Family)),
-        Family in IDECustomFamilies);
     Config.UpdateFile;
   finally
     Config.Free;
@@ -316,21 +287,20 @@ var
   M: TDarkMode;
   R: TIDERenderer;
 begin
-  LazDark.InitializeFamilies(IDEMode, RendererFamilies(IDERenderer, IDECustomFamilies),
+  LazDark.Initialize(IDEMode, RendererControls(IDERenderer, DefaultNativeControls),
     IDEVisualOptions, IDEWindows10Compatibility);
   for M in TDarkMode do ModeCommands[M].Checked := M = IDEMode;
   for R := Low(TIDERenderer) to High(TIDERenderer) do
     RendererCommands[R].Checked := R = IDERenderer;
 end;
 
-procedure ChangeSettings(Mode: TDarkMode; Renderer: TIDERenderer; Families: TRenderFamilies;
-  Options: TDarkOptions;
+procedure ChangeSettings(Mode: TDarkMode; Renderer: TIDERenderer; Options: TDarkOptions;
   LightGrid, TealInspector, LegacyEnabled, LightForm: Boolean);
 var
   AppearanceChange, IDEChange: Boolean;
 begin
   AppearanceChange := (Mode <> IDEMode) or (Renderer <> IDERenderer) or (Options <> IDEVisualOptions) or
-    (LegacyEnabled <> IDEWindows10Compatibility) or (Families <> IDECustomFamilies);
+    (LegacyEnabled <> IDEWindows10Compatibility);
   IDEChange := (LightGrid <> LightDesignerGrid) or (TealInspector <> TealInspectorText) or
     (LightForm <> LightFormEditor);
   if not AppearanceChange and not IDEChange then Exit;
@@ -341,7 +311,6 @@ begin
   if AppearanceChange then
   begin
     IDEVisualOptions := Options;
-    IDECustomFamilies := Families;
     IDEWindows10Compatibility := LegacyEnabled;
     IDEMode := Mode;
     IDERenderer := Renderer;
@@ -357,7 +326,7 @@ end;
 
 procedure ToggleLightFormEditor(Sender: TObject);
 begin
-  ChangeSettings(IDEMode, IDERenderer, IDECustomFamilies, IDEVisualOptions, LightDesignerGrid,
+  ChangeSettings(IDEMode, IDERenderer, IDEVisualOptions, LightDesignerGrid,
     TealInspectorText, IDEWindows10Compatibility, not LightFormEditor);
 end;
 
@@ -367,9 +336,9 @@ var
   R: TIDERenderer;
 begin
   for M in TDarkMode do
-    if Sender = ModeCommands[M] then ChangeSettings(M, IDERenderer, IDECustomFamilies, IDEVisualOptions, LightDesignerGrid, TealInspectorText, IDEWindows10Compatibility, LightFormEditor);
+    if Sender = ModeCommands[M] then ChangeSettings(M, IDERenderer, IDEVisualOptions, LightDesignerGrid, TealInspectorText, IDEWindows10Compatibility, LightFormEditor);
   for R := Low(TIDERenderer) to High(TIDERenderer) do
-    if Sender = RendererCommands[R] then ChangeSettings(IDEMode, R, IDECustomFamilies, IDEVisualOptions, LightDesignerGrid, TealInspectorText, IDEWindows10Compatibility, LightFormEditor);
+    if Sender = RendererCommands[R] then ChangeSettings(IDEMode, R, IDEVisualOptions, LightDesignerGrid, TealInspectorText, IDEWindows10Compatibility, LightFormEditor);
 end;
 
 function TLazDarkOptionsFrame.GetTitle: string;
@@ -397,10 +366,12 @@ begin
   FChecks[doMatchMenuBar] := MatchMenuBar;
   FChecks[doNoStatusBarFill] := NoStatusBarFill;
   FChecks[doBoldCheckBoxMark] := BoldCheckBoxMark;
+  FChecks[doCustomMainMenus] := CustomMainMenus;
+  FChecks[doCustomContextMenus] := CustomContextMenus;
   AppearanceBox.Clear;
   RendererBox.Clear;
   for M in TDarkMode do AppearanceBox.Items.Add(ModeNames[M]);
-  for R := Low(TIDERenderer) to High(TIDERenderer) do RendererBox.Items.Add(RendererCaptions[R]);
+  for R := Low(TIDERenderer) to High(TIDERenderer) do RendererBox.Items.Add(RendererNames[R]);
 end;
 
 procedure TLazDarkOptionsFrame.ReadSettings(AOptions: TAbstractIDEOptions);
@@ -411,8 +382,6 @@ begin
   SchemeLabel.Visible := ColorsButton.Visible;
   AppearanceBox.ItemIndex := Ord(IDEMode) - Ord(Low(TDarkMode));
   RendererBox.ItemIndex := Ord(IDERenderer) - Ord(Low(TIDERenderer));
-  FCustomFamilies := IDECustomFamilies;
-  CustomizeButton.Enabled := True;
   DisplayOptions(IDEVisualOptions);
   LightGridDots.Checked := LightDesignerGrid;
   LightFormEditorBox.Checked := LightFormEditor;
@@ -426,8 +395,7 @@ var
 begin
   FReading := True;
   try
-    for Option in TDarkOption do
-      if FChecks[Option] <> nil then FChecks[Option].Checked := Option in Options;
+    for Option in TDarkOption do FChecks[Option].Checked := Option in Options;
   finally
     FReading := False;
   end;
@@ -442,76 +410,7 @@ end;
 
 procedure TLazDarkOptionsFrame.SelectionChanged(Sender: TObject);
 begin
-  CustomizeButton.Enabled := RendererBox.ItemIndex >= 0;
   if not FReading then DoOnChange;
-end;
-
-procedure TLazDarkOptionsFrame.CustomizeRenderer(Sender: TObject);
-var
-  Dialog: TForm;
-  Choices: TCheckListBox;
-  Info, Status: TLabel;
-  AcceptButton, CancelButton: TButton;
-  Family: TRenderFamily;
-  Effective, Initial, Selected: TRenderFamilies;
-  CaptionText: string;
-begin
-  if RendererBox.ItemIndex < 0 then Exit;
-  Initial := RendererFamilies(TIDERenderer(RendererBox.ItemIndex), FCustomFamilies);
-  Dialog := TForm.CreateNew(Self);
-  try
-    Dialog.Caption := 'LazDark rendering preferences';
-    Dialog.BorderStyle := bsDialog;
-    Dialog.Position := poScreenCenter;
-    Dialog.Font.Assign(Font);
-    Dialog.ClientWidth := 420;
-    Dialog.ClientHeight := 400;
-    Info := TLabel.Create(Dialog);
-    Info.Parent := Dialog;
-    Info.SetBounds(12, 12, 396, 36);
-    Info.AutoSize := False;
-    Info.WordWrap := True;
-    Info.Caption := 'Checked: prefer native Windows rendering. Unchecked: use compatibility rendering.';
-    Choices := TCheckListBox.Create(Dialog);
-    Choices.Parent := Dialog;
-    Choices.SetBounds(12, 52, 396, 274);
-    Effective := GetEffectiveNativeFamilies;
-    for Family in TRenderFamily do
-    begin
-      CaptionText := FamilyCaptions[Family];
-      if Family in Effective then CaptionText := CaptionText + ' (native active)';
-      Choices.Items.Add(CaptionText);
-      Choices.Checked[Ord(Family)] := Family in Initial;
-    end;
-    Status := TLabel.Create(Dialog);
-    Status.Parent := Dialog;
-    Status.SetBounds(12, 332, 396, 28);
-    Status.AutoSize := False;
-    Status.WordWrap := True;
-    Status.Caption := 'Active status refers to current IDE settings; Windows and visual options may require fallbacks.';
-    AcceptButton := TButton.Create(Dialog);
-    AcceptButton.Parent := Dialog;
-    AcceptButton.SetBounds(236, 366, 82, 27);
-    AcceptButton.Caption := 'OK';
-    AcceptButton.Default := True;
-    AcceptButton.ModalResult := mrOK;
-    CancelButton := TButton.Create(Dialog);
-    CancelButton.Parent := Dialog;
-    CancelButton.SetBounds(326, 366, 82, 27);
-    CancelButton.Caption := 'Cancel';
-    CancelButton.Cancel := True;
-    CancelButton.ModalResult := mrCancel;
-    if Dialog.ShowModal <> mrOK then Exit;
-    Selected := [];
-    for Family in TRenderFamily do
-      if Choices.Checked[Ord(Family)] then Include(Selected, Family);
-    if Selected = Initial then Exit;
-    FCustomFamilies := Selected;
-    RendererBox.ItemIndex := Ord(drCustom);
-    DoOnChange;
-  finally
-    Dialog.Free;
-  end;
 end;
 
 procedure TLazDarkOptionsFrame.WriteSettings(AOptions: TAbstractIDEOptions);
@@ -522,9 +421,9 @@ begin
   if (AppearanceBox.ItemIndex < 0) or (RendererBox.ItemIndex < 0) then Exit;
   Options := [];
   for Option in TDarkOption do
-    if (FChecks[Option] <> nil) and FChecks[Option].Checked then Include(Options, Option);
+    if FChecks[Option].Checked then Include(Options, Option);
   ChangeSettings(TDarkMode(AppearanceBox.ItemIndex + Ord(Low(TDarkMode))),
-    TIDERenderer(RendererBox.ItemIndex + Ord(Low(TIDERenderer))), FCustomFamilies, Options,
+    TIDERenderer(RendererBox.ItemIndex + Ord(Low(TIDERenderer))), Options,
     LightGridDots.Checked, InspectorTeal.Checked, Windows10Compatibility.Checked,
     LightFormEditorBox.Checked);
 end;
@@ -571,7 +470,6 @@ var
   R: TIDERenderer;
 begin
   RegisterComponents('LazDark', [TLazDark]);
-  RegisterPropertyEditor(TypeInfo(TNativeControls), TLazDark, 'NativeControls', THiddenPropertyEditor);
   if (LazarusIDE = nil) or (itmSecondaryTools = nil) or not LazDark.IsSupported then Exit;
   StyleDesigner := True;
   InspectorGridClass := TOICustomPropertyGrid;
@@ -599,7 +497,7 @@ begin
   Renderers := RegisterIDESubMenu(RendererSection, 'LazDarkRenderer', 'Renderer');
   for R := Low(TIDERenderer) to High(TIDERenderer) do
     RendererCommands[R] := Choice(Renderers, 'LazDarkRenderer' + RendererNames[R],
-      RendererCaptions[R]);
+      RendererNames[R]);
   LightFormCommand := RegisterIDEMenuCommand(RendererSection, 'LazDarkLightFormEditor',
     'Light form editor (Experimental)', nil, @ToggleLightFormEditor);
   RegisterIDEMenuCommand(Root, 'LazDarkEditorColors', 'Editor colors...', nil, @EditorColors);
@@ -631,12 +529,11 @@ finalization
 
 {$ELSE}
 
-uses Classes, LResources, LazDark, LazDarkComponent, TypInfo, PropEdits;
+uses Classes, LResources, LazDarkComponent;
 
 procedure Register;
 begin
   RegisterComponents('LazDark', [TLazDark]);
-  RegisterPropertyEditor(TypeInfo(TNativeControls), TLazDark, 'NativeControls', THiddenPropertyEditor);
 end;
 
 initialization

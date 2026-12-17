@@ -26,11 +26,6 @@ type
     ncScrollBars, ncSpinButtons);
   TNativeControls = set of TNativeControl;
 
-  TRenderFamily = (rfButtons, rfBitButtons, rfSpeedButtons, rfIndicators, rfToolBars,
-    rfInputs, rfHeaders, rfTabs, rfStatusBar, rfScrollBars, rfSpinButtons,
-    rfMainMenus, rfContextMenus);
-  TRenderFamilies = set of TRenderFamily;
-
   TDarkOption = (doTabAccent, doEditAccent, doRoundedTools, doFlatBevels, doOriginalColors,
     doHideMenuDivider, doMatchMenuBar, doNoStatusBarFill, doBoldCheckBoxMark,
     doCustomMainMenus, doCustomContextMenus);
@@ -40,24 +35,14 @@ const
   PreferWin32 = [];
   PreferNative = [Low(TNativeControl)..High(TNativeControl)];
   DefaultNativeControls = [ncButtons, ncInputs, ncHeaders, ncTabs, ncStatusBar, ncScrollBars];
-  AllNativeFamilies = [Low(TRenderFamily)..High(TRenderFamily)];
-  DefaultNativeFamilies = [rfButtons, rfBitButtons, rfSpeedButtons,
-    rfIndicators, rfToolBars, rfInputs, rfHeaders, rfTabs, rfStatusBar, rfScrollBars,
-    rfMainMenus, rfContextMenus];
-  WindowsOptions = [doTabAccent, doHideMenuDivider];
+  WindowsOptions = [doTabAccent, doHideMenuDivider,
+    doCustomMainMenus, doCustomContextMenus];
   ClassicOptions: TDarkOptions = [doTabAccent, doEditAccent, doRoundedTools,
-    doFlatBevels, doOriginalColors];
+    doFlatBevels, doOriginalColors, doCustomMainMenus, doCustomContextMenus];
 
 procedure Initialize(Mode: TDarkMode = dmSystem;
   NativeControls: TNativeControls = DefaultNativeControls;
   Options: TDarkOptions = WindowsOptions; Windows10Compatibility: Boolean = True);
-procedure InitializeFamilies(Mode: TDarkMode; Families: TRenderFamilies;
-  Options: TDarkOptions = WindowsOptions; Windows10Compatibility: Boolean = True);
-function LegacyNativeFamilies(Controls: TNativeControls): TRenderFamilies;
-function LegacyNativeControls(Families: TRenderFamilies): TNativeControls;
-function GetNativeFamilies: TRenderFamilies;
-function GetEffectiveNativeFamilies: TRenderFamilies;
-procedure SetNativeFamilies(Families: TRenderFamilies);
 procedure SetMode(Mode: TDarkMode);
 procedure SetVisualOptions(Options: TDarkOptions);
 procedure SetTealInspectorText(Value: Boolean);
@@ -126,8 +111,7 @@ type
 
 var
   Requested: TDarkMode;
-  Preferences: TRenderFamilies = DefaultNativeFamilies;
-  ActiveFamilies: TRenderFamilies = DefaultNativeFamilies;
+  Preferences: TNativeControls = DefaultNativeControls;
   LegacyEnabled: Boolean = True;
   RequestedOptions: TDarkOptions = WindowsOptions;
   ActiveOptions: TDarkOptions = WindowsOptions;
@@ -157,48 +141,20 @@ begin
   Result := ActiveOptions;
 end;
 
-const
-  FamilyStyles: array[TRenderFamily] of TWindowStyles = (
-    [wsButton], [wsBitButton], [wsSpeedButton], [wsIndicator], [wsToolBar],
-    [wsEdit, wsCombo, wsListBox], [wsHeader], [wsTab], [wsStatus],
-    [wsScrollBar], [wsUpDown], [], []);
-
-function GetNativeFamilies: TRenderFamilies;
-begin
-  Result := Preferences;
-end;
-
-function GetEffectiveNativeFamilies: TRenderFamilies;
-var
-  Family: TRenderFamily;
-begin
-  Result := [];
-  if not DarkActive then Exit;
-  for Family := rfButtons to rfSpinButtons do
-    if FamilyStyles[Family] <= NativeStyles then Include(Result, Family);
-  if NativePopupMenus then
-  begin
-    if (rfMainMenus in ActiveFamilies) and not (doCustomMainMenus in ActiveOptions) then
-      Include(Result, rfMainMenus);
-    if (rfContextMenus in ActiveFamilies) and not (doCustomContextMenus in ActiveOptions) then
-      Include(Result, rfContextMenus);
-  end;
-end;
-
 function PreferredStyles: TWindowStyles;
+const
+  Styles: array[TNativeControl] of TWindowStyles = (
+    [wsButton, wsIndicator, wsToolBar], [wsEdit, wsCombo, wsListBox], [wsHeader],
+    [wsTab], [wsStatus], [wsScrollBar], [wsUpDown]);
 var
-  Family: TRenderFamily;
+  Group: TNativeControl;
 begin
   Result := [];
-  for Family in ActiveFamilies do Result := Result + FamilyStyles[Family];
+  for Group in Preferences do Result := Result + Styles[Group];
   { Explicit visual choices only override the necessary Windows parts. }
   if doTabAccent in ActiveOptions then Exclude(Result, wsTab);
   if doEditAccent in ActiveOptions then Exclude(Result, wsEdit);
-  if doRoundedTools in ActiveOptions then
-  begin
-    Exclude(Result, wsToolBar);
-    Exclude(Result, wsSpeedButton);
-  end;
+  if doRoundedTools in ActiveOptions then Exclude(Result, wsToolBar);
 end;
 
 procedure ReleaseSystemPens;
@@ -331,7 +287,6 @@ var
   Previous: TWindowStyles;
   PreviousPolicy: PtrUInt;
   PreviousOptions: TDarkOptions;
-  PreviousFamilies: TRenderFamilies;
   Mode: TDarkMode;
 begin
   if not Started or not NativeAvailable then Exit;
@@ -352,15 +307,12 @@ begin
       Previous := NativeStyles;
       PreviousPolicy := NativePolicyRevision;
       PreviousOptions := ActiveOptions;
-      PreviousFamilies := ActiveFamilies;
-      ActiveFamilies := Preferences;
       ActiveOptions := RequestedOptions;
       SelectColors(doOriginalColors in ActiveOptions);
       SetAppAppearance(Dark, (Mode = dmSystem) and not LegacyDisabled, Accessible, PreferredStyles);
       if (Dark = DarkActive) and (Previous = NativeStyles) and
         (PreviousPolicy = NativePolicyRevision) and
-        (not Dark or ((PreviousOptions = ActiveOptions) and
-          (PreviousFamilies = ActiveFamilies))) then Continue;
+        (not Dark or (PreviousOptions = ActiveOptions)) then Continue;
       PaletteChanged := (Dark <> DarkActive) or
         ((doMatchMenuBar in PreviousOptions) <> (doMatchMenuBar in ActiveOptions)) or
         ((doOriginalColors in PreviousOptions) <> (doOriginalColors in ActiveOptions));
@@ -403,14 +355,8 @@ end;
 procedure Initialize(Mode: TDarkMode; NativeControls: TNativeControls;
   Options: TDarkOptions; Windows10Compatibility: Boolean);
 begin
-  InitializeFamilies(Mode, LegacyNativeFamilies(NativeControls), Options, Windows10Compatibility);
-end;
-
-procedure InitializeFamilies(Mode: TDarkMode; Families: TRenderFamilies;
-  Options: TDarkOptions; Windows10Compatibility: Boolean);
-begin
   CheckThread;
-  Preferences := Families;
+  Preferences := NativeControls;
   LegacyEnabled := Windows10Compatibility;
   RequestedOptions := Options;
   Requested := Mode;
@@ -420,17 +366,12 @@ end;
 
 procedure SetMode(Mode: TDarkMode);
 begin
-  InitializeFamilies(Mode, Preferences, RequestedOptions, LegacyEnabled);
+  Initialize(Mode, Preferences, RequestedOptions, LegacyEnabled);
 end;
 
 procedure SetVisualOptions(Options: TDarkOptions);
 begin
-  InitializeFamilies(Requested, Preferences, Options, LegacyEnabled);
-end;
-
-procedure SetNativeFamilies(Families: TRenderFamilies);
-begin
-  InitializeFamilies(Requested, Families, RequestedOptions, LegacyEnabled);
+  Initialize(Requested, Preferences, Options, LegacyEnabled);
 end;
 
 procedure SetTealInspectorText(Value: Boolean);
@@ -806,41 +747,29 @@ begin
   WidgetSet := TDarkWidgetSet.Create;
 end;
 
+initialization
+  InstallWidgetSet;
+
+finalization
+  if WidgetSet is TDarkWidgetSet then
+  begin
+    Started := False;
+    StopObserving;
+    ReleaseSystemPens;
+    if OwnsInterface then FreeWidgetSet;
+  end;
 
 {$ELSE}
 
 var
   Requested: TDarkMode;
-  Preferences: TRenderFamilies = DefaultNativeFamilies;
   RequestedOptions: TDarkOptions = WindowsOptions;
 
 procedure Initialize(Mode: TDarkMode; NativeControls: TNativeControls;
   Options: TDarkOptions; Windows10Compatibility: Boolean);
 begin
-  InitializeFamilies(Mode, LegacyNativeFamilies(NativeControls), Options, Windows10Compatibility);
-end;
-
-procedure InitializeFamilies(Mode: TDarkMode; Families: TRenderFamilies;
-  Options: TDarkOptions; Windows10Compatibility: Boolean);
-begin
   Requested := Mode;
-  Preferences := Families;
   RequestedOptions := Options;
-end;
-
-procedure SetNativeFamilies(Families: TRenderFamilies);
-begin
-  Preferences := Families;
-end;
-
-function GetNativeFamilies: TRenderFamilies;
-begin
-  Result := Preferences;
-end;
-
-function GetEffectiveNativeFamilies: TRenderFamilies;
-begin
-  Result := [];
 end;
 
 procedure SetMode(Mode: TDarkMode);
@@ -881,44 +810,6 @@ procedure SetDarkFrame(Corners: TDarkCorners; Border, Caption, Text: TColor);
 begin
 end;
 
-{$ENDIF}
-
-function LegacyNativeFamilies(Controls: TNativeControls): TRenderFamilies;
-begin
-  Result := [rfMainMenus, rfContextMenus];
-  if ncButtons in Controls then
-    Result := Result + [rfButtons, rfBitButtons, rfSpeedButtons, rfIndicators, rfToolBars];
-  if ncInputs in Controls then Include(Result, rfInputs);
-  if ncHeaders in Controls then Include(Result, rfHeaders);
-  if ncTabs in Controls then Include(Result, rfTabs);
-  if ncStatusBar in Controls then Include(Result, rfStatusBar);
-  if ncScrollBars in Controls then Include(Result, rfScrollBars);
-  if ncSpinButtons in Controls then Include(Result, rfSpinButtons);
-end;
-
-function LegacyNativeControls(Families: TRenderFamilies): TNativeControls;
-var
-  Group: TNativeControl;
-begin
-  Result := [];
-  for Group in TNativeControl do
-    if (LegacyNativeFamilies([Group]) - [rfMainMenus, rfContextMenus]) <= Families then
-      Include(Result, Group);
-end;
-
-{$IFDEF LCLWin32}
-
-initialization
-  InstallWidgetSet;
-
-finalization
-  if WidgetSet is TDarkWidgetSet then
-  begin
-    Started := False;
-    StopObserving;
-    ReleaseSystemPens;
-    if OwnsInterface then FreeWidgetSet;
-  end;
 {$ENDIF}
 
 end.
