@@ -43,7 +43,9 @@ type
     AppearanceBox, RendererBox: TComboBox;
     ColorsButton, WindowsButton, ClassicButton: TButton;
     OptionsLabel, ControlsLabel, BarsLabel, OtherLabel: TLabel;
-    TabAccent, EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
+    TabStyleLabel: TLabel;
+    TabStyleBox: TComboBox;
+    EditAccent, RoundedTools, FlatBevels, OriginalColors: TCheckBox;
     HideMenuDivider, MatchMenuBar, NoStatusBarFill, LightGridDots: TCheckBox;
     CustomMainMenus, CustomContextMenus: TCheckBox;
     InspectorTeal, BoldCheckBoxMark, Windows10Compatibility, LightFormEditorBox: TCheckBox;
@@ -69,7 +71,7 @@ const
   OptionKeys: array[TDarkOption] of string = ('TabAccent', 'EditAccent',
     'RoundedTools', 'FlatBevels', 'OriginalColors', 'HideMenuDivider',
     'MatchMenuBar', 'NoStatusBarFill', 'BoldCheckBoxMark',
-    'CustomMainMenus', 'CustomContextMenus');
+    'CustomMainMenus', 'CustomContextMenus', 'LightGrayTabs');
 
 var
   ModeCommands: array[TDarkMode] of TIDEMenuCommand;
@@ -357,7 +359,10 @@ var
   R: TIDERenderer;
 begin
   FDialog := ADialog;
-  FChecks[doTabAccent] := TabAccent;
+  TabStyleBox.Items.Clear;
+  TabStyleBox.Items.Add('Default');
+  TabStyleBox.Items.Add('Accented');
+  TabStyleBox.Items.Add('Light gray');
   FChecks[doEditAccent] := EditAccent;
   FChecks[doRoundedTools] := RoundedTools;
   FChecks[doFlatBevels] := FlatBevels;
@@ -395,7 +400,12 @@ var
 begin
   FReading := True;
   try
-    for Option in TDarkOption do FChecks[Option].Checked := Option in Options;
+    if doLightGrayTabs in Options then TabStyleBox.ItemIndex := 2
+    else if doTabAccent in Options then TabStyleBox.ItemIndex := 1
+    else TabStyleBox.ItemIndex := 0;
+    for Option in TDarkOption do
+      if not (Option in [doTabAccent, doLightGrayTabs]) then
+        FChecks[Option].Checked := Option in Options;
   finally
     FReading := False;
   end;
@@ -421,7 +431,12 @@ begin
   if (AppearanceBox.ItemIndex < 0) or (RendererBox.ItemIndex < 0) then Exit;
   Options := [];
   for Option in TDarkOption do
-    if FChecks[Option].Checked then Include(Options, Option);
+    if not (Option in [doTabAccent, doLightGrayTabs]) then
+      if FChecks[Option].Checked then Include(Options, Option);
+  case TabStyleBox.ItemIndex of
+    1: Include(Options, doTabAccent);
+    2: Include(Options, doLightGrayTabs);
+  end;
   ChangeSettings(TDarkMode(AppearanceBox.ItemIndex + Ord(Low(TDarkMode))),
     TIDERenderer(RendererBox.ItemIndex + Ord(Low(TIDERenderer))), Options,
     LightGridDots.Checked, InspectorTeal.Checked, Windows10Compatibility.Checked,

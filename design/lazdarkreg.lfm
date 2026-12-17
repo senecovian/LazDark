@@ -100,15 +100,26 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     Font.Style = [fsBold]
     ParentFont = False
   end
-  object TabAccent: TCheckBox
+  object TabStyleLabel: TLabel
     Left = 12
     Top = 160
     AnchorSideLeft.Control = ControlsLabel
+    AnchorSideTop.Control = TabStyleBox
+    AnchorSideTop.Side = asrCenter
+    Caption = 'Tab style'
+    FocusControl = TabStyleBox
+  end
+  object TabStyleBox: TComboBox
+    Left = 82
+    Top = 156
+    Width = 118
+    AnchorSideLeft.Control = TabStyleLabel
+    AnchorSideLeft.Side = asrBottom
+    BorderSpacing.Left = 8
     AnchorSideTop.Control = ControlsLabel
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 8
-    AutoSize = True
-    Caption = 'Accent the selected tab'
+    Style = csDropDownList
     OnChange = SelectionChanged
     TabOrder = 5
   end
@@ -116,7 +127,7 @@ object LazDarkOptionsFrame: TLazDarkOptionsFrame
     Left = 12
     Top = 184
     AnchorSideLeft.Control = ControlsLabel
-    AnchorSideTop.Control = TabAccent
+    AnchorSideTop.Control = TabStyleBox
     AnchorSideTop.Side = asrBottom
     BorderSpacing.Top = 5
     AutoSize = True

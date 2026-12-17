@@ -28,7 +28,7 @@ type
 
   TDarkOption = (doTabAccent, doEditAccent, doRoundedTools, doFlatBevels, doOriginalColors,
     doHideMenuDivider, doMatchMenuBar, doNoStatusBarFill, doBoldCheckBoxMark,
-    doCustomMainMenus, doCustomContextMenus);
+    doCustomMainMenus, doCustomContextMenus, doLightGrayTabs);
   TDarkOptions = set of TDarkOption;
 
 const
@@ -152,7 +152,7 @@ begin
   Result := [];
   for Group in Preferences do Result := Result + Styles[Group];
   { Explicit visual choices only override the necessary Windows parts. }
-  if doTabAccent in ActiveOptions then Exclude(Result, wsTab);
+  if ActiveOptions * [doTabAccent, doLightGrayTabs] <> [] then Exclude(Result, wsTab);
   if doEditAccent in ActiveOptions then Exclude(Result, wsEdit);
   if doRoundedTools in ActiveOptions then Exclude(Result, wsToolBar);
 end;
