@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2
+
+### Fixed
+- Align selected list box text with native Win32 item positioning, including DPI scaling, horizontal scrolling and right-to-left layouts.
+
+### Improved
+- Move the experimental light form editor command to the top of the LazDark IDE menu for easier access.
+
 ## 0.3.0
 
 ### Added

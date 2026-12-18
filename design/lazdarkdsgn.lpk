@@ -13,7 +13,7 @@
     </CompilerOptions>
     <Description Value="LazDark component palette and Lazarus IDE appearance for Win32"/>
     <License Value="LGPL 2.1 or later with linking exception"/>
-    <Version Minor="3"/>
+    <Version Minor="3" Release="2"/>
     <Files>
       <Item>
         <Filename Value="lazdarkreg.pas"/>
