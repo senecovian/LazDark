@@ -6,6 +6,8 @@
 /lib/
 /design/lib/
 /examples/showcase/lib/
+/examples/controls/lib/
+/examples/controls/controldemo.res
 /tests/lib/
 *.compiled
 *.ppu

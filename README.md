@@ -9,7 +9,7 @@
 Native dark mode for the Lazarus IDE and LCL applications on Windows inspired by the Fluent design.<br>
 Give your existing Lazarus applications a dark mode without redesigning your forms or replacing your controls.
 
-![The showcase running on Windows 11](docs/showcase.png)
+![The controls demo running on Windows 11](docs/showcase.png)
 
 ## Why LazDark?
 

@@ -4,30 +4,16 @@ program Showcase;
 
 {$mode objfpc}{$H+}
 
-uses
-  Interfaces, LazDark, Forms, MainForm, DetailForm;
+uses Interfaces, LazDark, Forms, OptionsForm, ChapterForm;
 
 {$R *.res}
 
-{ The build mode sets the preference here in the application, so that
-  projects using the same installed runtime can choose different renderers. }
-const
-  {$if defined(LAZDARK_NATIVE) and defined(LAZDARK_WIN32)}
-    {$fatal Choose only one LazDark renderer}
-  {$elseif defined(LAZDARK_NATIVE)}
-  NativeControls = PreferNative;
-  {$elseif defined(LAZDARK_WIN32)}
-  NativeControls = PreferWin32;
-  {$else}
-  NativeControls = DefaultNativeControls;
-  {$endif}
-
 begin
   RequireDerivedFormResource := True;
-  Application.Title:='LazDark showcase';
-  Application.Scaled:=True;
-  LazDark.Initialize(dmSystem, NativeControls);
+  Application.Scaled := True;
+  Application.Title := 'LazDark showcase';
+  LazDark.Initialize(dmDark);
   Application.Initialize;
-  Application.CreateForm(TMainWindow, MainWindow);
+  Application.CreateForm(TOptionsWindow, OptionsWindow);
   Application.Run;
 end.

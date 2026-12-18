@@ -1,6 +1,6 @@
 # Third-party notices
 
-LazDark uses the Free Pascal runtime, Lazarus LCL and Windows system libraries. The showcase also uses the Lazarus DateTimeCtrls package. Their respective licenses apply. This repository distributes no binaries from those projects.
+LazDark uses the Free Pascal runtime, Lazarus LCL and Windows system libraries. The controls demo also uses the Lazarus DateTimeCtrls package. Their respective licenses apply. This repository distributes no binaries from those projects.
 
 The following projects informed the implementation. LazDark contains no copied or translated implementation files from either project and has no runtime dependency on them.
 

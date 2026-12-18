@@ -3,7 +3,7 @@ object MainWindow: TMainWindow
   Height = 510
   Top = 0
   Width = 800
-  Caption = 'LazDark showcase'
+  Caption = 'LazDark controls'
   ClientHeight = 510
   ClientWidth = 800
   Constraints.MinHeight = 510

@@ -5,7 +5,7 @@ program RuntimeCheck;
 {$mode objfpc}{$H+}
 
 uses
-  LazDark, LCLIntf, Themes, Windows, CommCtrl, SysUtils, Forms, Controls, Graphics, StdCtrls,
+  LazDark, LCLType, LCLIntf, Themes, Windows, CommCtrl, SysUtils, Forms, Controls, Graphics, StdCtrls,
   Dialogs, ComCtrls, ToolWin, Buttons, Win32Int, MainForm, DetailForm, LazDarkNative, LazDarkControls,
   LazDarkTheme, UxTheme, TmSchema, Types;
 

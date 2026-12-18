@@ -22,7 +22,7 @@
     <Version Value="11"/>
     <Target><Filename Value="runtimecheck"/></Target>
     <SearchPaths>
-      <OtherUnitFiles Value="../examples/showcase"/>
+      <OtherUnitFiles Value="../examples/controls"/>
       <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <Other><CustomOptions Value="-Cr -Co -Ci -gl -gh"/></Other>

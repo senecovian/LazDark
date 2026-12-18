@@ -39,16 +39,16 @@ Custom controls, owner-drawn cells, icons, Shell extensions and third-party IDE 
 
 The [runtime](src/lazdark.pas) uses a message hook on the LCL main thread to detect popups and dialogs. It removes the hook when dark mode ends or the application exits.
 
-## Showcase builds
+## Controls demo builds
 
-After [building the runtime package](README.md#build-the-showcase), run these commands from the repository root.
+After [building the runtime package](README.md#interactive-showcase), run these commands from the repository root.
 
 ```powershell
-lazbuild --ws=win32 --build-mode=Native examples\showcase\showcase.lpi
-lazbuild --ws=win32 --build-mode=Win32 examples\showcase\showcase.lpi
+lazbuild --ws=win32 --build-mode=Native examples\controls\controldemo.lpi
+lazbuild --ws=win32 --build-mode=Win32 examples\controls\controldemo.lpi
 ```
 
-The [showcase](examples/showcase/showcase.lpr) maps `LAZDARK_NATIVE` and `LAZDARK_WIN32` to renderer preferences. The builds produce `showcase-native.exe` and `showcase-win32.exe`. Both support 32-bit and 64-bit targets.
+The [controls demo](examples/controls/controldemo.lpr) maps `LAZDARK_NATIVE` and `LAZDARK_WIN32` to renderer preferences. The builds produce `controldemo-native.exe` and `controldemo-win32.exe`. Both support 32-bit and 64-bit targets.
 
 ## Tests
 
