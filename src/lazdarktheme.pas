@@ -43,7 +43,7 @@ type
   protected
     procedure UnloadThemeData; override;
     function InternalColorToRGB(Details: TThemedElementDetails;
-      Color: TColor): COLORREF; override;
+      Color: TColor): Windows.COLORREF; override;
   public
     {$if laz_major >= 5}
     function IsDarkTheme: Boolean; override;
@@ -66,7 +66,7 @@ function LightSystemBrush(Handle: HBRUSH): HBRUSH;
 function DarkSystemBrush(Handle: HBRUSH): HBRUSH;
 
 procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
-  Color: COLORREF; Size: Integer);
+  Color: Windows.COLORREF; Size: Integer);
 function DrawTreeExpandGlyph(DC: HDC; Part, State: Integer; const R: TRect;
   ClipRect: PRect): Boolean;
 function DrawScrollBarElement(DC: HDC; const Details: TThemedElementDetails;
@@ -282,7 +282,7 @@ end;
 {$endif}
 
 function TDarkThemeServices.InternalColorToRGB(Details: TThemedElementDetails;
-  Color: TColor): COLORREF;
+  Color: TColor): Windows.COLORREF;
 begin
   if DarkActive then Result := Graphics.ColorToRGB(Color)
   else Result := inherited;
@@ -409,7 +409,7 @@ begin
 end;
 
 procedure DrawChevron(DC: HDC; const R: TRect; Direction: TArrowDirection;
-  Color: COLORREF; Size: Integer);
+  Color: Windows.COLORREF; Size: Integer);
 var
   I, X, Y, Delta, Weight: Integer;
   Line: TRect;

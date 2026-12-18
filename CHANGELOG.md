@@ -3,7 +3,10 @@
 ## 0.3.2
 
 ### Fixed
+- Fix a `COLORREF` type mismatch that prevented LazDarkRuntime from compiling with FPC 3.3.1.
 - Align selected list box text with native Win32 item positioning, including DPI scaling, horizontal scrolling and right-to-left layouts.
+
+## 0.3.1
 
 ### Improved
 - Move the experimental light form editor command to the top of the LazDark IDE menu for easier access.
