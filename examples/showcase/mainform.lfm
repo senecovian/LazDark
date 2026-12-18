@@ -27,14 +27,19 @@ object MainWindow: TMainWindow
       Height = 15
       Top = 21
       Width = 63
+      AnchorSideTop.Control = Appearance
+      AnchorSideTop.Side = asrCenter
       Caption = '&Appearance'
       FocusControl = Appearance
     end
     object Appearance: TComboBox
-      Left = 106
+      Left = 87
       Height = 23
-      Top = 16
+      Top = 17
       Width = 128
+      AnchorSideLeft.Control = ModeLabel
+      AnchorSideLeft.Side = asrBottom
+      BorderSpacing.Left = 8
       ItemHeight = 15
       Items.Strings = (
         'System'
@@ -145,6 +150,8 @@ object MainWindow: TMainWindow
           Width = 148
           BevelOuter = bvNone
           Caption = 'Due date'
+          Hint = 'Due date'
+          ShowHint = True
           TabOrder = 3
         end
         object Count: TSpinEdit
@@ -241,7 +248,7 @@ object MainWindow: TMainWindow
         ItemHeight = 17
         TabOrder = 2
         Data = {
-          080000000000000000000000
+          080000000100000000000000
         }
       end
       object Slider: TTrackBar
@@ -336,9 +343,20 @@ object MainWindow: TMainWindow
         Top = 14
         Width = 410
         Anchors = [akTop, akLeft, akBottom]
-        ColCount = 3
-        DefaultColWidth = 124
         FixedCols = 0
+        Columns = <
+          item
+            Title.Caption = 'Task'
+            Width = 148
+          end
+          item
+            Title.Caption = 'Stage'
+            Width = 156
+          end
+          item
+            Title.Caption = 'Hours'
+            Width = 72
+          end>
         RowCount = 31
         TabOrder = 0
       end
@@ -352,43 +370,48 @@ object MainWindow: TMainWindow
         TabOrder = 1
       end
       object EditNotes: TBitBtn
-        Left = 440
+        Left = 532
         Height = 30
         Top = 142
-        Width = 144
+        Width = 100
+        Anchors = [akTop, akRight]
         Caption = 'Notes...'
         TabOrder = 2
         OnClick = NotesClick
       end
       object AddEntry: TSpeedButton
-        Left = 596
+        Left = 640
         Height = 30
         Top = 142
-        Width = 148
+        Width = 104
+        Anchors = [akTop, akRight]
         Caption = 'Add field'
         OnClick = AddClick
       end
       object Marker: TShape
         Left = 440
         Height = 14
-        Top = 190
+        Top = 150
         Width = 14
         Brush.Color = clTeal
         Pen.Color = clTeal
         Shape = stCircle
       end
       object Legend: TStaticText
-        Left = 464
-        Height = 0
-        Top = 188
-        Width = 0
-        Caption = 'Dynamically created fields'
+        Left = 462
+        Height = 19
+        Top = 148
+        Width = 40
+        AnchorSideTop.Control = EditNotes
+        AnchorSideTop.Side = asrCenter
+        AutoSize = True
+        Caption = 'Fields'
         TabOrder = 4
       end
       object ScrollArea: TScrollBox
         Left = 440
-        Height = 151
-        Top = 216
+        Height = 183
+        Top = 184
         Width = 304
         HorzScrollBar.Page = 1
         VertScrollBar.Page = 1

@@ -86,10 +86,7 @@ begin
   Root := Browser.Items.Add(nil, 'All projects');
   for I := 0 to High(Stages) do Browser.Items.AddChild(Root, Stages[I]);
   Root.Expand(False);
-  Table.Cells[0, 0] := 'Task';
-  Table.Cells[1, 0] := 'Stage';
-  Table.Cells[2, 0] := 'Hours';
-  for I := 1 to 30 do
+  for I := 1 to Table.RowCount - 1 do
   begin
     Row := Report.Items.Add;
     Row.Caption := 'Task ' + IntToStr(I);
@@ -100,12 +97,11 @@ begin
     Table.Cells[2, I] := IntToStr(I mod 8 + 1);
     Items.Items.Add('Milestone ' + IntToStr(I));
   end;
-  { Keep the form editable without installing DateTimeCtrlsDsgn in the IDE. }
+  { Keep the form editable without DateTimeCtrlsDsgn. }
   Due := TDateTimePicker.Create(DuePanel);
   Due.Parent := DuePanel;
   Due.Align := alClient;
   Due.Date := Date;
-  Steps.Checked[0] := True;
   Appearance.ItemIndex := Ord(LazDark.GetMode);
   SliderChange(nil);
 end;
