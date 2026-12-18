@@ -654,18 +654,26 @@ var
   Cursor: TPoint;
   Flags: UINT;
 
-  procedure AdjustFace;
+  procedure PaintFace(Border: HBRUSH);
+  var
+    Interior: TRect;
   begin
-    { Expand the selected tab outward and along the tab strip, but
-      keep its page-facing edge at the native item boundary. }
-    if not RaisedStyle or (I <> Selected) then Exit;
-    InflateRect(Face, EdgeX, EdgeY);
-    case Tabs.TabPosition of
-      tpTop: Face.Bottom := R.Bottom;
-      tpBottom: Face.Top := R.Top;
-      tpLeft: Face.Right := R.Right;
-      tpRight: Face.Left := R.Left;
-    end;
+    Windows.FrameRect(DC, Face, Border);
+    Interior := Face;
+    InflateRect(Interior, -1, -1);
+    if RaisedStyle and (I = Selected) then
+      case Tabs.TabPosition of
+        tpTop: Interior.Bottom := Face.Bottom;
+        tpBottom: Interior.Top := Face.Top;
+        tpLeft: Interior.Right := Face.Right;
+        tpRight: Interior.Left := Face.Left;
+      end;
+    if GrayStyle then
+    begin
+      SetDCBrushColor(DC, Back);
+      Windows.FillRect(DC, Interior, GetStockObject(18));
+    end
+    else Windows.FillRect(DC, Interior, DarkBrush(Fill));
   end;
 
 begin
@@ -756,7 +764,16 @@ begin
       end;
       if SendMessage(Wnd, TCM_GETITEMRECT, I, LPARAM(@R)) = 0 then Continue;
       Face := R;
-      AdjustFace;
+      if RaisedStyle and (I = Selected) then
+      begin
+        InflateRect(Face, EdgeX, EdgeY);
+        case Tabs.TabPosition of
+          tpTop: Face.Bottom := R.Bottom;
+          tpBottom: Face.Top := R.Top;
+          tpLeft: Face.Right := R.Right;
+          tpRight: Face.Left := R.Left;
+        end;
+      end;
       if IsRectEmpty(Face) or not RectVisible(DC, Face) then Continue;
       repeat
         Item.pszText := @Text[0];
@@ -782,20 +799,14 @@ begin
         if I = Selected then Back := RGB(93, 93, 93)
         else if Hot then Back := RGB(106, 106, 106)
         else Back := RGB(62, 62, 62);
-        OldBrushColor := SetDCBrushColor(DC, Back);
+        OldBrushColor := SetDCBrushColor(DC, RGB(85, 85, 85));
         try
-          Windows.FillRect(DC, Face, GetStockObject(18)); // DC_BRUSH
-          SetDCBrushColor(DC, RGB(85, 85, 85));
-          Windows.FrameRect(DC, Face, GetStockObject(18));
+          PaintFace(GetStockObject(18));
         finally
           SetDCBrushColor(DC, OldBrushColor);
         end;
       end
-      else
-      begin
-        Windows.FillRect(DC, Face, DarkBrush(Fill));
-        Windows.FrameRect(DC, Face, DarkBrush(COLOR_BTNSHADOW));
-      end;
+      else PaintFace(DarkBrush(COLOR_BTNSHADOW));
       if AccentStyle and (I = Selected) and Tabs.IsEnabled then
       begin
         Stripe := Face;
