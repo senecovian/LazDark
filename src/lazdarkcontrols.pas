@@ -248,8 +248,8 @@ begin
 end;
 
 { SynEdit and the Object Inspector may add scrollbars after handle creation.
-  Leave unrelated custom controls alone. Record ownership before SetWindowTheme
-  sends WM_THEMECHANGED, which can trigger another nonclient paint. }
+  Record ownership before SetWindowTheme sends WM_THEMECHANGED, which
+  can trigger another nonclient paint. }
 procedure StyleCustomScrollBars(Wnd: HWND; Refresh: Boolean = False);
 begin
   if GetPropW(Wnd, ScrollTheme) = 0 then

@@ -71,8 +71,7 @@ begin
   if Focused and Enabled then Back := RGB(38, 79, 120)
   else Back := RGB(65, 65, 65);
   if Enabled then Ink := RGB(255, 255, 255) else Ink := DisabledText;
-  { The standard Win32 list-box text has a three-pixel inset at 96 DPI.
-    Keep the selection overlay on that same row origin. }
+  { Win32 list-box text starts three pixels in at 96 DPI. }
   Pad := Max(1, MulDiv(3, Max(96, Win32Int.GetDpiForWindow(Wnd)), 96));
   Offset := 0;
   if Style and WS_HSCROLL <> 0 then Offset := GetScrollPos(Wnd, SB_HORZ);
@@ -109,8 +108,7 @@ begin
           begin
             if List.UseRightToLeftAlignment then TextX := Row.Right - Pad + Offset
             else TextX := Row.Left + Pad - Offset;
-            { Output the original string at the item origin, without
-              DrawText's independent layout or vertical centering. }
+            { DrawText would recalculate the row layout. }
             ExtTextOutW(DC, TextX, Row.Top, TextFlags, @Visible,
               PWideChar(Text), Len, nil);
           end;
@@ -683,7 +681,6 @@ begin
   GrayStyle := doLightGrayTabs in GetVisualOptions;
   AccentStyle := (doTabAccent in GetVisualOptions) and not GrayStyle;
   Style := GetWindowLong(Wnd, GWL_STYLE);
-  { Both color variants share the same raised tab geometry. }
   RaisedStyle := (AccentStyle or GrayStyle) and (Style and TCS_BUTTONS = 0);
   Count := SendMessage(Wnd, TCM_GETITEMCOUNT, 0, 0);
   Selected := SendMessage(Wnd, TCM_GETCURSEL, 0, 0);
@@ -724,8 +721,7 @@ begin
     end
     else Windows.FrameRect(DC, Pane, DarkBrush(COLOR_BTNSHADOW));
   end;
-  { A partially visible tab can extend underneath the native scroll buttons.
-    Limit its text and image to the portion the user can actually see. }
+  { Tabs can extend under the native scroll buttons. }
   Visible := Bounds;
   Overflow := FindWindowExW(Wnd, 0, 'msctls_updown32', nil);
   if (Overflow <> 0) and IsWindowVisible(Overflow) and GetWindowRect(Overflow, Scroller) then
@@ -749,14 +745,12 @@ begin
   Saved := SaveDC(DC);
   if Saved = 0 then Exit;
   try
-    { Keep every face, accent, image and label inside the visible tab strip. }
     IntersectClipRect(DC, Visible.Left, Visible.Top, Visible.Right, Visible.Bottom);
     for Pass := 0 to Count - 1 do
     begin
       I := Pass;
       if (Selected >= 0) and (Selected < Count) then
       begin
-        { Draw the selected tab last, without changing native item geometry. }
         if Pass = Count - 1 then I := Selected
         else if Pass >= Selected then Inc(I);
       end;
@@ -785,7 +779,6 @@ begin
       else SetTextColor(DC, TextColor(Tabs));
       if GrayStyle then
       begin
-        { Neutral MetaDarkStyle-inspired tab colors; leave the page palette alone. }
         if I = Selected then Back := RGB(93, 93, 93)
         else if Hot then Back := RGB(106, 106, 106)
         else Back := RGB(62, 62, 62);
@@ -821,12 +814,10 @@ begin
         IntersectClipRect(DC, Face.Left, Face.Top, Face.Right, Face.Bottom);
         if RaisedStyle then
         begin
-          { Keep the label anchored to native geometry rather than the
-            extended face or the currently visible fragment of a tab. }
+          { Clipping or expanding the tab face must not move its label. }
           InflateRect(R, -1, -1);
           if Tabs.TabPosition in [tpTop, tpBottom] then Inc(R.Right)
           else Inc(R.Bottom);
-          { Keep text and images centered within the unexpanded item. }
         end
         else
         begin
@@ -947,7 +938,6 @@ var
   Row, Col, X, Y, Dot: Integer;
   R: TRect;
 begin
-  { Anchor the six dots to the corner regardless of the status bar height. }
   Dot := MulDiv(2, Dpi, 96);
   SetBkColor(DC, DisabledText);
   for Row := 0 to 2 do
@@ -1171,7 +1161,6 @@ begin
     end;
     if (Draw^.dwDrawStage <> CDDS_ITEMPREPAINT) or
       (Draw^.dwItemSpec <> TBCD_CHANNEL) then Exit;
-    { Let Windows draw a nonempty selection range and its markers. }
     if SendMessage(Draw^.hdr.hwndFrom, TBM_GETSELSTART, 0, 0) <>
        SendMessage(Draw^.hdr.hwndFrom, TBM_GETSELEND, 0, 0) then Exit;
     Windows.FillRect(Draw^.hdc, Draw^.rc, DarkBrush(COLOR_BTNSHADOW));

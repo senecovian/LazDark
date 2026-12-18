@@ -124,7 +124,6 @@ begin
   end
   else
   begin
-    { Match the neutral surfaces of the Windows DarkTheme edit, tab and toolbar. }
     FieldColor := $2D2D2D;
     HotColor := $434343;
     EdgeColor := $525252;

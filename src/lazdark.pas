@@ -151,7 +151,6 @@ var
 begin
   Result := [];
   for Group in Preferences do Result := Result + Styles[Group];
-  { Explicit visual choices only override the necessary Windows parts. }
   if ActiveOptions * [doTabAccent, doLightGrayTabs] <> [] then Exclude(Result, wsTab);
   if doEditAccent in ActiveOptions then Exclude(Result, wsEdit);
   if doRoundedTools in ActiveOptions then Exclude(Result, wsToolBar);
@@ -194,9 +193,8 @@ var
   Pen: HPEN;
   I, N, Index: Integer;
 begin
-  { LCL keys pens by TColor but Win32 stores the RGB from creation time.
-    Never free a cache item still referenced by a TPen. Keep the LCL cache
-    intact and substitute only stale system pens at selection time. }
+  { LCL caches TColor, but Win32 fixes the RGB at pen creation. Substitute
+    stale pens on selection because TPen may still reference the cache entry. }
   Lock;
   try
     { A saved DC can still contain an earlier replacement. Keep its reverse
@@ -254,9 +252,8 @@ var
   Index: Integer;
   Color: DWORD;
 begin
-  { LCL keys solid system brushes by the unresolved TColor. Bulk Clear can
-    rebalance the cache tree while it is being traversed. Evict only the
-    borrowed system handles whose palette changed, leaving RGB brushes intact. }
+  { LCL caches unresolved TColor values. A bulk clear can rebalance the
+    tree during traversal, so evict only stale system brushes. }
   FillChar(Key, SizeOf(Key), 0);
   Key.lbStyle := BS_SOLID;
   BrushResourceCache.Lock;

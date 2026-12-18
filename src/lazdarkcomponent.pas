@@ -11,8 +11,7 @@ uses Classes, Graphics, LazDark;
 type
   TDarkRenderer = (drDefault, drNative, drWin32, drCustom);
 
-  { One configuration per application. The runtime owns all theme handling.
-    This component only transfers settings on load or an explicit change. }
+  { One configuration per application. Settings apply on load or explicit change. }
   TLazDark = class(TComponent)
   private
     FMode: TDarkMode;

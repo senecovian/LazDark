@@ -700,8 +700,7 @@ begin
   end;
 end;
 
-{ Read the popup itself. Painting the combo's closed face cannot catch a
-  white ComboLBox or a white-on-white selection. }
+{ The closed combo and its ComboLBox popup paint independently. }
 function PrintWindow(Wnd: HWND; DC: HDC; Flags: UINT): BOOL; stdcall; external 'user32';
 
 procedure CheckProgressTracks;
@@ -1115,8 +1114,6 @@ begin
   end;
 end;
 
-{ Optional visual smoke test for the showcase's native information dialog.
-  Inspect the client DC at its actual DPI, without sampling the desktop. }
 type
   TDialogCheck = class
     Failure: string;
