@@ -218,6 +218,7 @@ TDarkOptions = set of TDarkOption;
 | doBoldCheckBoxMark | Uses thicker check marks on supported checkbox rendering paths. |
 | doCustomMainMenus | Uses LazDark rendering instead of native rendering for main menu dropdowns. |
 | doCustomContextMenus | Uses LazDark rendering instead of native rendering for context menus. |
+| doLightGrayTabs | Uses a lighter gray palette for tabs in dark mode. |
 
 Presets:
 
