@@ -1,10 +1,10 @@
 **English** | [简体中文](translations/README.zh-CN.md) | [Русский](translations/README.ru.md) | [Français](translations/README.fr.md) | [Deutsch](translations/README.de.md)
 
 # LazDark ![LazDark icon](docs/TLazDark.png)
-![Stars](https://img.shields.io/github/stars/senecovian/LazDark?style=flat-square&color=EAB308)
-![Version](https://img.shields.io/badge/version-0.3.2-0078D4?style=flat-square)
-![Language](https://img.shields.io/badge/language-Object%20Pascal-E67E22?style=flat-square)
-![License](https://img.shields.io/badge/license-LGPL%202.1%2B%20with%20linking%20exception-388E3C?style=flat-square)
+![Stars](https://img.shields.io/github/stars/senecovian/LazDark?style=flat-square&color=7656B8)
+![Version](https://img.shields.io/badge/version-0.3.2-5965B3?style=flat-square)
+![Language](https://img.shields.io/badge/language-Object%20Pascal-426B9A?style=flat-square)
+![License](https://img.shields.io/badge/license-LGPL%202.1%2B%20with%20linking%20exception-6550A4?style=flat-square)
 
 Native dark mode for the Lazarus IDE and LCL applications on Windows inspired by the Fluent design.<br>
 Give your existing Lazarus applications a dark mode without redesigning your forms or replacing your controls.
