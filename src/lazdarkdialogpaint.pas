@@ -318,6 +318,25 @@ begin
   end;
 end;
 
+procedure DrawCommandFocus(DC: HDC; const R: TRect);
+var
+  Brush: Windows.TLogBrush;
+  Pen, OldPen: HPEN;
+  OldBrush: HBRUSH;
+begin
+  Brush.lbStyle := BS_SOLID;
+  Brush.lbColor := Foreground;
+  Brush.lbHatch := 0;
+  Pen := ExtCreatePen(PS_COSMETIC or PS_ALTERNATE, 1, Brush, 0, nil);
+  if Pen = 0 then Exit;
+  OldPen := SelectObject(DC, Pen);
+  OldBrush := SelectObject(DC, GetStockObject(NULL_BRUSH));
+  Windows.Rectangle(DC, R.Left, R.Top, R.Right, R.Bottom);
+  SelectObject(DC, OldBrush);
+  SelectObject(DC, OldPen);
+  DeleteObject(Pen);
+end;
+
 procedure DrawButtonCaption(Wnd: HWND; DC: HDC; R: TRect; Center: Boolean);
 var
   UI, Flags: UINT;
@@ -346,8 +365,9 @@ begin
     begin
       Pad := 2 * Win32Int.GetSystemMetricsForDpi(SM_CXEDGE, Win32Int.GetDpiForWindow(Wnd));
       InflateRect(R, -Pad, -Pad);
-    end;
-    DrawFocusRect(DC, R);
+      DrawCommandFocus(DC, R);
+    end
+    else DrawFocusRect(DC, R);
   end;
 end;
 
