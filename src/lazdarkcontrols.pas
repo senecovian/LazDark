@@ -310,7 +310,7 @@ begin
       Combo.cbSize := SizeOf(Combo);
       if GetComboBoxInfo(Wnd, @Combo) then
       begin
-        StyleWindow(Combo.hwndList, wsListBox, Dark);
+        StyleListBox(Combo.hwndList, Dark);
         if Combo.hwndItem <> Wnd then StyleWindow(Combo.hwndItem, wsEdit, Dark);
       end;
     end
