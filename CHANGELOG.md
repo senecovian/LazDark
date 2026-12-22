@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.3
+
+### Fixed
+- Keep combo box dropdown scrollbars in the expected application theme by styling the dropdown as a list box.
+- Replace the white focus rectangle on dark task dialog command buttons with a theme-colored focus outline.
+- Connect selected tabs visually to their pages by removing the page-facing border.
+
+### Improved
+- Expand the interactive showcase and update the controls demo and documentation.
+- Refresh the IDE options screenshot and clarify the light gray tab option in the documentation.
+
 ## 0.3.2
 
 ### Fixed
