@@ -2,7 +2,7 @@
 
 # LazDark ![LazDark icon](docs/TLazDark.png)
 ![Stars](https://img.shields.io/github/stars/senecovian/LazDark?style=flat-square&color=7656B8)
-![Version](https://img.shields.io/badge/version-0.3.2-5965B3?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.3.3-5965B3?style=flat-square)
 ![Language](https://img.shields.io/badge/language-Object%20Pascal-426B9A?style=flat-square)
 ![License](https://img.shields.io/badge/license-LGPL%202.1%2B%20with%20linking%20exception-6550A4?style=flat-square)
 
