@@ -191,9 +191,17 @@ begin
 end;
 
 procedure RefreshPopup(Wnd: HWND; Refresh: Boolean);
+var
+  Active: HWND;
 begin
   case GetClassLongW(Wnd, GCW_ATOM) of
-    MenuAtom: StylePopup(Wnd);
+    MenuAtom:
+      begin
+        Active := GetActiveWindow;
+        if (Active <> 0) and (GetClassLongW(Active, GCW_ATOM) = DialogAtom) and
+          (DialogKind(Active) = dkFile) then Exit;
+        StylePopup(Wnd);
+      end;
     DialogAtom: StyleDialog(Wnd, Refresh);
   end;
 end;
@@ -209,7 +217,7 @@ begin
     Event := PCWPStruct(L);
     if (Event^.message = WM_CREATE) and
       (GetClassLongW(Event^.hwnd, GCW_ATOM) = MenuAtom) then
-      StylePopup(Event^.hwnd)
+      RefreshPopup(Event^.hwnd)
     else if ((Event^.message = WM_SHOWWINDOW) and (Event^.wParam <> 0)) or
        ((Event^.message = WM_WINDOWPOSCHANGING) and (Event^.lParam <> 0) and
         (PWindowPos(Event^.lParam)^.flags and SWP_SHOWWINDOW <> 0)) then
