@@ -388,7 +388,7 @@ begin
       Check(MainWindow.Pages.Handle = Tab, 'Changing accents recreated tabs');
       MainWindow.Pages.PaintTo(Image.Canvas, 0, 0);
       Check(SendMessage(Tab, TCM_GETITEMRECT, 0, LPARAM(@Bounds)) <> 0, 'Missing tab');
-      Check((GetPixel(DC, Bounds.CenterPoint.X, Bounds.Top+1) = $FFCD60) =
+      Check((GetPixel(DC, Bounds.CenterPoint.X, Bounds.Top) = $FFCD60) =
         (doTabAccent in Options), 'Wrong selected tab stripe');
       Bounds := Rect(0, 0, 20, 20);
       Image.Canvas.Frame3D(Bounds, 1, bvRaised);

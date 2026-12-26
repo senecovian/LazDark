@@ -95,7 +95,6 @@ var
 type
   TThemeOpen = function(Wnd: HWND; Name: LPCWSTR): HTHEME; stdcall;
   TThemeOpenWithFlags = function(Wnd: HWND; Name: LPCWSTR; Flags: DWORD): HTHEME; stdcall;
-  TThemeClose = function(Theme: HTHEME): HRESULT; stdcall;
   TThemeBackground = function(Theme: HTHEME; DC: HDC; Part, State: Integer;
     const Bounds: TRect; Clip: PRect): HRESULT; stdcall;
   TThemeBackgroundEx = function(Theme: HTHEME; DC: HDC; Part, State: Integer;
@@ -134,10 +133,9 @@ const
 var
   OriginalOpen, OriginalOpenNC: TThemeOpen;
   OriginalOpenEx, OriginalOpenForDpi: TThemeOpenWithFlags;
-  OriginalClose: TThemeClose;
   OriginalBackground: TThemeBackground;
   OriginalBackgroundEx: TThemeBackgroundEx;
-  OpenHook, OpenNCHook, OpenExHook, OpenForDpiHook, CloseHook,
+  OpenHook, OpenNCHook, OpenExHook, OpenForDpiHook,
     BackgroundHook, BackgroundExHook: TImportHook;
   ScrollHandles: array of TScrollHandle;
   ProgressHandles: array of TProgressHandle;
@@ -540,7 +538,6 @@ var
   Indeterminate: Boolean;
 begin
   if not ProgressHookActive or (Theme = 0) or (GetCurrentThreadId <> MainThreadID) or
-    (CloseHook.Slot = nil) or
     ((BackgroundHook.Slot = nil) and (BackgroundExHook.Slot = nil)) or
     not IsProgressClass(Name, Indeterminate) then Exit;
   Index := ProgressHandleIndex(Theme);
@@ -554,21 +551,44 @@ begin
   ProgressHandles[Index].Indeterminate := Indeterminate;
 end;
 
+procedure ForgetReusedTheme(Theme: HTHEME; Name: LPCWSTR);
+var
+  Index: Integer;
+  Indeterminate: Boolean;
+begin
+  if (Theme = 0) or (GetCurrentThreadId <> MainThreadID) then Exit;
+  Index := ScrollHandleIndex(Theme);
+  if (Index >= 0) and not IsScrollClass(Name) then
+  begin
+    ScrollHandles[Index] := ScrollHandles[High(ScrollHandles)];
+    SetLength(ScrollHandles, Length(ScrollHandles) - 1);
+  end;
+  Index := ProgressHandleIndex(Theme);
+  if (Index >= 0) and not IsProgressClass(Name, Indeterminate) then
+  begin
+    ProgressHandles[Index] := ProgressHandles[High(ProgressHandles)];
+    SetLength(ProgressHandles, Length(ProgressHandles) - 1);
+  end;
+end;
+
 function OpenTrackedTheme(Original: TThemeOpen; Wnd: HWND; Name: LPCWSTR): HTHEME;
 begin
   Result := OpenScrollTheme(Original, Wnd, Name);
+  ForgetReusedTheme(Result, Name);
   RememberProgressTheme(Result, Wnd, Name);
 end;
 
 function HookOpenEx(Wnd: HWND; Name: LPCWSTR; Flags: DWORD): HTHEME; stdcall;
 begin
   Result := OriginalOpenEx(Wnd, Name, Flags);
+  ForgetReusedTheme(Result, Name);
   RememberProgressTheme(Result, Wnd, Name);
 end;
 
 function HookOpenForDpi(Wnd: HWND; Name: LPCWSTR; Dpi: DWORD): HTHEME; stdcall;
 begin
   Result := OriginalOpenForDpi(Wnd, Name, Dpi);
+  ForgetReusedTheme(Result, Name);
   RememberProgressTheme(Result, Wnd, Name);
 end;
 
@@ -580,28 +600,6 @@ end;
 function HookOpenNC(Wnd: HWND; Name: LPCWSTR): HTHEME; stdcall;
 begin
   Result := OpenTrackedTheme(OriginalOpenNC, Wnd, Name);
-end;
-
-function HookClose(Theme: HTHEME): HRESULT; stdcall;
-var
-  Index: Integer;
-begin
-  Result := OriginalClose(Theme);
-  if (Result = S_OK) and (GetCurrentThreadId = MainThreadID) then
-  begin
-    Index := ScrollHandleIndex(Theme);
-    if Index >= 0 then
-    begin
-      ScrollHandles[Index] := ScrollHandles[High(ScrollHandles)];
-      SetLength(ScrollHandles, Length(ScrollHandles) - 1);
-    end;
-    Index := ProgressHandleIndex(Theme);
-    if Index >= 0 then
-    begin
-      ProgressHandles[Index] := ProgressHandles[High(ProgressHandles)];
-      SetLength(ProgressHandles, Length(ProgressHandles) - 1);
-    end;
-  end;
 end;
 
 function IsProgressWindow(Wnd: HWND): Boolean;
@@ -691,7 +689,7 @@ begin
     if (Index >= 0) and (ScrollHandles[Index].Revision = PolicyRevision) then
     begin
       Wnd := ScrollHandles[Index].Wnd;
-      if Wnd = 0 then Wnd := WindowFromDC(DC);
+      if (Wnd = 0) or not IsWindow(Wnd) then Wnd := WindowFromDC(DC);
       if IsLightDesignerWindow(Wnd) or IsLightDesignerWindow(WindowFromDC(DC)) then
         Exit(OriginalBackground(Theme, DC, Part, State, Bounds, Clip));
       if ScrollHandles[Index].Native then
@@ -723,30 +721,26 @@ end;
 
 procedure EnableThemeHooks(ScrollFallback: Boolean);
 var
-  Opened, OpenedNC, Closed, Drawn, DrawnEx: Boolean;
+  Opened, OpenedNC, Drawn, DrawnEx: Boolean;
 begin
   Pointer(OriginalOpen) := GetProcAddress(ThemeModule, 'OpenThemeData');
   Pointer(OriginalOpenNC) := GetProcAddress(ThemeModule, PAnsiChar(49));
   Pointer(OriginalOpenEx) := GetProcAddress(ThemeModule, 'OpenThemeDataEx');
   Pointer(OriginalOpenForDpi) := GetProcAddress(ThemeModule, 'OpenThemeDataForDpi');
-  Pointer(OriginalClose) := GetProcAddress(ThemeModule, 'CloseThemeData');
   Pointer(OriginalBackground) := GetProcAddress(ThemeModule, 'DrawThemeBackground');
   Pointer(OriginalBackgroundEx) := GetProcAddress(ThemeModule, 'DrawThemeBackgroundEx');
-  Closed := InstallThemeHook(CloseHook, 'CloseThemeData', 0,
-    Pointer(OriginalClose), @HookClose);
   Drawn := InstallThemeHook(BackgroundHook, 'DrawThemeBackground', 0,
     Pointer(OriginalBackground), @HookBackground);
   DrawnEx := InstallThemeHook(BackgroundExHook, 'DrawThemeBackgroundEx', 0,
     Pointer(OriginalBackgroundEx), @HookBackgroundEx);
-  CustomHookActive := ScrollFallback and Closed and Drawn and Assigned(ScrollPartPainter);
+  CustomHookActive := ScrollFallback and Drawn and Assigned(ScrollPartPainter);
   Opened := InstallThemeHook(OpenHook, 'OpenThemeData', 0,
     Pointer(OriginalOpen), @HookOpen);
   OpenedNC := InstallThemeHook(OpenNCHook, nil, 49,
     Pointer(OriginalOpenNC), @HookOpenNC);
   HookActive := ScrollFallback and (Opened or OpenedNC);
-  ProgressHookActive := (Drawn or DrawnEx) and Assigned(ProgressPartPainter) and
-    (Closed or Assigned(GetWindowTheme));
-  if ProgressHookActive and Closed then
+  ProgressHookActive := (Drawn or DrawnEx) and Assigned(ProgressPartPainter);
+  if ProgressHookActive or CustomHookActive then
   begin
     InstallThemeHook(OpenExHook, 'OpenThemeDataEx', 0,
       Pointer(OriginalOpenEx), @HookOpenEx);
@@ -766,7 +760,6 @@ begin
   RestoreThemeHook(OpenHook);
   RestoreThemeHook(BackgroundExHook);
   RestoreThemeHook(BackgroundHook);
-  RestoreThemeHook(CloseHook);
   ScrollHandles := nil;
   ProgressHandles := nil;
 end;
@@ -1167,8 +1160,7 @@ begin
   { Keep the libraries available if a slot could not be restored. }
   if (OpenHook.Slot <> nil) or (OpenNCHook.Slot <> nil) or
     (OpenExHook.Slot <> nil) or (OpenForDpiHook.Slot <> nil) or
-    (BackgroundHook.Slot <> nil) or (BackgroundExHook.Slot <> nil) or
-    (CloseHook.Slot <> nil) then Exit;
+    (BackgroundHook.Slot <> nil) or (BackgroundExHook.Slot <> nil) then Exit;
   if DwmModule <> 0 then FreeLibrary(DwmModule);
   if ThemeModule <> 0 then FreeLibrary(ThemeModule);
   if ControlsModule <> 0 then FreeLibrary(ControlsModule);

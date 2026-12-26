@@ -293,6 +293,7 @@ NoStatusBarFill=0
 BoldCheckBoxMark=0
 CustomMainMenus=0
 CustomContextMenus=0
+LightGrayTabs=0
 ```
 
 ### Editor color scheme

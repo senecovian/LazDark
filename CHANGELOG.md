@@ -5,6 +5,9 @@
 ### Changed
 - Use native rendering for main menu dropdowns and right-click context menus by default, including in the Windows and Classic presets. Saved IDE settings and explicitly stored component options are unchanged.
 
+### Fixed
+- Keep dark scrollbar and progress bar painting when a control closes a theme handle that another control still uses.
+
 ## 0.3.3
 
 ### Fixed

@@ -70,9 +70,9 @@ begin
   C.VisualOptions := WindowsOptions + [doCustomContextMenus];
   Check((doCustomContextMenus in GetVisualOptions) and
     not (doCustomMainMenus in GetVisualOptions), 'Context menu preference ignored');
-  C.VisualOptions := WindowsOptions;
-  Check(GetVisualOptions * [doCustomMainMenus, doCustomContextMenus] = [],
-    'Both native menu preferences ignored');
+  C.VisualOptions := WindowsOptions + [doCustomMainMenus, doCustomContextMenus];
+  Check([doCustomMainMenus, doCustomContextMenus] <= GetVisualOptions,
+    'Both custom menu preferences ignored');
   C.VisualOptions := WindowsOptions;
   Check(GetVisualOptions = WindowsOptions, 'Default menu preferences not restored');
   Window.HandleNeeded;
