@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Use native rendering for main menu dropdowns and right-click context menus by default, including in the Windows and Classic presets. Saved IDE settings and explicitly stored component options are unchanged.
+
 ## 0.3.3
 
 ### Fixed

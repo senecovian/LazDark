@@ -357,8 +357,8 @@ var
   Options: TDarkOptions;
 begin
   NativeBefore := NativeStyles;
-  Check(GetVisualOptions = [doTabAccent, doHideMenuDivider,
-    doCustomMainMenus, doCustomContextMenus], 'Unexpected default visual options');
+  Check(GetVisualOptions = [doTabAccent, doHideMenuDivider],
+    'Unexpected default visual options');
   MainWindow.Pages.ActivePage := MainWindow.Overview;
   Tab := MainWindow.Pages.Handle;
   Image := TBitmap.Create;

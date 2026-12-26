@@ -62,15 +62,15 @@ begin
   C.VisualOptions := ClassicOptions;
   Check(GetVisualOptions = ClassicOptions, 'Classic preset ignored');
   C.VisualOptions := WindowsOptions;
-  Check(GetVisualOptions = [doTabAccent, doHideMenuDivider,
-    doCustomMainMenus, doCustomContextMenus], 'Windows preset ignored');
-  C.VisualOptions := WindowsOptions - [doCustomContextMenus];
+  Check(GetVisualOptions = [doTabAccent, doHideMenuDivider],
+    'Windows preset ignored');
+  C.VisualOptions := WindowsOptions + [doCustomMainMenus];
   Check((doCustomMainMenus in GetVisualOptions) and
     not (doCustomContextMenus in GetVisualOptions), 'Main menu preference ignored');
-  C.VisualOptions := WindowsOptions - [doCustomMainMenus];
+  C.VisualOptions := WindowsOptions + [doCustomContextMenus];
   Check((doCustomContextMenus in GetVisualOptions) and
     not (doCustomMainMenus in GetVisualOptions), 'Context menu preference ignored');
-  C.VisualOptions := WindowsOptions - [doCustomMainMenus, doCustomContextMenus];
+  C.VisualOptions := WindowsOptions;
   Check(GetVisualOptions * [doCustomMainMenus, doCustomContextMenus] = [],
     'Both native menu preferences ignored');
   C.VisualOptions := WindowsOptions;

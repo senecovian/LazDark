@@ -223,15 +223,14 @@ TDarkOptions = set of TDarkOption;
 Presets:
 
 ```pascal
-WindowsOptions = [doTabAccent, doHideMenuDivider,
-  doCustomMainMenus, doCustomContextMenus];
+WindowsOptions = [doTabAccent, doHideMenuDivider];
 ClassicOptions = [doTabAccent, doEditAccent, doRoundedTools,
-  doFlatBevels, doOriginalColors, doCustomMainMenus, doCustomContextMenus];
+  doFlatBevels, doOriginalColors];
 ```
 
 WindowsOptions is the default. An empty set disables all optional visual effects, not dark mode.
 
-LazDark renders main menu dropdowns and right-click context menus by default. To prefer native rendering, independently uncheck the corresponding Use LazDark menu option in the IDE under Menu and status bars, or remove `doCustomMainMenus` and/or `doCustomContextMenus` from `TLazDark.VisualOptions` or the runtime options. These settings affect dropdowns, not the top-level menu bar. Native rendering still requires compatible Windows dark menu support; custom application drawing is preserved.
+By default, main menu dropdowns and right-click context menus use native rendering. To use LazDark rendering, independently check the corresponding Use LazDark menu option in the IDE under Menu and status bars, or add `doCustomMainMenus` and/or `doCustomContextMenus` to `TLazDark.VisualOptions` or the runtime options. These settings affect dropdowns, not the top-level menu bar. Native rendering still requires compatible Windows dark menu support; custom application drawing is preserved.
 
 Standard `TListBox` selections use a high-contrast dark palette (focused blue, inactive gray) independently of native scrollbar preferences. Light mode, custom owner drawing, checklists and specialized list box descendants retain their normal rendering.
 
@@ -292,8 +291,8 @@ HideMenuDivider=1
 MatchMenuBar=0
 NoStatusBarFill=0
 BoldCheckBoxMark=0
-CustomMainMenus=1
-CustomContextMenus=1
+CustomMainMenus=0
+CustomContextMenus=0
 ```
 
 ### Editor color scheme

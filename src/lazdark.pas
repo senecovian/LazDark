@@ -35,10 +35,9 @@ const
   PreferWin32 = [];
   PreferNative = [Low(TNativeControl)..High(TNativeControl)];
   DefaultNativeControls = [ncButtons, ncInputs, ncHeaders, ncTabs, ncStatusBar, ncScrollBars];
-  WindowsOptions = [doTabAccent, doHideMenuDivider,
-    doCustomMainMenus, doCustomContextMenus];
+  WindowsOptions = [doTabAccent, doHideMenuDivider];
   ClassicOptions: TDarkOptions = [doTabAccent, doEditAccent, doRoundedTools,
-    doFlatBevels, doOriginalColors, doCustomMainMenus, doCustomContextMenus];
+    doFlatBevels, doOriginalColors];
 
 procedure Initialize(Mode: TDarkMode = dmSystem;
   NativeControls: TNativeControls = DefaultNativeControls;
