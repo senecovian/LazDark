@@ -41,7 +41,7 @@ implementation
 
 {$IFDEF LCLWin32}
 
-uses Forms, StdCtrls, ComCtrls, Spin, Graphics, Win32Proc, CommCtrl, Buttons, Win32WSButtons,
+uses Forms, StdCtrls, ComCtrls, Spin, ExtCtrls, Graphics, Win32Proc, CommCtrl, Buttons, Win32WSButtons,
   LazDarkNative, LazDarkTheme, LazDarkPaint, LazDarkMenus, LazDarkDialogs,
   LazDarkEdges, Grids, GraphUtil;
 
@@ -119,6 +119,8 @@ const
   Lines = 4;
   Expand = 8;
   GridLines = 16;
+  FaceBack = 32;
+  ParentBack = 64;
 var
   Changed: THandle;
   Tree: TCustomTreeView;
@@ -130,7 +132,7 @@ begin
   Grid := nil;
   if Control is TCustomTreeView then Tree := TCustomTreeView(Control)
   else if Control is TCustomGrid then Grid := TGridAccess(Control)
-  else if not (Control is TCustomListView) then Exit;
+  else if not ((Control is TCustomListView) or (Control.ClassType = TPanel)) then Exit;
 
   if Enable then
   begin
@@ -139,6 +141,13 @@ begin
     if Grid <> nil then
     begin
       if Grid.GridLineColor = clSilver then Changed := GridLines;
+    end
+    else if Control.ClassType = TPanel then
+    begin
+      if not (Control.Parent is TTabSheet) then Exit;
+      if Control.Color = clBtnFace then Changed := FaceBack
+      else if Control.Color = clDefault then Changed := DefaultBack;
+      if (Changed <> 0) and Control.IsParentColor then Changed := Changed or ParentBack;
     end
     else
     begin
@@ -155,7 +164,7 @@ begin
     if Changed and GridLines <> 0 then Grid.GridLineColor := clBtnShadow;
     if Changed and Lines <> 0 then Tree.TreeLineColor := clGrayText;
     if Changed and Expand <> 0 then Tree.ExpandSignColor := clGrayText;
-    if Changed and (WindowBack or DefaultBack) <> 0 then Control.Color := ViewBackground;
+    if Changed and (WindowBack or DefaultBack or FaceBack) <> 0 then Control.Color := ViewBackground;
   end
   else
   begin
@@ -169,7 +178,9 @@ begin
       Tree.ExpandSignColor := clWindowFrame;
     if Control.Color = ViewBackground then
     begin
-      if Changed and WindowBack <> 0 then Control.Color := clWindow
+      if Changed and ParentBack <> 0 then TPanel(Control).ParentColor := True
+      else if Changed and FaceBack <> 0 then Control.Color := clBtnFace
+      else if Changed and WindowBack <> 0 then Control.Color := clWindow
       else if Changed and DefaultBack <> 0 then Control.Color := clDefault;
     end;
   end;
