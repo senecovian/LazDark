@@ -223,7 +223,7 @@ TDarkOptions = set of TDarkOption;
 Presets:
 
 ```pascal
-WindowsOptions = [doTabAccent, doHideMenuDivider];
+WindowsOptions = [doHideMenuDivider];
 ClassicOptions = [doTabAccent, doEditAccent, doRoundedTools,
   doFlatBevels, doOriginalColors];
 ```

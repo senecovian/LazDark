@@ -357,7 +357,7 @@ var
   Options: TDarkOptions;
 begin
   NativeBefore := NativeStyles;
-  Check(GetVisualOptions = [doTabAccent, doHideMenuDivider],
+  Check(GetVisualOptions = [doHideMenuDivider],
     'Unexpected default visual options');
   MainWindow.Pages.ActivePage := MainWindow.Overview;
   Tab := MainWindow.Pages.Handle;

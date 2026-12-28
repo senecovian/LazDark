@@ -62,7 +62,7 @@ begin
   C.VisualOptions := ClassicOptions;
   Check(GetVisualOptions = ClassicOptions, 'Classic preset ignored');
   C.VisualOptions := WindowsOptions;
-  Check(GetVisualOptions = [doTabAccent, doHideMenuDivider],
+  Check(GetVisualOptions = [doHideMenuDivider],
     'Windows preset ignored');
   C.VisualOptions := WindowsOptions + [doCustomMainMenus];
   Check((doCustomMainMenus in GetVisualOptions) and

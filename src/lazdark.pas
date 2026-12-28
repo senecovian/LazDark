@@ -35,7 +35,7 @@ const
   PreferWin32 = [];
   PreferNative = [Low(TNativeControl)..High(TNativeControl)];
   DefaultNativeControls = [ncButtons, ncInputs, ncHeaders, ncTabs, ncStatusBar, ncScrollBars];
-  WindowsOptions = [doTabAccent, doHideMenuDivider];
+  WindowsOptions = [doHideMenuDivider];
   ClassicOptions: TDarkOptions = [doTabAccent, doEditAccent, doRoundedTools,
     doFlatBevels, doOriginalColors];
 
